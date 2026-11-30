@@ -28,6 +28,10 @@ export interface Listing {
   readonly imageUrl: string | null;
   /** True once the shop's sweeps no longer list the catalog product this page is. */
   readonly discontinued?: boolean;
+  /** True once a person chose this page as the product's equivalent in the shop (a page only suggested is false). */
+  readonly confirmed?: boolean;
+  /** The catalog row this page is, once a sweep has listed it: what the product's equivalents in the other shops' catalogs are looked up from. */
+  readonly catalogId?: string | null;
 }
 
 /**

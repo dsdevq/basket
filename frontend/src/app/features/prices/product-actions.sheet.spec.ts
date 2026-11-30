@@ -53,6 +53,50 @@ async function render(over: Record<string, unknown> = {}) {
 }
 
 describe('ProductActionsSheetComponent', () => {
+  it('offers the catalog comparison only when one of the product’s pages is a catalog row', async () => {
+    const without = await render();
+    expect(without.host.querySelector('[data-testid="compare-catalogs"]')).toBeNull();
+    TestBed.resetTestingModule();
+
+    const linked: Product = {
+      ...EGGS,
+      stores: [
+        {
+          store: 'aldi',
+          name: 'Aldi',
+          readBy: 'nightly',
+          price: null,
+          lastPaid: null,
+          listing: {
+            url: 'https://www.aldi.ie/product/x-000000000000000001',
+            title: null,
+            checkedAt: null,
+            error: null,
+            imageUrl: null,
+            catalogId: 'c-aldi',
+          },
+        },
+      ],
+    };
+    const ref = {close: vi.fn()};
+    TestBed.configureTestingModule({
+      providers: [
+        {provide: PricesStore, useValue: {products: signal([linked])}},
+        {provide: CmnDrawerRef, useValue: ref},
+        {provide: CMN_DRAWER_DATA, useValue: {product: linked}},
+      ],
+    });
+    const fixture = TestBed.createComponent(ProductActionsSheetComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const button = fixture.nativeElement.querySelector('[data-testid="compare-catalogs"] button');
+    button.click();
+
+    expect(ref.close).toHaveBeenCalledWith('compare');
+  });
+
   afterEach(() => {
     TestBed.resetTestingModule();
   });

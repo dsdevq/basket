@@ -9,6 +9,7 @@ import {
   ListSectionComponent,
 } from '@lifekit-hq/ui';
 
+import {compareSource} from './compare-source';
 import type {Alias, Product} from './prices.model';
 import {PricesStore} from './prices.store';
 
@@ -16,7 +17,7 @@ export interface ProductActionsData {
   readonly product: Product;
 }
 
-export type ProductAction = 'delete';
+export type ProductAction = 'delete' | 'compare';
 
 /**
  * The bottom sheet behind a product's "more" button: its other names (what the household calls it, added, renamed or deleted here)
@@ -79,6 +80,18 @@ export type ProductAction = 'delete';
       @if (error(); as message) {
         <p class="text-cmn-xs text-text-error" role="alert">{{ message }}</p>
       }
+      @if (canCompare) {
+        <cmn-button
+          (clicked)="ref.close('compare')"
+          class="block [&_button]:w-full"
+          variant="secondary"
+          size="lg"
+          icon="Scale"
+          data-testid="compare-catalogs"
+        >
+          Compare in the shop catalogs
+        </cmn-button>
+      }
       <p class="text-cmn-xs text-text-secondary">
         Deleting {{ data.product.name }} also removes its shop links and price history.
       </p>
@@ -106,6 +119,9 @@ export class ProductActionsSheetComponent {
 
   protected readonly data = inject<ProductActionsData>(CMN_DRAWER_DATA);
   protected readonly ref = inject<CmnDrawerRef<ProductAction>>(CmnDrawerRef);
+
+  /** Whether any of the product's pages is a catalog row, the starting point of a comparison. */
+  protected readonly canCompare = compareSource(this.data.product) !== null;
 
   protected readonly text = new FormControl('', {nonNullable: true});
   protected readonly form = new FormGroup({text: this.text});
