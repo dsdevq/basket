@@ -8,6 +8,8 @@
 # Screen baselines (the Linux images in frontend/e2e/screens.spec.ts-snapshots) are rendered by CI on x86_64 and
 # differ by a few percent of pixels elsewhere, so on another host the e2e step skips only those comparisons
 # (AGENTS.md: CI settles them) and says so. VERIFY_SCREENS=1 forces them, VERIFY_SCREENS=0 skips them anywhere.
+# e2e runs with --workers=2, CI's effective count on its 4-core runner (more workers on a bigger host push the
+# cold-start layout-shift check over its limit); no retries, as in CI.
 # @lifekit-hq/* come from GitHub Packages: NODE_AUTH_TOKEN (read:packages) must be set, or `gh auth token` works.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -69,10 +71,10 @@ cleanup; pg=
   step npm run test:ci
   step npx playwright install chromium
   if [ "${VERIFY_SCREENS:-$([ "$(uname -sm)" = "Linux x86_64" ] && echo 1 || echo 0)}" = 1 ]; then
-    step npm run e2e
+    step npm run e2e -- --workers=2
   else
     echo "verify: SKIPPING screen baseline comparisons on $(uname -sm): CI's x86_64 images settle them (VERIFY_SCREENS=1 forces them)"
-    step npm run e2e -- --grep-invert "screen baseline"
+    step npm run e2e -- --workers=2 --grep-invert "screen baseline"
   fi )
 
 # image: proves it builds; the result stays in the build cache, nothing is tagged or pushed
