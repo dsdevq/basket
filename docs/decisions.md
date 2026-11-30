@@ -2684,8 +2684,8 @@ one combined catalog API). This is the PC half of it that did not exist: the wal
 - **On the PC timer.** `npm start` (what `npm run daily` runs) reads the shelf pages and then walks each catalog store that is due. A completed
   sweep (basket closed it `Ok`) stamps `last-catalog-<store>` in the reader's state directory and the store is not walked again for 7 days;
   a refused, failed or partial sweep is not stamped, so a refused shop is asked again at the next daily trigger: one page load and one more stalled
-  row a day, which is what keeps the problem visible. `npm run catalog` (`--catalog`) walks now whatever the stamp says; `--shelf` skips the walk;
-  `--store tesco` narrows either. A blocked or short walk is exit 2, a normal finish for the timer; only a refused batch is exit 1.
+  row a day, which is what keeps the problem visible. `npm start -- --catalog` walks the catalog only, now, whatever the stamp says;
+  `--store tesco` narrows either run. A blocked or short walk is exit 2, a normal finish for the timer; only a refused batch is exit 1.
 - **Tesco is walked again; its prices are still paused.** The 2026-11-15 ruling closed the Tesco sweep as not doable because Akamai answers
   `robots.txt` itself with 403 (re-checked 2026-11-30 from the headless fleet browser: same). Nothing is built to get past it and no signed-in
   path is added (issue 59). The reason to run it anyway is the owner's 2026-11-30 direction: the sweep is attempted once a day at the cost of one

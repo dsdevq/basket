@@ -7,7 +7,6 @@
   "engines": { "node": ">=24" },
   "scripts": {
     "start": "node src/main.ts",
-    "catalog": "node src/main.ts --catalog",
     "profile": "node src/profile.ts",
     "check": "node src/check.ts",
     "probe": "node src/probe.ts",

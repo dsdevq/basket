@@ -8,7 +8,6 @@ import { parseTescoListing, tescoLane, tescoListingUrl, tescoProduct } from '../
 import type { CatalogItem } from '../src/sweep/types.ts';
 import { summarizeCatalog } from '../src/schedule.ts';
 import type { Page, StoreId } from '../src/types.ts';
-import { parseRunArgs } from '../src/worklist.ts';
 import { fixture } from './support.ts';
 
 const ROOT = 'https://www.tesco.ie/groceries/en-IE/shop';
@@ -303,15 +302,6 @@ test('only a closed Ok sweep that listed products is stamped; a short or refused
   assert.equal(sweepCompleted({ ...base, blocked: {} }), false);
   assert.equal(sweepCompleted({ ...base, listed: 0 }), false);
   assert.equal(sweepCompleted({ ...base, closed: undefined }), false);
-});
-
-test('--shelf and --catalog pick a half of the run, --store narrows either, and nothing else is accepted', () => {
-  assert.deepEqual(parseRunArgs([]), { store: undefined, lane: 'both' });
-  assert.deepEqual(parseRunArgs(['--catalog']), { store: undefined, lane: 'catalog' });
-  assert.deepEqual(parseRunArgs(['--shelf', '--store', 'dunnes']), { store: 'dunnes', lane: 'shelf' });
-  assert.deepEqual(parseRunArgs(['--', '--catalog', '--store=tesco']), { store: 'tesco', lane: 'catalog' });
-  assert.throws(() => parseRunArgs(['--shelf', '--catalog']), /Usage/);
-  assert.throws(() => parseRunArgs(['--store', 'aldi']), /Usage/);
 });
 
 test('the daily line names a refused catalog as BLOCKED with the stalled row, and a clean walk by its numbers', () => {

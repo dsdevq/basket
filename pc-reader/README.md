@@ -188,7 +188,7 @@ posts the products it reads in batches of 200 to `POST /api/ingest/catalog` as i
   `tesco catalog BLOCKED (challenge page "Access Denied") after 1 page, 0 products read, stalled row recorded`.
 - **How often.** A walk basket closed `Ok` is stamped (`~/.local/state/basket-pc-reader/last-catalog-<store>`) and not repeated for 7 days. A refused,
   failed or short walk is not stamped, so the next daily trigger asks again (one page for a refused store).
-- **By hand.** `npm run catalog` walks now whatever the stamp says (`npm run catalog -- --store tesco`); `npm start -- --shelf` skips the walk.
+- **By hand.** `npm start -- --catalog` walks the catalog now whatever the stamp says and reads no shelf pages (`npm start -- --catalog --store tesco` narrows it).
 - **Tesco's lane is unverified.** No live Tesco listing page has been served to this reader; the lane follows schema.org (an `ItemList` of products,
   a `BreadcrumbList`, `rel="next"`) and its fixtures are synthetic. See [docs/decisions.md](../docs/decisions.md), "Catalog 15".
 

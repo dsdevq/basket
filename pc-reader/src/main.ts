@@ -11,7 +11,7 @@ import { sweepStore, type SweepReport } from './sweep/sweep.ts';
 import { tescoLane } from './sweep/tesco.ts';
 import type { Lane } from './sweep/types.ts';
 import { CATALOG_STORES, type StoreId } from './types.ts';
-import { loadWorkList, parseRunArgs } from './worklist.ts';
+import { loadWorkList, parseStoreArg } from './worklist.ts';
 
 /** The lanes by store: one catalog reader per shop, each its own walk (`src/sweep/<store>.ts`). */
 const LANES: Partial<Record<StoreId, Lane>> = { tesco: tescoLane };
@@ -44,11 +44,13 @@ function writeStamp(store: StoreId, day: string): void {
  */
 async function main(): Promise<number> {
   const config = loadConfig();
-  const { store: only, lane } = parseRunArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  const forced = argv.includes('--catalog');
+  const only = parseStoreArg(argv.filter((arg) => arg !== '--catalog'));
   const bearer = bearerSource(config.auth);
 
   const shelf =
-    lane === 'catalog'
+    forced
       ? []
       : await resolveWorkList({
           catalog: config.auth.kind === 'fleet' ? () => fetchCatalogWorkList(config.origin, bearer) : undefined,
@@ -58,10 +60,10 @@ async function main(): Promise<number> {
   const items = only ? shelf.filter((item) => item.store === only) : shelf;
 
   // A forced catalog run (`--catalog`) walks now; the daily run walks a store only when its last completed sweep is a week old.
-  const walks = lane === 'shelf' ? [] : CATALOG_STORES.filter((store) => (!only || store === only) && LANES[store] && (lane === 'catalog' || catalogDue(readStamp(store), today())));
+  const walks = CATALOG_STORES.filter((store) => (!only || store === only) && LANES[store] && (forced || catalogDue(readStamp(store), today())));
 
   if (items.length === 0 && walks.length === 0) {
-    console.error(`No ${only ? `${only} ` : ''}pages to read (the page list is empty${lane === 'shelf' ? '' : ', no catalog walk is due'}).`);
+    console.error(`No ${only ? `${only} ` : ''}pages to read (the page list is empty${forced ? '' : ', no catalog walk is due'}).`);
     return only ? 1 : 0;
   }
 
