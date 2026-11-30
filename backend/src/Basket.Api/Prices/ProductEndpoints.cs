@@ -19,8 +19,10 @@ public sealed record LinkStoreRequest(string? Url, string? ImageUrl = null);
 /// <summary>
 /// <see cref="Confirmed"/>: a person chose this page as the product's equivalent here (see <c>StoreListing.ConfirmedAt</c>).
 /// <see cref="Discontinued"/>: the shop's sweeps no longer list the catalog product this page is.
+/// <see cref="CatalogId"/>: the catalog row this page is (<c>GET /api/catalog/{id}</c>), when a sweep has listed it; what the
+/// product's equivalents in the other shops' catalogs are looked up from.
 /// </summary>
-public sealed record ListingResponse(string Url, string? Title, DateTimeOffset? CheckedAt, string? Error, string? Category, string? ImageUrl, bool Confirmed, bool Discontinued = false);
+public sealed record ListingResponse(string Url, string? Title, DateTimeOffset? CheckedAt, string? Error, string? Category, string? ImageUrl, bool Confirmed, bool Discontinued = false, Guid? CatalogId = null);
 
 /// <summary>
 /// One dated reading. <see cref="State"/>: <c>current</c> (usable today), <c>upcoming</c> (the offer starts later),
@@ -116,7 +118,7 @@ public static class ProductEndpoints
                     store.Slug(),
                     store.DisplayName(),
                     store.ReadBy(),
-                    listing is null ? null : new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, delisted.Contains(listing.Id)),
+                    listing is null ? null : new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, delisted.Contains(listing.Id), listing.StoreProductId),
                     listing is not null && latest.TryGetValue(listing.Id, out var observation) ? ToPrice(observation, today) : null,
                     LastPaid(store, paid.GetValueOrDefault((product.Id, store)), connected),
                     proposals.GetValueOrDefault((product.Id, store)));
@@ -282,7 +284,7 @@ public static class ProductEndpoints
                 s.Slug(),
                 s.DisplayName(),
                 s.ReadBy(),
-                listing is not null && listing.Store == s ? new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null) : null,
+                listing is not null && listing.Store == s ? new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, false, listing.StoreProductId) : null,
                 null,
                 LastPaid(s, null, connected))).ToList(),
             product.Barcode,
@@ -409,7 +411,7 @@ public static class ProductEndpoints
             await candidates.RunForProductAsync(id, ct);
         }
 
-        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null));
+        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, false, listing.StoreProductId));
     }
 
     /// <summary>

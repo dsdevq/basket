@@ -109,6 +109,11 @@ public sealed class AddFromCatalogTests : IClassFixture<BasketFactory>
         var lidl = body.GetProperty("stores").EnumerateArray().Single(s => s.GetProperty("store").GetString() == "lidl");
         lidl.GetProperty("listing").GetProperty("url").GetString().Should().Be(Url(Store.Lidl, "10020001"));
         lidl.GetProperty("listing").GetProperty("confirmed").GetBoolean().Should().BeTrue();
+        lidl.GetProperty("listing").GetProperty("catalogId").GetGuid().Should().Be(row);
+        var listed = await (await owner.GetAsync("/api/products")).Content.ReadFromJsonAsync<JsonElement>();
+        listed.GetProperty("products").EnumerateArray().Single(p => p.GetProperty("id").GetGuid() == id)
+            .GetProperty("stores").EnumerateArray().Single(s => s.GetProperty("store").GetString() == "lidl")
+            .GetProperty("listing").GetProperty("catalogId").GetGuid().Should().Be(row);
 
         await _factory.WithDb(async db =>
         {

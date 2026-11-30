@@ -46,6 +46,11 @@ public static class IngestEndpoints
             .AllowAnonymous()
             .RequireRateLimiting(Limiter)
             .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes));
+        // A shop refused the reader and the sweep stopped: recorded as a blocked sweep row, delisting nothing.
+        api.MapPost("/ingest/catalog/blocked", BlockCatalog)
+            .AllowAnonymous()
+            .RequireRateLimiting(Limiter)
+            .WithMetadata(new RequestSizeLimitAttribute(MaxBodyBytes));
     }
 
     private static async Task<IResult> ListTokens(IngestTokenService tokens, CancellationToken ct) =>
@@ -252,6 +257,63 @@ public static class IngestEndpoints
         log.LogInformation(
             "Catalog sweep of {Store} closed: seen {Seen} of {Previous}, {Discontinued} discontinued, guarded {Guarded}",
             result.Store, result.Seen, result.PreviousLive, result.Discontinued, result.Guarded);
+        return Results.Json(result);
+    }
+
+    private static async Task<IResult> BlockCatalog(
+        HttpContext http,
+        IngestTokenService tokens,
+        FleetAgentAuthenticator fleet,
+        CatalogIngest ingest,
+        TimeProvider clock,
+        ILogger<CatalogIngest> log,
+        CancellationToken ct)
+    {
+        if (await AdmitAsync(http, tokens, fleet, log, "catalog products", ct) is { } refusal)
+        {
+            return refusal;
+        }
+
+        CatalogBlockedRequest? body;
+        try
+        {
+            body = await http.Request.ReadFromJsonAsync<CatalogBlockedRequest>(ct);
+        }
+        catch (JsonException)
+        {
+            return BadBatch("The body is not the JSON basket expects.");
+        }
+
+        var now = clock.GetUtcNow();
+        if (body is not { StartedAt: { } startedAt }
+            || startedAt > now + CatalogIngest.ClockSkew
+            || startedAt < now - CatalogIngest.MaxSweepAge)
+        {
+            return BadBatch("Send \"store\", \"startedAt\" (when the sweep began, within the last day) and \"reason\".");
+        }
+
+        if (!Stores.TryParse(body.Store, out var store))
+        {
+            return Results.Json(new { error = CatalogIngest.Reasons.UnknownStore, message = "That is not a shop basket knows." }, statusCode: 422);
+        }
+
+        if (!CatalogIngest.Accepts(store))
+        {
+            return Results.Json(new { error = CatalogIngest.Reasons.StoreNotIngested, message = "Basket reads that shop's catalog itself." }, statusCode: 422);
+        }
+
+        CatalogBlockedResponse result;
+        try
+        {
+            result = await ingest.BlockedAsync(store, startedAt, body.Reason, ct);
+        }
+        catch (DbUpdateException ex)
+        {
+            log.LogWarning(ex, "Recording a blocked catalog sweep collided with another write");
+            return Results.Json(new { error = "conflict", message = "Another batch was being saved. Send it again." }, statusCode: 409);
+        }
+
+        log.LogWarning("Catalog sweep of {Store} was refused by the shop after {Listed} products", result.Store, result.Listed);
         return Results.Json(result);
     }
 

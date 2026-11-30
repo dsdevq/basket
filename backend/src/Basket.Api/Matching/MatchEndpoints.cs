@@ -180,7 +180,7 @@ public static class MatchEndpoints
         await db.SaveChangesAsync(ct);
         // A confirmed page tells the product its barcode, size and category: look again at the shops it still has no page in.
         await candidates.RunForProductAsync(id, ct);
-        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, true));
+        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, true, false, listing.StoreProductId));
     }
 
     /// <summary>A person says an open proposal is not the equivalent. It is kept as rejected so it never comes back.</summary>

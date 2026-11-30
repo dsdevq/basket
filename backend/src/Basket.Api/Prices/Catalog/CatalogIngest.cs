@@ -9,6 +9,12 @@ public sealed record CatalogIngestRequest(string? Store, IReadOnlyList<CatalogIt
 
 public sealed record CatalogCompleteRequest(string? Store, int? Seen, DateTimeOffset? StartedAt);
 
+/// <summary>A reader tells basket that a shop refused it and the sweep that began at <c>StartedAt</c> stopped there; <c>Reason</c> is what the reader saw.</summary>
+public sealed record CatalogBlockedRequest(string? Store, DateTimeOffset? StartedAt, string? Reason);
+
+/// <summary>What a refused sweep left: the products it listed before the refusal (kept) and the live catalog after it.</summary>
+public sealed record CatalogBlockedResponse(string Store, int Listed, int Live);
+
 /// <summary>
 /// How a closed sweep ended. <see cref="Guarded"/> is true when too little of the known catalog was seen and nothing was
 /// marked discontinued; <see cref="Outcome"/> is what the <c>price_pull_run</c> row says (<c>Ok</c>, <c>Partial</c>, <c>Failed</c>).
@@ -123,6 +129,39 @@ public sealed class CatalogIngest(AppDbContext db, CatalogRecorder recorder, Tim
         await db.SaveChangesAsync(ct);
 
         return new CatalogCompleteResponse(store.Slug(), seen, close.PreviousLive, close.Discontinued, !close.Passes, close.Outcome.ToString());
+    }
+
+    /// <summary>
+    /// Records that <paramref name="store"/> refused the reader part way (or at its first page) and the sweep stopped, as one
+    /// <c>price_pull_run</c> row of kind <see cref="RunKind.Sweep"/> and outcome <see cref="PullOutcome.Blocked"/>, so the shop's
+    /// catalog health shows a stalled row instead of a silent miss. Nothing is delisted (a refused sweep is never closed); the
+    /// products it listed before the refusal stay and are looked at by the matcher, as a partial sweep's are.
+    /// </summary>
+    public async Task<CatalogBlockedResponse> BlockedAsync(Store store, DateTimeOffset startedAt, string? reason, CancellationToken ct)
+    {
+        var shop = db.StoreProducts.Where(p => p.Store == store);
+        var listed = await shop.CountAsync(p => p.LastSeenAt >= startedAt, ct);
+        var live = await shop.CountAsync(p => p.DiscontinuedAt == null, ct);
+        var why = UserNames.Clean(reason, 160) ?? "no reason given";
+        db.PricePullRuns.Add(new PricePullRun
+        {
+            Id = Guid.NewGuid(),
+            Store = store,
+            StartedAt = startedAt,
+            FinishedAt = clock.GetUtcNow(),
+            Outcome = PullOutcome.Blocked,
+            Kind = RunKind.Sweep,
+            Listings = live,
+            Read = listed,
+            Message = PriceRecorder.Truncate($"The shop refused the PC reader and the catalog sweep stopped ({why}); nothing was marked discontinued.", 500),
+        });
+        await db.SaveChangesAsync(ct);
+        if (listed > 0)
+        {
+            await MatchAsync(store, ct);
+        }
+
+        return new CatalogBlockedResponse(store.Slug(), listed, live);
     }
 
     /// <summary>
