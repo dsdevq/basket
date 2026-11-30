@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# Runs what .github/workflows/ci.yml runs, in its order, and stops at the first red step:
+#   backend (restore, Release build, test) -> pc-reader (npm ci, typecheck, test)
+#   -> frontend (npm ci, lint, format:check, build:prod, test:ci, playwright chromium, e2e) -> image build.
+# Every cache and download (npm, NuGet, Playwright, the design judge) lands under .devclaw/cache (git-ignored):
+# HOME points there for the whole run. The backend's Postgres is a throwaway container, removed on exit, unless
+# BASKET_TEST_POSTGRES is already set. dotnet runs in the SDK image when it is not on PATH.
+# @lifekit-hq/* come from GitHub Packages: NODE_AUTH_TOKEN (read:packages) must be set, or `gh auth token` works.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+root=$PWD
+
+if [ -z "${NODE_AUTH_TOKEN:-}" ] && command -v gh >/dev/null 2>&1; then NODE_AUTH_TOKEN=$(gh auth token 2>/dev/null || true); fi
+[ -n "${NODE_AUTH_TOKEN:-}" ] || { echo "verify: set NODE_AUTH_TOKEN (read:packages) for @lifekit-hq/*" >&2; exit 1; }
+export NODE_AUTH_TOKEN
+
+cache=$root/.devclaw/cache
+mkdir -p "$cache/home" "$cache/nuget"
+export HOME=$cache/home NUGET_PACKAGES=$cache/nuget DOTNET_CLI_HOME=$cache/home DOTNET_NOLOGO=1 \
+  DOTNET_CLI_TELEMETRY_OPTOUT=1 npm_config_cache=$cache/npm PLAYWRIGHT_BROWSERS_PATH=$cache/ms-playwright CI=true
+
+step() { echo "==> $*"; "$@"; }
+
+# backend
+pg=
+cleanup() { [ -z "$pg" ] || docker rm -f "$pg" >/dev/null 2>&1 || true; }
+trap cleanup EXIT INT TERM
+if [ -z "${BASKET_TEST_POSTGRES:-}" ]; then
+  pg="basket-verify-pg-$$"
+  docker run -d --rm --name "$pg" -p 127.0.0.1::5432 \
+    -e POSTGRES_USER=basket -e POSTGRES_PASSWORD=basket-ci -e POSTGRES_DB=postgres postgres:17-alpine >/dev/null
+  for i in $(seq 1 60); do docker exec "$pg" pg_isready -U basket >/dev/null 2>&1 && break; sleep 1; done
+  docker exec "$pg" pg_isready -U basket >/dev/null || { echo "verify: postgres did not start" >&2; exit 1; }
+  port=$(docker port "$pg" 5432/tcp | head -n1 | sed 's/.*://')
+  BASKET_TEST_POSTGRES="Host=127.0.0.1;Port=$port;Username=basket;Password=basket-ci;Database=postgres"
+fi
+export BASKET_TEST_POSTGRES
+if command -v dotnet >/dev/null 2>&1; then
+  dotnet() { command dotnet "$@"; }
+else
+  sdk=mcr.microsoft.com/dotnet/sdk:$(sed -n 's/.*"version": *"\([0-9]*\.[0-9]*\).*/\1/p' global.json | head -n1)
+  dotnet() {
+    docker run --rm --network host -u "$(id -u):$(id -g)" \
+      -e HOME=/src/.devclaw/cache/home -e DOTNET_CLI_HOME=/src/.devclaw/cache/home -e NUGET_PACKAGES=/src/.devclaw/cache/nuget \
+      -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e BASKET_TEST_POSTGRES \
+      -v "$root":/src -w /src "$sdk" dotnet "$@"
+  }
+fi
+step dotnet restore backend/Basket.sln
+step dotnet build backend/Basket.sln --configuration Release --no-restore
+step dotnet test backend/Basket.sln --configuration Release --no-build --verbosity normal
+cleanup; pg=
+
+# pc-reader
+( cd pc-reader
+  step npm ci
+  step npm run typecheck
+  step npm test )
+
+# frontend (system packages are the host's: CI's --with-deps apt install is left out)
+( cd frontend
+  step npm ci
+  step npm run lint
+  step npm run format:check
+  step npm run build:prod
+  step npm run test:ci
+  step npx playwright install chromium
+  step npm run e2e )
+
+# image: proves it builds; the result stays in the build cache, nothing is tagged or pushed
+step docker buildx build --file docker/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN --output type=cacheonly .
+echo "verify: all CI steps green"
