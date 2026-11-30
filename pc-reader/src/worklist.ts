@@ -84,3 +84,19 @@ export function parseStoreArg(argv: readonly string[]): StoreId | undefined {
   }
   return store;
 }
+
+/** Which half of a run the arguments ask for: the shelf's page reads, the catalog walk, or (the default) both. */
+export type Lane = 'both' | 'shelf' | 'catalog';
+
+/**
+ * `npm start [-- --shelf | --catalog] [--store tesco]`. `--catalog` walks the catalog now whatever the weekly gate says; with neither
+ * flag the shelf is read and a catalog that is due is walked.
+ */
+export function parseRunArgs(argv: readonly string[]): { store: StoreId | undefined; lane: Lane } {
+  const flags = argv.filter((arg) => arg === '--shelf' || arg === '--catalog');
+  if (flags.length > 1) {
+    throw new Error('Usage: npm start [-- --shelf | --catalog] [--store tesco|dunnes]');
+  }
+  const rest = argv.filter((arg) => arg !== '--shelf' && arg !== '--catalog');
+  return { store: parseStoreArg(rest), lane: flags[0] === '--shelf' ? 'shelf' : flags[0] === '--catalog' ? 'catalog' : 'both' };
+}

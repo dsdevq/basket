@@ -121,3 +121,21 @@ test('summarize: unreadable, rejected and failed posts are all named', () => {
 test('localDay is the local calendar day, zero-padded', () => {
   assert.equal(localDay(new Date(2026, 0, 5, 23, 59)), '2026-01-05');
 });
+
+test('a refused catalog walk is a normal finish: the day is stamped and the line says BLOCKED with the stalled row', async () => {
+  const blockedWalk = {
+    store: 'tesco' as const,
+    startedAt: '2026-11-14T12:00:00.000Z',
+    pages: 1,
+    listed: 0,
+    unreadable: [],
+    unreadableCount: 0,
+    blocked: { url: 'https://www.tesco.ie/groceries/en-IE/shop', why: 'challenge page "Access Denied"', notAsked: 0, recorded: true },
+    posted: { batches: 0, accepted: 0, rejected: {} },
+  };
+  const { deps, lines, stamps } = day({ read: async () => ({ code: 2, reports: [], catalog: [blockedWalk] }) });
+
+  assert.equal(await runDaily(deps), 0);
+  assert.deepEqual(stamps, ['2026-11-14']);
+  assert.deepEqual(lines, ['read: nothing to read; tesco catalog BLOCKED (challenge page "Access Denied") after 1 page, 0 products read, stalled row recorded (reader exit 2)']);
+});

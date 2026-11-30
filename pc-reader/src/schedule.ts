@@ -1,11 +1,14 @@
 import type { Config } from './config.ts';
 import type { CheckStep } from './identity-check.ts';
 import type { StoreReport } from './run.ts';
+import type { SweepReport } from './sweep/sweep.ts';
 
 /** What a finished `main.ts` run came to: its exit code (see main.ts) and the JSON summary it printed, if it printed one. */
 export interface ReaderOutcome {
   code: number;
   reports: StoreReport[] | undefined;
+  /** The catalog walks of this run, absent when none was due (or the run printed no summary). */
+  catalog?: SweepReport[] | undefined;
 }
 
 export interface DailyDeps {
@@ -52,6 +55,45 @@ export function summarize(reports: StoreReport[]): string {
 }
 
 /**
+ * Each catalog walk in a few words. A refused store is the point of this line: "tesco catalog BLOCKED (HTTP 403) after 1 page, stalled row
+ * recorded", never a silent miss.
+ */
+export function summarizeCatalog(sweeps: SweepReport[]): string {
+  return sweeps
+    .map((s) => {
+      if (s.blocked) {
+        const row = s.blocked.recorded ? 'stalled row recorded' : `stalled row NOT recorded (${s.blocked.recordError ?? 'unknown'})`;
+        return `${s.store} catalog BLOCKED (${s.blocked.why}) after ${s.pages} page${s.pages === 1 ? '' : 's'}, ${s.listed} products read, ${row}`;
+      }
+      const parts = [`${s.listed} products in ${s.pages} pages`, `${s.posted.accepted} accepted`];
+      if (s.closed) {
+        parts.push(`closed ${s.closed.outcome.toLowerCase()}${s.closed.guarded ? ' (guard held, nothing delisted)' : ''}`);
+      }
+      if (s.gaveUp) {
+        parts.push('gave up on unreadable pages');
+      }
+      if (s.capped) {
+        parts.push('stopped at the page limit');
+      }
+      if (s.unreadableCount > 0) {
+        parts.push(`${s.unreadableCount} unreadable`);
+      }
+      const rejected = Object.values(s.posted.rejected).reduce((sum, n) => sum + n, 0);
+      if (rejected > 0) {
+        parts.push(`${rejected} rejected`);
+      }
+      if (s.posted.error) {
+        parts.push(`post failed: ${s.posted.error}`);
+      }
+      if (s.closeError) {
+        parts.push(`not closed: ${s.closeError}`);
+      }
+      return `${s.store} catalog ${parts.join(', ')}`;
+    })
+    .join('; ');
+}
+
+/**
  * One scheduled attempt, at most once per local day. It ends in exactly one log line and returns the process exit code:
  *
  * - already read today: skipped, exit 0 (this is what stops a second trigger from reading twice);
@@ -89,7 +131,8 @@ export async function runDaily(deps: DailyDeps): Promise<number> {
   }
 
   const outcome = await deps.read();
-  const summary = outcome.reports ? summarize(outcome.reports) : 'no summary printed';
+  const shelf = outcome.reports ? summarize(outcome.reports) : 'no summary printed';
+  const summary = outcome.catalog && outcome.catalog.length > 0 ? `${shelf}; ${summarizeCatalog(outcome.catalog)}` : shelf;
   if (outcome.code === 0 || outcome.code === 2) {
     deps.writeStamp(day);
     deps.log(`read: ${summary} (reader exit ${outcome.code})`);

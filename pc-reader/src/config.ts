@@ -20,6 +20,11 @@ export interface Config {
   headless: boolean;
 }
 
+/** Where the reader keeps what it remembers between runs (the daily stamp, the log, the catalog stamps) and its Chrome profile. */
+export function stateDir(env: NodeJS.ProcessEnv = process.env): string {
+  return join(env['XDG_STATE_HOME'] ?? join(homedir(), '.local', 'state'), 'basket-pc-reader');
+}
+
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const READER_DIR = resolve(HERE, '..');
 
@@ -50,8 +55,7 @@ function settings(env: NodeJS.ProcessEnv, readFile: (path: string) => string): {
 }
 
 function profileDirFrom(get: Settings, env: NodeJS.ProcessEnv): string {
-  const state = env['XDG_STATE_HOME'] ?? join(homedir(), '.local', 'state');
-  return resolve(get('BASKET_READER_PROFILE') ?? join(state, 'basket-pc-reader', 'profile'));
+  return resolve(get('BASKET_READER_PROFILE') ?? join(stateDir(env), 'profile'));
 }
 
 /** The reader's Chrome profile directory and browser, resolved exactly as the reader resolves them. Needs no token. */
