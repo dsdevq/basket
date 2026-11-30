@@ -85,6 +85,11 @@ public sealed class CatalogIngestTests : IClassFixture<CatalogIngestTests.RoomyF
     private static Task<HttpResponseMessage> CompleteAsync(HttpClient client, string store, int seen, DateTimeOffset startedAt) =>
         client.PostAsJsonAsync(Complete, new { store, seen, startedAt });
 
+    private const string Blocked = "/api/ingest/catalog/blocked";
+
+    private static Task<HttpResponseMessage> BlockedAsync(HttpClient client, string store, DateTimeOffset startedAt, string? reason = "HTTP 403") =>
+        client.PostAsJsonAsync(Blocked, new { store, startedAt, reason });
+
     private static async Task<JsonElement> BodyAsync(HttpResponseMessage response) => await response.Content.ReadFromJsonAsync<JsonElement>();
 
     private static string[] Reasons(JsonElement body) =>
@@ -656,6 +661,112 @@ public sealed class CatalogIngestTests : IClassFixture<CatalogIngestTests.RoomyF
         var reader = await ReaderAsync();
 
         var response = await CompleteAsync(reader, store, 1, _factory.Clock.GetUtcNow().AddMinutes(-5));
+
+        response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await BodyAsync(response)).GetProperty("error").GetString().Should().Be(error);
+        (await _factory.WithDb(db => db.PricePullRuns.CountAsync())).Should().Be(0);
+    }
+
+    // ---- a refused sweep --------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_refused_sweep_is_one_blocked_sweep_row_and_delists_nothing()
+    {
+        var reader = await ReaderAsync();
+        var first = await FirstSweepAsync(reader, 10);
+        _factory.Clock.Advance(TimeSpan.FromHours(1));
+        var started = _factory.Clock.GetUtcNow();
+        await PostAsync(reader, "tesco", Tesco(0), Tesco(1));
+
+        var response = await BlockedAsync(reader, "tesco", started, "challenge page \"Access Denied\"");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await BodyAsync(response);
+        body.GetProperty("listed").GetInt32().Should().Be(2);
+        body.GetProperty("live").GetInt32().Should().Be(10);
+        await _factory.WithDb(async db =>
+        {
+            var run = await db.PricePullRuns.Where(r => r.Outcome == PullOutcome.Blocked).SingleAsync();
+            (run.Store, run.Kind, run.Read, run.Listings).Should().Be((Store.Tesco, RunKind.Sweep, 2, 10));
+            run.Message.Should().Contain("refused").And.Contain("Access Denied").And.Contain("nothing was marked discontinued");
+            (await db.StoreProducts.CountAsync(p => p.DiscontinuedAt != null)).Should().Be(0);
+            return 0;
+        });
+        first.Should().BeBefore(started);
+    }
+
+    [Fact]
+    public async Task A_sweep_refused_at_its_first_page_still_leaves_a_stalled_row()
+    {
+        var reader = await ReaderAsync();
+
+        var response = await BlockedAsync(reader, "tesco", _factory.Clock.GetUtcNow().AddMinutes(-1), "HTTP 403");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await BodyAsync(response)).GetProperty("listed").GetInt32().Should().Be(0);
+        (await _factory.WithDb(db => db.PricePullRuns.CountAsync(r => r.Outcome == PullOutcome.Blocked && r.Kind == RunKind.Sweep))).Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_blocked_sweep_shows_in_the_shops_catalog_health_as_stale_with_the_refusal()
+    {
+        var reader = await ReaderAsync();
+        await BlockedAsync(reader, "tesco", _factory.Clock.GetUtcNow().AddMinutes(-1));
+
+        var (owner, _) = await _factory.OwnerAsync();
+        var products = await (await owner.GetAsync("/api/products")).Content.ReadFromJsonAsync<JsonElement>();
+        var tesco = products.GetProperty("stores").EnumerateArray().Single(s => s.GetProperty("store").GetString() == "tesco");
+
+        var catalog = tesco.GetProperty("catalog");
+        catalog.GetProperty("state").GetString().Should().Be("stale");
+        catalog.GetProperty("lastSweep").GetProperty("outcome").GetString().Should().Be("blocked");
+    }
+
+    [Fact]
+    public async Task A_caller_without_the_ingest_scope_cannot_record_a_blocked_sweep()
+    {
+        await SeedAsync();
+        var anonymous = await BlockedAsync(Relay(null), "tesco", _factory.Clock.GetUtcNow());
+        var fleet = await BlockedAsync(Relay(_factory.Fleet.Mint(FleetScopes.CatalogRead)), "tesco", _factory.Clock.GetUtcNow());
+
+        anonymous.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        fleet.StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await _factory.WithDb(db => db.PricePullRuns.CountAsync())).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("""{"store":"tesco"}""")]
+    [InlineData("""{"store":"tesco","startedAt":"never"}""")]
+    [InlineData("""not json""")]
+    public async Task A_blocked_body_that_is_not_a_sweep_is_a_400(string json)
+    {
+        var reader = await ReaderAsync();
+
+        var response = await reader.PostAsync(Blocked, new StringContent(json, Encoding.UTF8, "application/json"));
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task A_blocked_sweep_with_a_start_in_the_future_or_over_a_day_old_is_refused()
+    {
+        var reader = await ReaderAsync();
+        var now = _factory.Clock.GetUtcNow();
+
+        (await BlockedAsync(reader, "tesco", now.AddHours(2))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await BlockedAsync(reader, "tesco", now.AddDays(-2))).StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await _factory.WithDb(db => db.PricePullRuns.CountAsync())).Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData("lidl", "store_not_ingested")]
+    [InlineData("aldi", "store_not_ingested")]
+    [InlineData("superquinn", "unknown_store")]
+    public async Task A_blocked_sweep_of_a_shop_the_server_reads_or_does_not_know_is_a_422(string store, string error)
+    {
+        var reader = await ReaderAsync();
+
+        var response = await BlockedAsync(reader, store, _factory.Clock.GetUtcNow().AddMinutes(-5));
 
         response.StatusCode.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await BodyAsync(response)).GetProperty("error").GetString().Should().Be(error);

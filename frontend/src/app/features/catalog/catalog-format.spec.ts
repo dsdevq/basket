@@ -1,6 +1,6 @@
 import type {Price} from '../prices/prices.model';
-import type {CatalogItem} from './catalog.model';
-import {catalogDetail, catalogPrice} from './catalog-format';
+import type {CatalogComparison, CatalogItem} from './catalog.model';
+import {catalogDetail, catalogPrice, comparisonLine} from './catalog-format';
 
 const PRICE: Price = {
   observedOn: '2026-11-14',
@@ -62,5 +62,37 @@ describe('catalogDetail', () => {
         unitPriceBasis: null,
       })
     ).toBe('');
+  });
+});
+
+describe('comparisonLine', () => {
+  const base: CatalogComparison = {
+    unit: 'l',
+    pack: '2 l',
+    unitPrice: 0.98,
+    difference: null,
+    flags: [],
+  };
+
+  it('says the unit price, the pack and how it differs from the starting product', () => {
+    expect(comparisonLine(base)).toBe('€0.98 / l · 2 l');
+    expect(comparisonLine({...base, difference: -0.3})).toBe('€0.98 / l · 2 l · €0.30 / l cheaper');
+    expect(comparisonLine({...base, difference: 0.5})).toBe('€0.98 / l · 2 l · €0.50 / l dearer');
+    expect(comparisonLine({...base, difference: 0})).toBe('€0.98 / l · 2 l · same per l');
+  });
+
+  it('says why a figure cannot be compared instead of leaving a gap', () => {
+    expect(
+      comparisonLine({
+        unit: null,
+        pack: null,
+        unitPrice: null,
+        difference: null,
+        flags: ['no_size', 'no_price'],
+      })
+    ).toBe('size unknown · no current price');
+    expect(comparisonLine({...base, flags: ['stale', 'out_of_stock', 'other_unit']})).toBe(
+      '€0.98 / l · 2 l · not listed lately · out of stock · sold by another unit'
+    );
   });
 });

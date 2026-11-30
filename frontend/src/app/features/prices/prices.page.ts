@@ -30,7 +30,12 @@ import {firstValueFrom, fromEvent} from 'rxjs';
 import {ComposerBarComponent} from '../../core/shell/composer-bar.component';
 import {HabitsStore} from '../habits/habits.store';
 import {proposalKey, proposalLine} from './alias-proposal';
+import {
+  CatalogEquivalentsSheetComponent,
+  type CatalogEquivalentsSheetData,
+} from './catalog-equivalents.sheet';
 import {healthLines, healthTag, healthWarnings} from './catalog-health-format';
+import {compareSource} from './compare-source';
 import {MatchSheetComponent, type MatchSheetData, type MatchSheetResult} from './match.sheet';
 import {detailLines, headline, storeProblem, suggestionLine} from './price-format';
 import type {AliasProposal, Product, ProductStore, StoreStatus} from './prices.model';
@@ -381,8 +386,23 @@ export class PricesPage implements OnInit {
       data: {product},
       mode: 'sheet',
     });
-    if ((await firstValueFrom(ref.afterClosed(), {defaultValue: undefined})) === 'delete') {
+    const action = await firstValueFrom(ref.afterClosed(), {defaultValue: undefined});
+    if (action === 'delete') {
       await this.store.remove(product);
+    } else if (action === 'compare') {
+      this.compare(product);
+    }
+  }
+
+  /** The product across the shops' catalogs, from its first page that a sweep has listed. */
+  private compare(product: Product): void {
+    const source = compareSource(product);
+    if (source) {
+      this.drawer.open<void, CatalogEquivalentsSheetData>(CatalogEquivalentsSheetComponent, {
+        title: `${product.name} in the shop catalogs`,
+        data: {productName: product.name, catalogId: source.catalogId, storeName: source.storeName},
+        mode: 'sheet',
+      });
     }
   }
 }

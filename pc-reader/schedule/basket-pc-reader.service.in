@@ -6,5 +6,5 @@ Type=oneshot
 WorkingDirectory=@READER_DIR@
 ExecStart=@NODE@ src/daily.ts
 Nice=10
-# A run is 5 s between pages and a handful of pages; this only catches a hung browser.
-TimeoutStartSec=2h
+# The shelf is a handful of pages; a catalog walk may read up to 4000 listing pages 5 s apart (about 5.5 h). This only catches a hung browser.
+TimeoutStartSec=7h

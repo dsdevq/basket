@@ -1,7 +1,8 @@
 # pc-reader
 
 Reads Dunnes product pages (and Tesco's, while it is not paused, see below) in an ordinary browser on **your own PC and home connection** and posts the
-prices to basket's write-only ingest endpoint (`POST /api/ingest/prices`). tesco.ie and dunnesstoresgrocery.com
+prices to basket's write-only ingest endpoint (`POST /api/ingest/prices`). It also walks a shop's whole catalog and posts it to `POST /api/ingest/catalog`
+("The catalog walk", below; today Tesco's, which Akamai refuses, so the walk's result is a stalled row in basket). tesco.ie and dunnesstoresgrocery.com
 refuse the VPS, so this is how those shops get prices. Aldi and Lidl are not read here: the server sweeps their whole range every night and
 prices the linked pages from it ("Catalog 3/14: the Aldi sweep", "Catalog 14/14: retire per-listing reads" in the decisions), so the reader has no Aldi
 parser, an `aldi` entry in the URL file is refused, and the ingest endpoints answer `store_not_ingested` for it (see [docs/decisions.md](../docs/decisions.md), "M2 decisions",
@@ -174,6 +175,23 @@ whether the live page still has this shape. A refusal stops the shop and is repo
 past it; `npm run profile` and its manual step below are written for Tesco and are not a Dunnes workaround. `npm start -- --store dunnes`
 runs only Dunnes.
 
+## The catalog walk
+
+`npm start` (and the daily run) reads the shelf's pages and then walks the catalog of each store in `CATALOG_STORES` (`src/types.ts`; today `tesco`)
+that is due. A walk starts at the store's lane (`src/sweep/<store>.ts`), loads listing pages one at a time at least 5 seconds apart with no retries,
+posts the products it reads in batches of 200 to `POST /api/ingest/catalog` as it goes, and closes with `POST /api/ingest/catalog/complete` (basket's
+90 percent guard decides whether anything is marked discontinued). Aldi is not walked here: the server sweeps it every night.
+
+- **A refusal is a stalled row.** The first 403/429, Akamai "Access Denied", Cloudflare or CAPTCHA page ends that store's walk (never retried, never
+  worked round); what was read is posted, and `POST /api/ingest/catalog/blocked` makes basket record a blocked sweep, which the Prices page shows under
+  "Shop catalogs" as a stale catalog that "was refused by the shop". The daily line reads
+  `tesco catalog BLOCKED (challenge page "Access Denied") after 1 page, 0 products read, stalled row recorded`.
+- **How often.** A walk basket closed `Ok` is stamped (`~/.local/state/basket-pc-reader/last-catalog-<store>`) and not repeated for 7 days. A refused,
+  failed or short walk is not stamped, so the next daily trigger asks again (one page for a refused store).
+- **By hand.** `npm start -- --catalog` walks the catalog now whatever the stamp says and reads no shelf pages (`npm start -- --catalog --store tesco` narrows it).
+- **Tesco's lane is unverified.** No live Tesco listing page has been served to this reader; the lane follows schema.org (an `ItemList` of products,
+  a `BreadcrumbList`, `rel="next"`) and its fixtures are synthetic. See [docs/decisions.md](../docs/decisions.md), "Catalog 15".
+
 ## The catalog probe
 
 `npm run probe -- --store tesco|dunnes [--out file.json]` reads `/robots.txt`, `/sitemap.xml`, the home page, one category page and one
@@ -201,7 +219,7 @@ Settings (or use the fleet identity), and point `BASKET_API_ORIGIN` at `http://l
 
 On this PC the reader runs once a day by itself, window-less, whenever the PC is on and Tailscale is up. Nobody has to be at the PC
 and no terminal has to be open. Dunnes only comes from the PC (Lidl and Aldi are swept by the server every night), so this is what keeps it
-fresh. Tesco stays off (`ENABLED_STORES`).
+fresh. Tesco's prices stay off (`ENABLED_STORES`); its catalog walk is on (once a week when it works, once a day while it is refused).
 
 ```text
 Windows Task Scheduler  ->  conhost --headless wsl.exe  ->  systemctl --user start basket-pc-reader.service  ->  node src/daily.ts
@@ -215,7 +233,8 @@ Install and remove (inside WSL, in the PC's long-lived clone, after `npm ci` and
 ./schedule/uninstall.sh    # removes both; keeps the log, the stamp, the Chrome profile and .env.local
 ```
 
-Re-run `install.sh` after moving the clone or upgrading Node (the unit holds absolute paths). To run it now instead of waiting:
+Re-run `install.sh` after moving the clone or upgrading Node (the unit holds absolute paths) or after a change to the run limits: a catalog walk can read
+up to 4,000 pages 5 seconds apart (about 5.5 hours), so the unit's `TimeoutStartSec` is 7 hours and the Windows task's execution limit 8 hours. To run it now instead of waiting:
 `systemctl --user start basket-pc-reader.service` (or `schtasks.exe /Run /TN "Basket PC reader (daily)"`).
 
 **What triggers it.** A systemd user timer inside WSL only fires while the distro is up, and WSL starts lazily, so the trigger is

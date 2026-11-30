@@ -57,7 +57,7 @@ if ($admin) {
 }
 
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
-  -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 3)
+  -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 8)
 
 Register-ScheduledTask -TaskName $taskName -Action $action -Trigger $triggers -Settings $settings `
   -Principal $principal -Description 'Reads Dunnes prices into basket once a day (pc-reader, WSL).' -Force | Out-Null

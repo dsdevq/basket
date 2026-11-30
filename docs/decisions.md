@@ -2653,3 +2653,59 @@ Lines had no quantity, so the Plan priced one unit of "6 yoghurts". Two nullable
 - **Prices stay per pack, totals multiply.** A line shows the price of one pack. The shop total, the group total and the pair split total add `price x quantity`; the By shop line carries `quantity` and `total`, and its detail reads "6 x €0.80" when more than one. The Plan carries `quantity` and `note` on each line.
 - **Shown on the line.** A quantity tag ("x6") and the note before the adder's name on the list; "text × n" and the note on the Plan.
 - **Out of scope, not built.** Quantity and note on trips and history, on the Shelf compare view, and screen baselines for a screen showing a quantity (the mocks have none).
+
+## Catalog 15: the PC catalog lane, Tesco's reader, a refused sweep as a stalled row, the catalog compare sheet (2026-11-30, issue 219)
+
+Owner's words, 2026-11-30: "for basket I believe we still have a problem with Tesco and Aldi and some other stores: scrape the data from
+the websites to create APIs and then use those APIs in our basket workflow." The ruling of 2026-11-14 stands (per-store catalog readers feed
+one combined catalog API). This is the PC half of it that did not exist: the walk, its door for a refusal, the timer, and a screen.
+
+- **Aldi stays server-swept; there is no PC Aldi lane.** The server already reads Aldi's whole catalog every night from its product API
+  ("Catalog 3/14"), the combined catalog serves it, and ingest answers `store_not_ingested` for it. A second reader on the PC would double
+  the requests against the budget the owner accepted in issue 129 and reverse that ruling. The lane is per store (`pc-reader/src/sweep/<store>.ts`
+  beside a generic walk), so a shop whose pages only a browser on the PC can read is one more file; Dunnes and Lidl are their own issues.
+- **One generic walk, one lane per store.** `sweepStore` (`pc-reader/src/sweep/sweep.ts`) walks a lane's seeds and the pages each page points to,
+  one at a time, at least 5 seconds apart (`MIN_GAP_MS`), no retries, in the reader's own browser and profile. A lane is two things: where
+  the walk starts and how a listing page is read into catalog items (the shape of `POST /api/ingest/catalog`) and onward addresses. Products
+  are posted in batches of 200 as they are read, so a PC that shuts down mid-sweep has lost little, and each product is posted once
+  per sweep (the first page that lists it gives its category). The walk is capped at 4,000 pages (about 5.5 hours, inside the 24 hours
+  `/complete` allows) and gives up on a shop after 10 unreadable pages in a row.
+- **The door it posts to is the existing one.** Same token or fleet identity (`basket:price-ingest`), same limiter, caps and reason codes.
+  Closing is `POST /api/ingest/catalog/complete` with the number of distinct products listed; its 90 percent guard decides whether anything is
+  delisted, so a short sweep delists nothing and a sweep that listed nothing is a `Failed` row.
+- **A refusal is a stalled row, not a silent miss.** The first refusal (the reader's `detectBlock`: 403/429, Akamai "Access Denied", Cloudflare,
+  CAPTCHA) ends that store's walk, is not retried and is not worked round. What was read before it is posted, and the reader calls the new
+  `POST /api/ingest/catalog/blocked` with `{store, startedAt, reason}`, which writes one `price_pull_run` row of kind `Sweep` and outcome `Blocked`
+  (message: the shop refused the PC reader, the reason, nothing marked discontinued) and runs the matcher over what was listed. The same admission
+  as the other ingest routes, `startedAt` within the last day, a PC-read shop only. A refused sweep is never closed, so it delists nothing. The
+  Prices page already reads that row: the shop's catalog health goes `stale` after nine days without a good sweep, the row says "was refused by
+  the shop", and the nightly-problems alert names it. No migration. The daily line says `tesco catalog BLOCKED (...) after 1 page, 0 products read,
+  stalled row recorded`, or `NOT recorded (...)` when basket could not be told.
+- **On the PC timer.** `npm start` (what `npm run daily` runs) reads the shelf pages and then walks each catalog store that is due. A completed
+  sweep (basket closed it `Ok`) stamps `last-catalog-<store>` in the reader's state directory and the store is not walked again for 7 days;
+  a refused, failed or partial sweep is not stamped, so a refused shop is asked again at the next daily trigger: one page load and one more stalled
+  row a day, which is what keeps the problem visible. `npm start -- --catalog` walks the catalog only, now, whatever the stamp says;
+  `--store tesco` narrows either run. A blocked or short walk is exit 2, a normal finish for the timer; only a refused batch is exit 1.
+- **Tesco is walked again; its prices are still paused.** The 2026-11-15 ruling closed the Tesco sweep as not doable because Akamai answers
+  `robots.txt` itself with 403 (re-checked 2026-11-30 from the headless fleet browser: same). Nothing is built to get past it and no signed-in
+  path is added (issue 59). The reason to run it anyway is the owner's 2026-11-30 direction: the sweep is attempted once a day at the cost of one
+  page load, and the answer is a stalled row on the Prices page instead of a catalog that is quietly empty. `ENABLED_STORES` (per-page prices) is
+  unchanged; `CATALOG_STORES` is the separate list for the walk.
+- **The live Tesco parse is UNVERIFIED.** No live Tesco listing page has ever been served to this reader, so `src/sweep/tesco.ts` is written from
+  schema.org alone and from what this file already records of Tesco (the `/shop/en-IE/products/<id>` and `/groceries/en-IE/products/<id>` address
+  forms, JSON-LD on product pages): products from a schema.org `ItemList` on a listing page, the category from its `BreadcrumbList`, the next page
+  from `rel="next"`, aisles from anchors under `/shop/en-IE/shop` or `/groceries/en-IE/shop`. Its fixtures are synthetic and say so. Nothing from the
+  visible text is read, so a banner or carousel cannot add a product. No promo text or was price is read (the product pages' own parser does not
+  read them either, for the same reason). The first run that gets a page through will show how far any of this holds.
+- **The comparison is on the shelf, not a new screen.** A product's "more" sheet gains "Compare in the shop catalogs" when one of its pages is a
+  catalog row (`listing.catalogId`, new on the product response from the existing `store_listing.store_product_id`; no migration). It opens a sheet
+  that calls `GET /api/catalog/{id}/equivalents` from that page and shows the best matches in each other shop with basket's unit price and the
+  difference, in the answer's own order. A shop whose catalog has no live products says "Its catalog has no products yet, so nothing can match"
+  (from the catalog health already on the page), never "no equivalent exists". No route or page template changed, so no screen baseline changes.
+- **Out of scope, not built.** A PC Aldi lane (above), Dunnes and Lidl catalog lanes, a signed-in Tesco path (59), a Tesco promo or Clubcard reading,
+  matching suggestions from the compare sheet into the shelf (the match sheet still owns decisions about a shelf product).
+- **Tests.** `pc-reader/test/sweep.test.ts` (the lane on synthetic pages, the walk's order, pacing, batching, a refusal at the first page and part way,
+  a refusal that could not be recorded, unreadable pages, giving up, a refused batch, the three posts' bodies, the weekly gate, the arguments and the
+  daily line); `CatalogIngestTests` (the blocked door: row, admission, scope, body, clock, shop, health), `AddFromCatalogTests` (the catalog id on
+  listings); frontend specs for the comparison words, the compare source, the sheet and the actions sheet's button. No real catalog data and no
+  token is in this public repository.

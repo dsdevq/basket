@@ -1,14 +1,14 @@
 import { spawn } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { loadConfig, READER_DIR } from './config.ts';
+import { loadConfig, READER_DIR, stateDir as readerStateDir } from './config.ts';
 import { checkIdentity } from './identity-check.ts';
 import type { StoreReport } from './run.ts';
+import type { SweepReport } from './sweep/sweep.ts';
 import { runDaily, type ReaderOutcome } from './schedule.ts';
 
 /** `npm run daily`: the scheduled entry point (see "Running it every day" in the README). */
-const stateDir = join(process.env['XDG_STATE_HOME'] ?? join(homedir(), '.local', 'state'), 'basket-pc-reader');
+const stateDir = readerStateDir();
 const stampFile = join(stateDir, 'last-read');
 const logFile = join(stateDir, 'daily.log');
 
@@ -25,12 +25,15 @@ function readAll(): Promise<ReaderOutcome> {
     child.on('error', reject);
     child.on('close', (code) => {
       let reports: StoreReport[] | undefined;
+      let catalog: SweepReport[] | undefined;
       try {
-        reports = (JSON.parse(out) as { stores: StoreReport[] }).stores;
+        const summary = JSON.parse(out) as { stores: StoreReport[]; catalog?: SweepReport[] };
+        reports = summary.stores;
+        catalog = summary.catalog;
       } catch {
         // The reader died before it printed its summary; the exit code and its stderr say why.
       }
-      resolve({ code: code ?? 1, reports });
+      resolve({ code: code ?? 1, reports, catalog });
     });
   });
 }

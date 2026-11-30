@@ -8,6 +8,13 @@ export const STORES: readonly StoreId[] = ['dunnes', 'tesco'];
  */
 export const ENABLED_STORES: readonly StoreId[] = ['dunnes'];
 
+/**
+ * The stores whose whole catalog the reader walks (`src/sweep/`), posting to `POST /api/ingest/catalog`. Aldi is not here: the server
+ * sweeps it every night (docs/decisions.md, "Catalog 3/14"). Dunnes and Lidl have their own issues. Tesco is here although its
+ * per-page prices are paused: a sweep that Akamai refuses costs one page load and is recorded as a stalled row, which is the point.
+ */
+export const CATALOG_STORES: readonly StoreId[] = ['tesco'];
+
 /** One reading in the shape `POST /api/ingest/prices` takes. Absent fields are left out, never sent as null. */
 export interface Reading {
   store: StoreId;
