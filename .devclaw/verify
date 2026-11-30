@@ -34,7 +34,7 @@ if [ -z "${BASKET_TEST_POSTGRES:-}" ]; then
   pg="basket-verify-pg-$$"
   docker run -d --rm --name "$pg" -p 127.0.0.1::5432 \
     -e POSTGRES_USER=basket -e POSTGRES_PASSWORD=basket-ci -e POSTGRES_DB=postgres postgres:17-alpine >/dev/null
-  for i in $(seq 1 60); do docker exec "$pg" pg_isready -U basket >/dev/null 2>&1 && break; sleep 1; done
+  for i in $(seq 1 120); do docker exec "$pg" pg_isready -U basket >/dev/null 2>&1 && break; sleep 1; done
   docker exec "$pg" pg_isready -U basket >/dev/null || { echo "verify: postgres did not start" >&2; exit 1; }
   port=$(docker port "$pg" 5432/tcp | head -n1 | sed 's/.*://')
   BASKET_TEST_POSTGRES="Host=127.0.0.1;Port=$port;Username=basket;Password=basket-ci;Database=postgres"
