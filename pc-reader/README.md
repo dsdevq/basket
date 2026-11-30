@@ -233,7 +233,8 @@ Install and remove (inside WSL, in the PC's long-lived clone, after `npm ci` and
 ./schedule/uninstall.sh    # removes both; keeps the log, the stamp, the Chrome profile and .env.local
 ```
 
-Re-run `install.sh` after moving the clone or upgrading Node (the unit holds absolute paths). To run it now instead of waiting:
+Re-run `install.sh` after moving the clone or upgrading Node (the unit holds absolute paths) or after a change to the run limits: a catalog walk can read
+up to 4,000 pages 5 seconds apart (about 5.5 hours), so the unit's `TimeoutStartSec` is 7 hours and the Windows task's execution limit 8 hours. To run it now instead of waiting:
 `systemctl --user start basket-pc-reader.service` (or `schtasks.exe /Run /TN "Basket PC reader (daily)"`).
 
 **What triggers it.** A systemd user timer inside WSL only fires while the distro is up, and WSL starts lazily, so the trigger is
