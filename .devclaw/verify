@@ -2,9 +2,15 @@
 # Runs what .github/workflows/ci.yml runs, in its order, and stops at the first red step:
 #   backend (restore, Release build, test) -> pc-reader (npm ci, typecheck, test)
 #   -> frontend (npm ci, lint, format:check, build:prod, test:ci, playwright chromium, e2e) -> image build.
+# Two modes, chosen by `docker info`:
+#   Docker available: the backend's Postgres is a throwaway postgres:17-alpine container, removed on exit; dotnet runs
+#     in the SDK image when it is not on PATH; the last step builds the CI image.
+#   No Docker (or no daemon): the .NET SDK and the PostgreSQL 17 server binaries (initdb, pg_ctl; on PATH or in
+#     /usr/lib/postgresql/17/bin) must be local. Postgres runs from them on a free loopback port in
+#     .devclaw/cache/pg (git-ignored), is stopped and deleted on exit, green or red, and the image build is skipped
+#     with one line saying so: CI's image job is its gate. Postgres refuses to run as root.
 # Every cache and download (npm, NuGet, Playwright, the design judge) lands under .devclaw/cache (git-ignored):
-# HOME points there for the whole run. The backend's Postgres is a throwaway container, removed on exit, unless
-# BASKET_TEST_POSTGRES is already set. dotnet runs in the SDK image when it is not on PATH.
+# HOME points there for the whole run. BASKET_TEST_POSTGRES, when already set, is the backend's Postgres in either mode.
 # Screen baselines (the Linux images in frontend/e2e/screens.spec.ts-snapshots) are rendered by CI on x86_64 and
 # differ by a few percent of pixels elsewhere, so on another host the e2e step skips only those comparisons
 # (AGENTS.md: CI settles them) and says so. VERIFY_SCREENS=1 forces them, VERIFY_SCREENS=0 skips them anywhere.
@@ -27,10 +33,33 @@ export HOME=$cache/home NUGET_PACKAGES=$cache/nuget DOTNET_CLI_HOME=$cache/home 
 step() { echo "==> $*"; "$@"; }
 
 # backend
+docker=0
+if docker info >/dev/null 2>&1; then docker=1; fi
 pg=
-cleanup() { [ -z "$pg" ] || docker rm -f "$pg" >/dev/null 2>&1 || true; }
+pgdir=
+cleanup() {
+  [ -z "$pg" ] || docker rm -f "$pg" >/dev/null 2>&1 || true
+  if [ -n "$pgdir" ]; then "$pgbin/pg_ctl" -D "$pgdir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$pgdir"; fi
+  pg=; pgdir=
+}
 trap cleanup EXIT INT TERM
-if [ -z "${BASKET_TEST_POSTGRES:-}" ]; then
+if [ -z "${BASKET_TEST_POSTGRES:-}" ] && [ "$docker" = 0 ]; then
+  pgbin=
+  for d in "$(dirname "$(command -v initdb 2>/dev/null || echo /nonexistent/initdb)")" /usr/lib/postgresql/17/bin; do
+    if [ -x "$d/initdb" ] && [ -x "$d/pg_ctl" ] && "$d/initdb" --version | grep -q ' 17\.'; then pgbin=$d; break; fi
+  done
+  [ -n "$pgbin" ] || { echo "verify: no Docker and no PostgreSQL 17 server binaries (initdb, pg_ctl) on PATH or in /usr/lib/postgresql/17/bin" >&2; exit 1; }
+  pgdir=$cache/pg
+  rm -rf "$pgdir"; mkdir -p "$pgdir"
+  port=$(node -e 'const s=require("net").createServer().listen(0,"127.0.0.1",()=>{console.log(s.address().port);s.close()})')
+  echo "==> postgres 17 from $pgbin on 127.0.0.1:$port"
+  printf basket-ci > "$pgdir/pw"
+  "$pgbin/initdb" -D "$pgdir/data" -U basket --pwfile="$pgdir/pw" --auth=scram-sha-256 -E UTF8 >/dev/null
+  "$pgbin/pg_ctl" -D "$pgdir/data" -l "$pgdir/log" -w -t 120 \
+    -o "-p $port -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off" start >/dev/null \
+    || { echo "verify: postgres did not start" >&2; tail -n 20 "$pgdir/log" >&2 || true; exit 1; }
+  BASKET_TEST_POSTGRES="Host=127.0.0.1;Port=$port;Username=basket;Password=basket-ci;Database=postgres"
+elif [ -z "${BASKET_TEST_POSTGRES:-}" ]; then
   pg="basket-verify-pg-$$"
   docker run -d --rm --name "$pg" -p 127.0.0.1::5432 \
     -e POSTGRES_USER=basket -e POSTGRES_PASSWORD=basket-ci -e POSTGRES_DB=postgres postgres:17-alpine >/dev/null
@@ -42,6 +71,8 @@ fi
 export BASKET_TEST_POSTGRES
 if command -v dotnet >/dev/null 2>&1; then
   dotnet() { command dotnet "$@"; }
+elif [ "$docker" = 0 ]; then
+  echo "verify: no dotnet on PATH and no Docker to run the SDK image" >&2; exit 1
 else
   sdk=mcr.microsoft.com/dotnet/sdk:$(sed -n 's/.*"version": *"\([0-9]*\.[0-9]*\).*/\1/p' global.json | head -n1)
   dotnet() {
@@ -54,7 +85,7 @@ fi
 step dotnet restore backend/Basket.sln
 step dotnet build backend/Basket.sln --configuration Release --no-restore
 step dotnet test backend/Basket.sln --configuration Release --no-build --verbosity normal
-cleanup; pg=
+cleanup
 
 # pc-reader
 ( cd pc-reader
@@ -78,5 +109,9 @@ cleanup; pg=
   fi )
 
 # image: proves it builds; the result stays in the build cache, nothing is tagged or pushed
-step docker buildx build --file docker/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN --output type=cacheonly .
+if [ "$docker" = 1 ]; then
+  step docker buildx build --file docker/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN --output type=cacheonly .
+else
+  echo "verify: SKIPPING the image build, no Docker here: CI's image job is its gate"
+fi
 echo "verify: all CI steps green"
