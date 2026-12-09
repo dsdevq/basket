@@ -101,6 +101,7 @@ first push). The image build in CI also reads the `@lifekit-hq` packages with `G
 | Redeploy a commit | `IMAGE_TAG=<full SHA> docker/deploy.sh` (also runs the platform contract; `docs/decisions.md` "The platform contract") |
 | Check the platform contract | `python3 /srv/lifekit-stack/scripts/platform-contract.py --project basket` |
 | Restart | `docker compose -p basket restart app` |
+| What the fleet sees of basket's queues (the match review queue, failed nightly jobs; read-only) | `docker exec basket-app dotnet Basket.Api.dll fleet-queue` (`docs/decisions.md` "The fleet reads basket's queues") |
 | Back up the database | `docker exec basket-db pg_dump -U basket basket > basket-$(date +%F).sql` |
 | Stop (keeps data) | `docker compose -p basket -f docker/docker-compose.prod.yml down` |
 

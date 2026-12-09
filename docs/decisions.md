@@ -2709,3 +2709,44 @@ one combined catalog API). This is the PC half of it that did not exist: the wal
   daily line); `CatalogIngestTests` (the blocked door: row, admission, scope, body, clock, shop, health), `AddFromCatalogTests` (the catalog id on
   listings); frontend specs for the comparison words, the compare source, the sheet and the actions sheet's button. No real catalog data and no
   token is in this public repository.
+
+## The fleet reads basket's queues (decision 0019, issue #218)
+
+Two things waited on a person or on the next night and nothing outside the app could see them: proposals nobody has confirmed or rejected on
+the match sheet, and a nightly job that failed (the price pull and the Lidl catalog sweep are `[AutomaticRetry(Attempts = 0)]`, so a failure is
+one log line and a quiet wait for the next night; invite cleanup, Lidl receipts and Lidl coupons keep Hangfire's default of 10 retries, so a
+failing run sits in Scheduled between attempts for some hours before it lands in Failed). Per-shop catalog staleness (`CatalogHealth`) is also in-app only; it is not part of this change.
+
+- **One read-only command.** `dotnet Basket.Api.dll fleet-queue [--review-hours N] [--failed-hours N]` prints one JSON line,
+  `basket-fleet-queue.v1`, and exits 0. Any failure (a bad argument, an unreachable database, Hangfire's schema missing) prints nothing on stdout,
+  one `fleet-queue: ...` line on stderr and exits 1, so the reader marks the source unread and never reads it as empty. It runs in `Program.cs`
+  before the web host is built: no server, no job runner, no migration. The session is read-only (`default_transaction_read_only`) and Hangfire is
+  opened with `PrepareSchemaIfNecessary` off, so the command writes nothing and creates no schema. On the box it is
+  `docker exec basket-app dotnet Basket.Api.dll fleet-queue`: it runs in the app's container with the container's own connection string, so no
+  secret is passed or printed.
+- **The shape.** `{schema, generated_epoch, queues: [{queue, store, count, oldest_epoch, waiting_on, stalled_after_hours, stalled: [item]}]}`.
+  `count` and `oldest_epoch` cover every open item of the queue (`oldest_epoch` is `null` when none); `stalled` holds the items open longer than
+  `stalled_after_hours`, each in the 0019 item envelope (`id` `<store>:<native id>`, `kind`, `title`, `owner`, `class`, `store`, `ref`, `since`,
+  `stage`, `state`, `origin`, `profile`, `detail`). Basket's profile is `life` at version 1, owner and class `life`, `origin` `basket`.
+- **Review queue (`match-review`).** One item per product that has at least one proposed candidate (a rejected one is not waiting on anyone), `since`
+  the oldest proposal's `ProposedAt`, `stage` Evaluate, `state` `input-required`, `waiting_on` `person`. The `detail` names the count and the
+  shops; the title is the product's name. Stalled after 72 hours, the fleet's Shape clock of three days.
+- **Failed jobs (`failed-jobs`).** One item per recurring job whose last run has failed and not succeeded since: in Hangfire's Failed state, or
+  back in Scheduled (or Enqueued, Processing) for a retry after a failure. A run merely scheduled for later, which never failed, is not an item.
+  Read through Hangfire's own storage API, not its tables; `stage` Deliver, `state` `failed`, `waiting_on` `next-run`. `since` is the first
+  failure of the streak, not of the last run: walking back from the last run, an earlier failed run of the same job within 36 hours of the next
+  failure belongs to the streak (every job is nightly, so that is the night before). Without this a job failing every night would be re-dated each
+  night and never reach the threshold. A night that did not fail breaks the streak even though Hangfire has expired its succeeded run, as the
+  gap shows it; a later run that succeeds clears the item by itself. Hangfire never expires a failed run, so the walk reads failed runs newest
+  first and stops at the first one more than 36 hours older than every streak still open: each call reads the current streaks, not the history. The default is 30 hours: a streak that old has failed its next run too, or
+  never had it. The `detail` carries the last failure's exception type name only (a plain identifier, or nothing), never its message, which can
+  hold a URL or a token. There are no one-off jobs in basket, so recurring jobs are all the queue holds.
+- **Thresholds are defaults.** The numbers meant to live in one place are the publisher's `fleet-stalled.json`; the two flags let its command line
+  carry them, and the defaults above stand when it passes none.
+- **What is not done here.** The publisher reading the command (`FLEET_BASKET_CMD`, a `basket` block in `fleet-stalled.json`, the `item_sources`
+  and `stalled_sources` entries) belongs to lifekit-stack, and installing and checking it on the server is a host step.
+- **Tests.** `FleetQueueTests`: the review queue's count, oldest and stall on real rows (a rejected proposal and a product with none are not in
+  it); a failed recurring job on a real Hangfire storage, cleared by a later success, with a secret in the exception message that never reaches the
+  output; a job failing two nights running, dated from the first of them and not from a failure five nights back; twenty failed runs of an old streak neither read nor changing the date; a job on default retries listed
+  while Scheduled for its next attempt, a run scheduled without a failure not listed; the command's one JSON line and its keys; a bad argument and an unreadable database printing nothing and exiting 1, and the Hangfire
+  schema still not created.
