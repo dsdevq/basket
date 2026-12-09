@@ -25,6 +25,15 @@ using OpenTelemetry.Resources;
 using Serilog;
 using Serilog.Formatting.Compact;
 
+// `dotnet Basket.Api.dll fleet-queue`: the fleet's read-only look at the queues (docs/decisions.md "The fleet reads basket's
+// queues"). It runs before the web host exists, so it starts no server, no job runner and no migration.
+if (args is [FleetQueue.Command, .. var fleetArgs])
+{
+    var fleetConfiguration = WebApplication.CreateBuilder().Configuration;
+    Environment.ExitCode = await FleetQueue.RunAsync(fleetArgs, fleetConfiguration, Console.Out, Console.Error);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Host.UseSerilog((context, services, logger) => logger
