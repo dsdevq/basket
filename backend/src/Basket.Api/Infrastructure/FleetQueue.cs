@@ -1,7 +1,9 @@
 using System.Text.Json;
 using Basket.Api.Data;
 using Hangfire;
+using Hangfire.Common;
 using Hangfire.PostgreSql;
+using Hangfire.States;
 using Hangfire.Storage;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -45,9 +47,10 @@ public sealed record FleetQueueThresholds(int ReviewHours = FleetQueue.DefaultRe
 
 /// <summary>
 /// What the fleet cannot see of basket otherwise (docs/decisions.md "The fleet reads basket's queues"): the match review queue,
-/// the proposals a person has not yet confirmed or rejected, and the recurring jobs whose last run failed (every job is
-/// <c>[AutomaticRetry(Attempts = 0)]</c>, so a failure waits for the next night's run and is otherwise silent). Read only: the
-/// database session is read-only, and neither the Hangfire schema nor any row is written.
+/// the proposals a person has not yet confirmed or rejected, and the recurring jobs whose last run failed (the price pull and the
+/// Lidl catalog sweep are <c>[AutomaticRetry(Attempts = 0)]</c> and fail at once; invite cleanup, Lidl receipts and Lidl coupons
+/// keep Hangfire's default retries, so they sit in Scheduled between attempts; either way a failure is otherwise silent). Read
+/// only: the database session is read-only, and neither the Hangfire schema nor any row is written.
 /// </summary>
 public static class FleetQueue
 {
@@ -59,8 +62,11 @@ public static class FleetQueue
     /// <summary>Three days, the fleet's Shape clock: a proposal nobody has answered for that long is stalled.</summary>
     public const int DefaultReviewHours = 72;
 
-    /// <summary>Every job runs nightly: one still failed after a day and six hours missed its next run too, or never had it.</summary>
+    /// <summary>Every job runs nightly: a failure streak older than a day and six hours has failed its next run too, or never had it.</summary>
     public const int DefaultFailedHours = 30;
+
+    /// <summary>Every job runs nightly: two failed runs of a job within a day and a half of each other are one failure streak.</summary>
+    private static readonly TimeSpan StreakGap = TimeSpan.FromHours(36);
 
     public const string ReviewQueue = "match-review";
 
@@ -124,19 +130,44 @@ public static class FleetQueue
     }
 
     /// <summary>
-    /// One item per recurring job whose last run is in the Failed state (a later successful run clears it): the job's id, the
-    /// type of the exception, the time it failed. Hangfire is asked through its own storage API, never by table.
+    /// One item per recurring job whose last run has failed and has not since succeeded: in the Failed state, or on a later retry
+    /// (Scheduled, Enqueued or Processing again). The job's id, the type of the exception, and <c>since</c>, the first failure of
+    /// the streak: the earlier runs of the same job that failed too, each within <see cref="StreakGap"/> of the next. Hangfire is
+    /// asked through its own storage API, never by table.
     /// </summary>
     public static FleetQueueRecord FailedJobs(JobStorage storage, DateTimeOffset now, int stalledAfterHours)
     {
         using var connection = storage.GetConnection();
         var monitoring = storage.GetMonitoringApi();
+        var failedRuns = monitoring.FailedJobs(0, (int)monitoring.FailedCount())
+            .Select(f => f.Key)
+            .ToLookup(id => SerializationHelper.Deserialize<string>(connection.GetJobParameter(id, "RecurringJobId")));
         var items = new List<FleetItem>();
-        foreach (var job in connection.GetRecurringJobs().Where(j => j.LastJobState == "Failed" && j.LastJobId is not null))
+        foreach (var job in connection.GetRecurringJobs().Where(j => j.LastJobId is not null && j.LastJobState is not ("Succeeded" or "Deleted")))
         {
-            var failed = monitoring.JobDetails(job.LastJobId)?.History.Where(h => h.StateName == "Failed").MaxBy(h => h.CreatedAt);
-            var at = failed?.CreatedAt ?? job.LastExecution ?? now.UtcDateTime;
-            var type = ExceptionType(failed?.Data);
+            var last = Failures(monitoring, job.LastJobId);
+            if (last.Count == 0)
+            {
+                continue;
+            }
+
+            var since = last[0].At;
+            var earlierRuns = failedRuns[job.Id]
+                .Where(id => id != job.LastJobId)
+                .Select(id => Failures(monitoring, id))
+                .Where(f => f.Count > 0 && f[0].At < since)
+                .OrderByDescending(f => f[0].At);
+            foreach (var earlier in earlierRuns)
+            {
+                if (since - earlier[^1].At > StreakGap)
+                {
+                    break;
+                }
+
+                since = earlier[0].At;
+            }
+
+            var type = ExceptionType(last[^1].Data);
             items.Add(new FleetItem(
                 Id: $"hangfire:{job.Id}",
                 Kind: "failed-job",
@@ -145,7 +176,7 @@ public static class FleetQueue
                 Class: "life",
                 Store: "hangfire",
                 Ref: job.Id,
-                Since: new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)).ToUnixTimeSeconds(),
+                Since: new DateTimeOffset(DateTime.SpecifyKind(since, DateTimeKind.Utc)).ToUnixTimeSeconds(),
                 Stage: "Deliver",
                 State: "failed",
                 Origin: "basket",
@@ -156,6 +187,14 @@ public static class FleetQueue
         items = [.. items.OrderBy(i => i.Since).ThenBy(i => i.Id, StringComparer.Ordinal)];
         return Record(FailedJobsQueue, "hangfire", "next-run", items, now, stalledAfterHours);
     }
+
+    /// <summary>The Failed states a run went through, oldest first, each at the time it failed.</summary>
+    private static List<(DateTime At, IDictionary<string, string> Data)> Failures(IMonitoringApi monitoring, string jobId) =>
+        monitoring.JobDetails(jobId)?.History
+            .Where(h => h.StateName == FailedState.StateName)
+            .Select(h => (At: h.CreatedAt, h.Data))
+            .OrderBy(f => f.At)
+            .ToList() ?? [];
 
     private static FleetQueueRecord Record(string queue, string store, string waitingOn, List<FleetItem> items, DateTimeOffset now, int stalledAfterHours)
     {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Basket.Api.Data;
 using Basket.Api.Infrastructure;
+using Basket.Api.LidlPlus;
 using Basket.Api.Prices;
 using Basket.Tests.Support;
 using FluentAssertions;
@@ -106,25 +107,19 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
     [Fact]
     public void A_recurring_job_whose_last_run_failed_is_a_failed_item_until_a_later_run_succeeds()
     {
-        var storage = PrepareHangfire();
-        var manager = new RecurringJobManager(storage);
-        foreach (var job in new RecurringJobManagerIds(storage).All())
-        {
-            manager.RemoveIfExists(job);
-        }
-
+        var (storage, manager) = FreshJobs();
         PricePullJob.Schedule(manager);
         InviteCleanupJob.Schedule(manager);
-        FailLastRun(storage, manager, PricePullJob.Id, new InvalidOperationException("secret=hunter2 at https://shop.example/?token=abc"));
+        var now = DateTimeOffset.UtcNow;
+        FailLastRun(storage, manager, PricePullJob.Id, new InvalidOperationException("secret=hunter2 at https://shop.example/?token=abc"), now);
         SucceedLastRun(storage, manager, InviteCleanupJob.Id);
 
-        var now = DateTimeOffset.UtcNow;
         var fresh = FleetQueue.FailedJobs(storage, now, Thresholds.FailedHours);
 
         fresh.Queue.Should().Be("failed-jobs");
         fresh.Count.Should().Be(1, "the cleanup's last run succeeded");
         fresh.WaitingOn.Should().Be("next-run");
-        fresh.OldestEpoch.Should().BeInRange(now.ToUnixTimeSeconds() - 60, now.ToUnixTimeSeconds() + 60);
+        fresh.OldestEpoch.Should().Be(now.ToUnixTimeSeconds());
         fresh.Stalled.Should().BeEmpty("it failed just now: tonight's run may still fix it");
 
         var later = FleetQueue.FailedJobs(storage, now.AddHours(31), Thresholds.FailedHours);
@@ -138,6 +133,56 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
 
         SucceedLastRun(storage, manager, PricePullJob.Id);
         FleetQueue.FailedJobs(storage, now.AddHours(31), Thresholds.FailedHours).Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_job_that_fails_night_after_night_is_dated_from_the_first_failure_of_the_streak()
+    {
+        var (storage, manager) = FreshJobs();
+        PricePullJob.Schedule(manager);
+        var now = DateTimeOffset.UtcNow;
+        // Five nights ago a run failed, then the runs between succeeded (Hangfire has since expired them); the last two nights failed.
+        FailLastRun(storage, manager, PricePullJob.Id, new InvalidOperationException("x"), now.AddHours(-120));
+        FailLastRun(storage, manager, PricePullJob.Id, new InvalidOperationException("x"), now.AddHours(-24));
+        FailLastRun(storage, manager, PricePullJob.Id, new TimeoutException("x"), now);
+
+        var queue = FleetQueue.FailedJobs(storage, now.AddHours(7), Thresholds.FailedHours);
+
+        queue.Count.Should().Be(1, "one job, however many of its runs failed");
+        var item = queue.Stalled.Should().ContainSingle("the streak began 31 hours ago, though the last run failed only 7 hours ago").Subject;
+        item.Since.Should().Be(now.AddHours(-24).ToUnixTimeSeconds(), "the failure five nights ago was followed by nights that did not fail");
+        item.Detail.Should().Be("the last run failed with System.TimeoutException");
+
+        SucceedLastRun(storage, manager, PricePullJob.Id);
+        FleetQueue.FailedJobs(storage, now.AddHours(7), Thresholds.FailedHours).Count.Should().Be(0);
+    }
+
+    [Fact]
+    public void A_job_on_hangfires_default_retries_is_a_failed_item_while_it_waits_for_its_next_attempt()
+    {
+        var (storage, manager) = FreshJobs();
+        InviteCleanupJob.Schedule(manager);
+        LidlReceiptsJob.Schedule(manager);
+        var now = DateTimeOffset.UtcNow;
+        // The cleanup keeps Hangfire's automatic retries: a failure leaves the run Scheduled for its next attempt, not Failed.
+        FailLastRun(storage, manager, InviteCleanupJob.Id, new InvalidOperationException("x"), now.AddHours(-2));
+        ChangeLastRun(storage, manager, LidlReceiptsJob.Id, new ScheduledState(TimeSpan.FromHours(1)));
+        using (var connection = storage.GetConnection())
+        {
+            connection.GetRecurringJobs().Single(j => j.Id == InviteCleanupJob.Id).LastJobState.Should().Be("Scheduled");
+        }
+
+        var queue = FleetQueue.FailedJobs(storage, now, Thresholds.FailedHours);
+
+        queue.Stalled.Should().BeEmpty();
+        queue.Count.Should().Be(1, "a run scheduled for later that never failed is not waiting on a fix");
+        queue.OldestEpoch.Should().Be(now.AddHours(-2).ToUnixTimeSeconds());
+        var stalled = FleetQueue.FailedJobs(storage, now.AddHours(29), Thresholds.FailedHours).Stalled.Should().ContainSingle().Subject;
+        stalled.Id.Should().Be($"hangfire:{InviteCleanupJob.Id}");
+        stalled.Detail.Should().Be("the last run failed with System.InvalidOperationException");
+
+        SucceedLastRun(storage, manager, InviteCleanupJob.Id);
+        FleetQueue.FailedJobs(storage, now.AddHours(29), Thresholds.FailedHours).Count.Should().Be(0);
     }
 
     [Fact]
@@ -218,28 +263,51 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
         return JobStorage.Current;
     }
 
-    /// <summary>Starts the recurring job's run now and leaves it in the Failed state, as <c>[AutomaticRetry(Attempts = 0)]</c> does.</summary>
-    private static void FailLastRun(JobStorage storage, RecurringJobManager manager, string recurringId, Exception error) =>
-        ChangeLastRun(storage, manager, recurringId, new FailedState(error));
+    /// <summary>
+    /// Starts a run of the recurring job and fails it, dated <paramref name="at"/> as if that night had come and gone; the job's retry
+    /// filter decides what state the failure leaves it in.
+    /// </summary>
+    private void FailLastRun(JobStorage storage, RecurringJobManager manager, string recurringId, Exception error, DateTimeOffset at)
+    {
+        var jobId = ChangeLastRun(storage, manager, recurringId, new FailedState(error));
+        using var raw = new NpgsqlConnection(ConnectionString);
+        raw.Open();
+        using var command = new NpgsqlCommand("update hangfire.state set createdat = @at where jobid = @job and name = 'Failed'", raw);
+        command.Parameters.AddWithValue("at", at.UtcDateTime);
+        command.Parameters.AddWithValue("job", long.Parse(jobId));
+        command.ExecuteNonQuery().Should().Be(1);
+    }
 
     private static void SucceedLastRun(JobStorage storage, RecurringJobManager manager, string recurringId) =>
         ChangeLastRun(storage, manager, recurringId, new SucceededState(null, 1, 1));
 
-    private static void ChangeLastRun(JobStorage storage, RecurringJobManager manager, string recurringId, IState state)
+    private static string ChangeLastRun(JobStorage storage, RecurringJobManager manager, string recurringId, IState state)
     {
         manager.Trigger(recurringId);
         using var connection = storage.GetConnection();
         var jobId = connection.GetRecurringJobs().Single(j => j.Id == recurringId).LastJobId!;
         new BackgroundJobStateChanger().ChangeState(new StateChangeContext(storage, connection, jobId, state));
+        return jobId;
     }
 
-    /// <summary>The ids of every recurring job in the storage, so a test starts from none.</summary>
-    private sealed class RecurringJobManagerIds(JobStorage storage)
+    /// <summary>Hangfire's storage with no recurring job and no failed run left from another test.</summary>
+    private (JobStorage Storage, RecurringJobManager Manager) FreshJobs()
     {
-        public IReadOnlyList<string> All()
+        var storage = PrepareHangfire();
+        var manager = new RecurringJobManager(storage);
+        using var connection = storage.GetConnection();
+        foreach (var job in connection.GetRecurringJobs())
         {
-            using var connection = storage.GetConnection();
-            return connection.GetRecurringJobs().Select(j => j.Id).ToList();
+            manager.RemoveIfExists(job.Id);
         }
+
+        var monitoring = storage.GetMonitoringApi();
+        var client = new BackgroundJobClient(storage);
+        foreach (var failed in monitoring.FailedJobs(0, (int)monitoring.FailedCount()))
+        {
+            client.Delete(failed.Key);
+        }
+
+        return (storage, manager);
     }
 }
