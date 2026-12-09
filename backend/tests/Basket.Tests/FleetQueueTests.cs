@@ -5,10 +5,13 @@ using Basket.Api.LidlPlus;
 using Basket.Api.Prices;
 using Basket.Tests.Support;
 using FluentAssertions;
+using System.Reflection;
 using Hangfire;
+using Hangfire.Common;
 using Hangfire.PostgreSql;
 using Hangfire.States;
 using Hangfire.Storage;
+using Hangfire.Storage.Monitoring;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -158,6 +161,28 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
+    public void Failed_runs_from_an_old_streak_are_not_read_and_do_not_change_the_date()
+    {
+        var (storage, manager) = FreshJobs();
+        PricePullJob.Schedule(manager);
+        var now = DateTimeOffset.UtcNow;
+        // A month ago the pull failed 20 nights running; Hangfire never expires a failed run, so all 20 are still there.
+        for (var night = 0; night < 20; night++)
+        {
+            FailLastRun(storage, manager, PricePullJob.Id, new InvalidOperationException("x"), now.AddDays(-50 + night));
+        }
+
+        FailLastRun(storage, manager, PricePullJob.Id, new InvalidOperationException("x"), now.AddHours(-24));
+        FailLastRun(storage, manager, PricePullJob.Id, new TimeoutException("x"), now);
+        var counting = new CountingStorage(storage);
+
+        var queue = FleetQueue.FailedJobs(counting, now.AddHours(7), Thresholds.FailedHours);
+
+        queue.Stalled.Should().ContainSingle().Subject.Since.Should().Be(now.AddHours(-24).ToUnixTimeSeconds(), "the old streak ended weeks before this one began");
+        counting.JobDetailsReads.Should().BeLessThan(5, "only the current streak's runs are read, not the 20 failed runs of the old one");
+    }
+
+    [Fact]
     public void A_job_on_hangfires_default_retries_is_a_failed_item_while_it_waits_for_its_next_attempt()
     {
         var (storage, manager) = FreshJobs();
@@ -272,8 +297,10 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
         var jobId = ChangeLastRun(storage, manager, recurringId, new FailedState(error));
         using var raw = new NpgsqlConnection(ConnectionString);
         raw.Open();
-        using var command = new NpgsqlCommand("update hangfire.state set createdat = @at where jobid = @job and name = 'Failed'", raw);
+        using var command = new NpgsqlCommand(
+            "update hangfire.state set createdat = @at, data = jsonb_set(data::jsonb, '{FailedAt}', to_jsonb(@failedAt::text)) where jobid = @job and name = 'Failed'", raw);
         command.Parameters.AddWithValue("at", at.UtcDateTime);
+        command.Parameters.AddWithValue("failedAt", JobHelper.SerializeDateTime(at.UtcDateTime));
         command.Parameters.AddWithValue("job", long.Parse(jobId));
         command.ExecuteNonQuery().Should().Be(1);
     }
@@ -288,6 +315,39 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
         var jobId = connection.GetRecurringJobs().Single(j => j.Id == recurringId).LastJobId!;
         new BackgroundJobStateChanger().ChangeState(new StateChangeContext(storage, connection, jobId, state));
         return jobId;
+    }
+
+    /// <summary>Hangfire's storage, counting how many runs the queue reads in full.</summary>
+    private sealed class CountingStorage(JobStorage inner) : JobStorage
+    {
+        public int JobDetailsReads { get; private set; }
+
+        public override IStorageConnection GetConnection() => inner.GetConnection();
+
+        public override IMonitoringApi GetMonitoringApi()
+        {
+            var proxy = DispatchProxy.Create<IMonitoringApi, CountingMonitoring>();
+            ((CountingMonitoring)(object)proxy).Attach(inner.GetMonitoringApi(), () => JobDetailsReads++);
+            return proxy;
+        }
+    }
+
+    public class CountingMonitoring : DispatchProxy
+    {
+        private IMonitoringApi _inner = null!;
+        private Action _onJobDetails = null!;
+
+        public void Attach(IMonitoringApi inner, Action onJobDetails) => (_inner, _onJobDetails) = (inner, onJobDetails);
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod!.Name == nameof(IMonitoringApi.JobDetails))
+            {
+                _onJobDetails();
+            }
+
+            return targetMethod.Invoke(_inner, args);
+        }
     }
 
     /// <summary>Hangfire's storage with no recurring job and no failed run left from another test.</summary>

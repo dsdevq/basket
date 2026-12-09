@@ -2737,7 +2737,8 @@ failing run sits in Scheduled between attempts for some hours before it lands in
   failure of the streak, not of the last run: walking back from the last run, an earlier failed run of the same job within 36 hours of the next
   failure belongs to the streak (every job is nightly, so that is the night before). Without this a job failing every night would be re-dated each
   night and never reach the threshold. A night that did not fail breaks the streak even though Hangfire has expired its succeeded run, as the
-  gap shows it; a later run that succeeds clears the item by itself. The default is 30 hours: a streak that old has failed its next run too, or
+  gap shows it; a later run that succeeds clears the item by itself. Hangfire never expires a failed run, so the walk reads failed runs newest
+  first and stops at the first one more than 36 hours older than every streak still open: each call reads the current streaks, not the history. The default is 30 hours: a streak that old has failed its next run too, or
   never had it. The `detail` carries the last failure's exception type name only (a plain identifier, or nothing), never its message, which can
   hold a URL or a token. There are no one-off jobs in basket, so recurring jobs are all the queue holds.
 - **Thresholds are defaults.** The numbers meant to live in one place are the publisher's `fleet-stalled.json`; the two flags let its command line
@@ -2746,6 +2747,6 @@ failing run sits in Scheduled between attempts for some hours before it lands in
   and `stalled_sources` entries) belongs to lifekit-stack, and installing and checking it on the server is a host step.
 - **Tests.** `FleetQueueTests`: the review queue's count, oldest and stall on real rows (a rejected proposal and a product with none are not in
   it); a failed recurring job on a real Hangfire storage, cleared by a later success, with a secret in the exception message that never reaches the
-  output; a job failing two nights running, dated from the first of them and not from a failure five nights back; a job on default retries listed
+  output; a job failing two nights running, dated from the first of them and not from a failure five nights back; twenty failed runs of an old streak neither read nor changing the date; a job on default retries listed
   while Scheduled for its next attempt, a run scheduled without a failure not listed; the command's one JSON line and its keys; a bad argument and an unreadable database printing nothing and exiting 1, and the Hangfire
   schema still not created.

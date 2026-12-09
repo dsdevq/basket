@@ -5,6 +5,7 @@ using Hangfire.Common;
 using Hangfire.PostgreSql;
 using Hangfire.States;
 using Hangfire.Storage;
+using Hangfire.Storage.Monitoring;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -133,41 +134,58 @@ public static class FleetQueue
     /// One item per recurring job whose last run has failed and has not since succeeded: in the Failed state, or on a later retry
     /// (Scheduled, Enqueued or Processing again). The job's id, the type of the exception, and <c>since</c>, the first failure of
     /// the streak: the earlier runs of the same job that failed too, each within <see cref="StreakGap"/> of the next. Hangfire is
-    /// asked through its own storage API, never by table.
+    /// asked through its own storage API, never by table. Failed runs are never expired, so the walk back reads them newest first
+    /// and stops at the first one too old to extend any streak still open: the work is the current streaks, not the history.
     /// </summary>
     public static FleetQueueRecord FailedJobs(JobStorage storage, DateTimeOffset now, int stalledAfterHours)
     {
         using var connection = storage.GetConnection();
         var monitoring = storage.GetMonitoringApi();
-        var failedRuns = monitoring.FailedJobs(0, (int)monitoring.FailedCount())
-            .Select(f => f.Key)
-            .ToLookup(id => SerializationHelper.Deserialize<string>(connection.GetJobParameter(id, "RecurringJobId")));
-        var items = new List<FleetItem>();
+        var failing = new List<(RecurringJobDto Job, IDictionary<string, string> Data)>();
+        var since = new Dictionary<string, DateTime>();
         foreach (var job in connection.GetRecurringJobs().Where(j => j.LastJobId is not null && j.LastJobState is not ("Succeeded" or "Deleted")))
         {
             var last = Failures(monitoring, job.LastJobId);
-            if (last.Count == 0)
+            if (last.Count > 0)
+            {
+                failing.Add((job, last[^1].Data));
+                since[job.Id] = last[0].At;
+            }
+        }
+
+        var lastRuns = failing.Select(f => f.Job.LastJobId).ToHashSet();
+        var open = since.Keys.ToHashSet();
+        foreach (var (id, run) in NewestFailedRuns(monitoring))
+        {
+            if (open.Count == 0 || run.FailedAt < open.Min(j => since[j]) - StreakGap)
+            {
+                break;
+            }
+
+            if (lastRuns.Contains(id) || SerializationHelper.Deserialize<string>(connection.GetJobParameter(id, "RecurringJobId")) is not { } jobId || !open.Contains(jobId))
             {
                 continue;
             }
 
-            var since = last[0].At;
-            var earlierRuns = failedRuns[job.Id]
-                .Where(id => id != job.LastJobId)
-                .Select(id => Failures(monitoring, id))
-                .Where(f => f.Count > 0 && f[0].At < since)
-                .OrderByDescending(f => f[0].At);
-            foreach (var earlier in earlierRuns)
+            var earlier = Failures(monitoring, id);
+            if (earlier.Count == 0 || earlier[0].At >= since[jobId])
             {
-                if (since - earlier[^1].At > StreakGap)
-                {
-                    break;
-                }
-
-                since = earlier[0].At;
+                continue;
             }
 
-            var type = ExceptionType(last[^1].Data);
+            if (since[jobId] - earlier[^1].At > StreakGap)
+            {
+                open.Remove(jobId);
+                continue;
+            }
+
+            since[jobId] = earlier[0].At;
+        }
+
+        var items = new List<FleetItem>();
+        foreach (var (job, data) in failing)
+        {
+            var type = ExceptionType(data);
             items.Add(new FleetItem(
                 Id: $"hangfire:{job.Id}",
                 Kind: "failed-job",
@@ -176,7 +194,7 @@ public static class FleetQueue
                 Class: "life",
                 Store: "hangfire",
                 Ref: job.Id,
-                Since: new DateTimeOffset(DateTime.SpecifyKind(since, DateTimeKind.Utc)).ToUnixTimeSeconds(),
+                Since: new DateTimeOffset(DateTime.SpecifyKind(since[job.Id], DateTimeKind.Utc)).ToUnixTimeSeconds(),
                 Stage: "Deliver",
                 State: "failed",
                 Origin: "basket",
@@ -186,6 +204,25 @@ public static class FleetQueue
 
         items = [.. items.OrderBy(i => i.Since).ThenBy(i => i.Id, StringComparer.Ordinal)];
         return Record(FailedJobsQueue, "hangfire", "next-run", items, now, stalledAfterHours);
+    }
+
+    /// <summary>The runs in the Failed state, newest first, read a page at a time so a walk that stops early reads no further.</summary>
+    private static IEnumerable<KeyValuePair<string, FailedJobDto>> NewestFailedRuns(IMonitoringApi monitoring)
+    {
+        const int page = 50;
+        for (var from = 0; ; from += page)
+        {
+            var runs = monitoring.FailedJobs(from, page);
+            foreach (var run in runs)
+            {
+                yield return run;
+            }
+
+            if (runs.Count < page)
+            {
+                yield break;
+            }
+        }
     }
 
     /// <summary>The Failed states a run went through, oldest first, each at the time it failed.</summary>
