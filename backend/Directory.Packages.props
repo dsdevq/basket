@@ -18,6 +18,8 @@
     <!-- transitive pins: lift the vulnerable 10.0.12 builds pulled in by DataProtection and the test stack -->
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="10.0.13" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
+    <!-- transitive pin: lifts the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg) -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
 
     <!-- Hangfire -->
     <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
