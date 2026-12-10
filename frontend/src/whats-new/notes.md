@@ -1,5 +1,11 @@
 <!-- Plain notes for the "What's new" sheet, read by lifekit-whats-new. -->
 
+## 0.2.0
+
+- basket now has the Lifekit look by default.
+- Settings > Appearance has a Design choice, where you can switch between Lifekit and Carbon (Linear is there too).
+- Your Design choice is kept on each device, so your phone and your computer can each keep their own look.
+
 ## 0.1.0
 
 - You can keep one shared shopping list with the people you shop with, tick items off and see who added them.
