@@ -946,6 +946,9 @@ prices, and a fifth tab would leave six slots with More on a 390 px bar).
 Owner's words: "we dont have yet a design selection." Basket is on `@lifekit-hq/ui` 4.7.1, which ships design presets; this wires
 the library's own switcher into Settings and sets the default.
 
+> Superseded in part by "Adopting `@lifekit-hq/ui` 6.0.0" below: Lifekit is the library's default there, so
+> `provideDesignPresets`, the `presets/lifekit.css` style entry and `data-preset="lifekit"` on `<html>` are gone.
+
 - **The library does the work; basket only offers a preset.** `provideDesignPresets({id: 'lifekit', label: 'Lifekit'})` in
   `app.config.ts` lists it, `@lifekit-hq/tokens/presets/lifekit.css` is added to the `angular.json` styles beside `theme.css`, and
   the existing `<cmn-appearance-settings>` in Settings > Appearance shows its Design control (Carbon, Lifekit) because there is now
