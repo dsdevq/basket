@@ -8,7 +8,6 @@ import {
 import {provideRouter, TitleStrategy, withComponentInputBinding} from '@angular/router';
 import {
   provideAppMark,
-  provideDesignPresets,
   provideLucideIcons,
   provideToastPreferenceErrors,
   provideWhatsNew,
@@ -35,7 +34,6 @@ export const appConfig: ApplicationConfig = {
     provideAppMark('bk'),
     provideAppPreferences(),
     provideToastPreferenceErrors(),
-    provideDesignPresets({id: 'lifekit', label: 'Lifekit'}),
     provideEnvironmentInitializer(() => {
       const session = inject(SessionStore);
       isOwner = () => session.isOwner();

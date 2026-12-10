@@ -946,6 +946,9 @@ prices, and a fifth tab would leave six slots with More on a 390 px bar).
 Owner's words: "we dont have yet a design selection." Basket is on `@lifekit-hq/ui` 4.7.1, which ships design presets; this wires
 the library's own switcher into Settings and sets the default.
 
+> Superseded in part by "Adopting `@lifekit-hq/ui` 6.0.0" below: Lifekit is the library's default there, so
+> `provideDesignPresets`, the `presets/lifekit.css` style entry and `data-preset="lifekit"` on `<html>` are gone.
+
 - **The library does the work; basket only offers a preset.** `provideDesignPresets({id: 'lifekit', label: 'Lifekit'})` in
   `app.config.ts` lists it, `@lifekit-hq/tokens/presets/lifekit.css` is added to the `angular.json` styles beside `theme.css`, and
   the existing `<cmn-appearance-settings>` in Settings > Appearance shows its Design control (Carbon, Lifekit) because there is now
@@ -2750,3 +2753,27 @@ failing run sits in Scheduled between attempts for some hours before it lands in
   output; a job failing two nights running, dated from the first of them and not from a failure five nights back; twenty failed runs of an old streak neither read nor changing the date; a job on default retries listed
   while Scheduled for its next attempt, a run scheduled without a failure not listed; the command's one JSON line and its keys; a bad argument and an unreadable database printing nothing and exiting 1, and the Hangfire
   schema still not created.
+
+## Adopting `@lifekit-hq/ui` 6.0.0: Lifekit with no attribute (2026-12-10, issue #226)
+
+`@lifekit-hq/ui`, `tokens`, `core`, `elements`, `charts-core` and `config` go from 5.8.0 to 6.0.0 (migration guide:
+`docs/MIGRATING-TO-6.md` in lifekit-common). It carries the app shell fix from lifekit-common#412: the phone frame reaches the
+screen bottom without the viewport heal. Frontend only: no endpoint, schema or migration changes.
+
+- **Lint.** Basket already ran `ng lint --max-warnings 0`, so the guardrails that became errors found nothing new; the one finding was
+  the naming-convention disable in `core/icons.ts`, which the unused-disable report flags because it no longer suppresses anything,
+  so it is deleted. No disable is added.
+- **Lifekit is the library's default now, so basket's copies of it go.** In 6.0.0 no `data-preset` on `<html>` means Lifekit,
+  `theme.css` imports `presets/lifekit.css` itself, and `PresetService` offers the built-in presets (Lifekit, Carbon, Linear) with no
+  configuration. The three things "Design selection in Settings" added are removed: `provideDesignPresets({id: 'lifekit', ...})`,
+  the `presets/lifekit.css` entry in the `angular.json` styles, and `data-preset="lifekit"` on `<html>`. Basket sets no
+  `data-preset="carbon"` anywhere: no screen must stay Carbon. Carbon is still a choice in Settings > Appearance, kept per device under
+  `cmn-preset` as before.
+- **Pre-paint script.** It now drops the attribute for a stored `lifekit` and sets it for any other preset, so `npm run sync:theme`
+  regenerated `index.html`'s `theme-init` block and the script's `sha256` in `Security:ContentSecurityPolicy`.
+- **Tests.** `e2e/design-preset.spec.ts` keeps its two cases, on the new attribute: the default has none, Carbon sets `carbon`, and
+  Lifekit removes it again and survives a reload.
+- **Baselines.** Screens that change with the shell fix are redrawn by the **Update screen baselines** workflow on the adopting
+  branch, never locally.
+- **Not here.** `provideLifekitApp` and the stylelint preset arrive in 6.0.0 too; adopting them is a separate change. The installed-app
+  check on an iPhone is the owner's own step (lifekit-common#429).
