@@ -4,7 +4,8 @@
 #   -> frontend (npm ci, lint, format:check, build:prod, test:ci, playwright chromium, e2e) -> image build.
 # Two modes, chosen by `docker info`:
 #   Docker available: the backend's Postgres is a throwaway postgres:17-alpine container, removed on exit; dotnet runs
-#     in the SDK image when it is not on PATH; the last step builds the CI image.
+#     in the SDK image when it is not on PATH; the last step builds the CI image. Its containers are removed however the
+#     run ends, SIGKILL included (scripts/container-reaper.sh).
 #   No Docker (or no daemon): the .NET SDK and the PostgreSQL 17 server binaries (initdb, pg_ctl; on PATH or in
 #     /usr/lib/postgresql/17/bin) must be local. Postgres runs from them on a free loopback port in
 #     .devclaw/cache/pg (git-ignored), is stopped and deleted on exit, green or red, and the image build is skipped
@@ -35,14 +36,17 @@ step() { echo "==> $*"; "$@"; }
 # backend
 docker=0
 if docker info >/dev/null 2>&1; then docker=1; fi
-pg=
+. scripts/container-reaper.sh
 pgdir=
 cleanup() {
-  [ -z "$pg" ] || docker rm -f "$pg" >/dev/null 2>&1 || true
+  reaper_remove
   if [ -n "$pgdir" ]; then "$pgbin/pg_ctl" -D "$pgdir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$pgdir"; fi
-  pg=; pgdir=
+  pgdir=
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+[ "$docker" = 0 ] || reaper_start
 if [ -z "${BASKET_TEST_POSTGRES:-}" ] && [ "$docker" = 0 ]; then
   pgbin=
   for d in "$(dirname "$(command -v initdb 2>/dev/null || echo /nonexistent/initdb)")" /usr/lib/postgresql/17/bin; do
@@ -61,7 +65,7 @@ if [ -z "${BASKET_TEST_POSTGRES:-}" ] && [ "$docker" = 0 ]; then
   BASKET_TEST_POSTGRES="Host=127.0.0.1;Port=$port;Username=basket;Password=basket-ci;Database=postgres"
 elif [ -z "${BASKET_TEST_POSTGRES:-}" ]; then
   pg="basket-verify-pg-$$"
-  docker run -d --rm --name "$pg" -p 127.0.0.1::5432 \
+  docker run -d --rm --label "$run_label" --name "$pg" -p 127.0.0.1::5432 \
     -e POSTGRES_USER=basket -e POSTGRES_PASSWORD=basket-ci -e POSTGRES_DB=postgres postgres:17-alpine >/dev/null
   for i in $(seq 1 120); do docker exec "$pg" pg_isready -h 127.0.0.1 -U basket >/dev/null 2>&1 && break; sleep 1; done
   docker exec "$pg" pg_isready -h 127.0.0.1 -U basket >/dev/null || { echo "verify: postgres did not start" >&2; exit 1; }
@@ -70,22 +74,30 @@ elif [ -z "${BASKET_TEST_POSTGRES:-}" ]; then
 fi
 export BASKET_TEST_POSTGRES
 if command -v dotnet >/dev/null 2>&1; then
-  dotnet() { command dotnet "$@"; }
+  dotnet() {
+    command dotnet "$@" 8>&- &
+    wait $!
+  }
 elif [ "$docker" = 0 ]; then
   echo "verify: no dotnet on PATH and no Docker to run the SDK image" >&2; exit 1
 else
   sdk=mcr.microsoft.com/dotnet/sdk:$(sed -n 's/.*"version": *"\([0-9]*\.[0-9]*\).*/\1/p' global.json | head -n1)
   dotnet() {
-    docker run --rm --network host -u "$(id -u):$(id -g)" \
+    docker run --rm --label "$run_label" --network host -u "$(id -u):$(id -g)" \
       -e HOME=/src/.devclaw/cache/home -e DOTNET_CLI_HOME=/src/.devclaw/cache/home -e NUGET_PACKAGES=/src/.devclaw/cache/nuget \
       -e DOTNET_NOLOGO=1 -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e BASKET_TEST_POSTGRES \
-      -v "$root":/src -w /src "$sdk" dotnet "$@"
+      -v "$root":/src -w /src "$sdk" dotnet "$@" 8>&- &
+    # A trapped signal interrupts `wait`, but waits for a foreground command to end.
+    wait $!
   }
 fi
 step dotnet restore backend/Basket.sln
 step dotnet build backend/Basket.sln --configuration Release --no-restore
+# The cleanup tests run these scripts against a real daemon.
+[ "$docker" = 0 ] || step python3 -m unittest discover -s scripts/tests -v
 step dotnet test backend/Basket.sln --configuration Release --no-build --verbosity normal
 cleanup
+exec 8>&-
 
 # pc-reader
 ( cd pc-reader

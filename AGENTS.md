@@ -24,7 +24,7 @@ BASKET_TEST_POSTGRES="Host=localhost;Port=55432;Username=basket;Password=basket-
 
 All must be green before merge:
 
-- **backend**: restore, Release build, `dotnet test backend/Basket.sln`. Warnings are errors (`TreatWarningsAsErrors` in `backend/Directory.Build.props`).
+- **backend**: restore, Release build, the container-cleanup tests (`python3 -m unittest discover -s scripts/tests`, need Docker), `dotnet test backend/Basket.sln`. Warnings are errors (`TreatWarningsAsErrors` in `backend/Directory.Build.props`).
 - **frontend**: `npm run lint` (includes `drift`: source bypassing the design tokens), `format:check`, `build:prod`, `test:ci`, `e2e` (phone-layout, screen-composition, route-scan with design judge + axe, screen baselines).
 - **pc-reader**: `npm run typecheck`, `npm test`.
 - **image**: builds `docker/Dockerfile`; a push to main publishes `ghcr.io/dsdevq/basket:<sha>`, which the Deploy workflow ships to the VPS.
@@ -46,6 +46,7 @@ docs/                     decisions.md (the why of each rule), vps-setup.md (run
 - **Screen baselines.** Every routed page is listed in `frontend/e2e/support/screens.ts` and compared at 390 and 1280 wide, light and dark. The Linux images in `frontend/e2e/screens.spec.ts-snapshots` are rewritten only by the **Update screen baselines** workflow (manual dispatch) on the branch that changes a screen; review the images in its commit. A screen with no image fails CI. Never generate them locally: a local mismatch of a few anti-aliased pixels is settled by the CI result.
 - **Migrations.** EF Core migrations in `backend/src/Basket.Api/Data/Migrations` are additive and run on app start, so a deploy migrates. Name them `<yyyyMMddHHmmss>_<Name>` and order after the latest one on main. Never `docker compose down -v` (it deletes the database).
 - **Decisions.** `docs/decisions.md` records the rule behind each behaviour (matching, plan, promotions, auth, ingest); read it before changing one.
+- **No container outlives its run.** A script that starts one sources `scripts/container-reaper.sh`. A container started by hand (a live API to try something against) gets `--rm --label basket.run=manual` and is removed with `docker rm -f` when done.
 - **Tests never hit a shop.** Parsers are tested on recorded pages in `backend/tests/Basket.Tests/Fixtures`.
 
 ## Delivery
