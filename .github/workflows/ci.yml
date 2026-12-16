@@ -43,6 +43,7 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore backend/Basket.sln
       - run: dotnet build backend/Basket.sln --configuration Release --no-restore
+      - run: python3 -m unittest discover -s scripts/tests -v
       - run: dotnet test backend/Basket.sln --configuration Release --no-build --verbosity normal
 
   pc-reader:
