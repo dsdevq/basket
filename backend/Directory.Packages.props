@@ -20,6 +20,9 @@
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />
     <!-- transitive pin: lifts the vulnerable 10.0.2 (GHSA-jhxf-6qff-p2jg) -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <!-- transitive pin: lifts the vulnerable 10.0.12 (GHSA-fq9x-gv3c-8fxr) that Identity.EntityFrameworkCore pulls into
+         the test project; the API takes Identity.Core from the ASP.NET Core shared framework instead -->
+    <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
 
     <!-- Hangfire -->
     <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
