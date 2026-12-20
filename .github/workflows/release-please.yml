@@ -17,13 +17,17 @@ on:
 
 permissions: {}
 
+concurrency:
+  group: release-please
+  cancel-in-progress: false
+
 jobs:
   release-please:
     if: vars.RELEASE_APP_ID != ''
     permissions:
       contents: write
       pull-requests: write
-    uses: lifekit-hq/.github/.github/workflows/release-please.yml@v1
+    uses: lifekit-hq/.github/.github/workflows/release-please.yml@v2
     with:
       app-id: ${{ vars.RELEASE_APP_ID }}
     secrets:

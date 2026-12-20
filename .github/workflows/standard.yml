@@ -1,0 +1,38 @@
+name: Standard
+
+# The shared gold standard checks (REPO-STANDARD.md, version 2) on every pull request: the machine-held
+# items in lifekit-hq/.github's standard.yml, and the full-history secret scan. Waivers are listed here,
+# each with its reason; the check prints every one on every run.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  standard:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: lifekit-hq/.github/.github/workflows/standard.yml@v2
+    with:
+      # Above 1,000 lines by design: the screen list is one table, and it may not grow past this length.
+      k3-exceptions: |
+        frontend/e2e/support/screens.ts=1288
+      waivers: |
+        F4: VISION.md is written with the project's vision, scope and milestones in the follow-up that writes it (SCR-139).
+        S2: the smoke journeys need a smoke account, and sign-in is passkey-only with no password to script; the journeys follow once a read-only account is decided.
+        T1: update-screen-baselines.yml is its own copy of lifekit-common's screen-baselines.yml; it renders on ubuntu-latest, the runner CI compares on, and the reusable's pinned image would change every baseline. Moves to the reusable once a dispatch on a branch proves the same images.
+
+  secrets-scan:
+    permissions:
+      contents: read
+    uses: lifekit-hq/.github/.github/workflows/secrets-scan.yml@v2
+    with:
+      mode: git
