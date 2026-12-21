@@ -30,7 +30,7 @@ COPY backend/src ./backend/src
 RUN dotnet publish backend/src/Basket.Api/Basket.Api.csproj -c Release --no-restore -o /out
 
 # --- 3. runtime -----------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine AS runtime
 RUN apk add --no-cache tzdata \
     && mkdir /keys \
     && chown "$APP_UID" /keys
