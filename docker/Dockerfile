@@ -20,7 +20,7 @@ COPY frontend/ ./
 RUN npm run build:prod
 
 # --- 2. api ---------------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS api
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS api
 WORKDIR /src
 COPY global.json ./
 COPY backend/Basket.sln backend/Directory.Build.props backend/Directory.Build.rsp backend/Directory.Packages.props backend/NuGet.Config ./backend/
