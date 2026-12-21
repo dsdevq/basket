@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "node-html-parser": "^9.0.7",
+    "node-html-parser": "^9.0.22",
     "playwright-core": "^1.65.0"
   },
   "devDependencies": {
