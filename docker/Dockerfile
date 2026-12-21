@@ -24,8 +24,8 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0-alpine AS api
 WORKDIR /src
 COPY global.json ./
 COPY backend/Basket.sln backend/Directory.Build.props backend/Directory.Build.rsp backend/Directory.Packages.props backend/NuGet.Config ./backend/
-COPY backend/src/Basket.Api/Basket.Api.csproj ./backend/src/Basket.Api/
-RUN dotnet restore backend/src/Basket.Api/Basket.Api.csproj
+COPY backend/src/Basket.Api/Basket.Api.csproj backend/src/Basket.Api/packages.lock.json ./backend/src/Basket.Api/
+RUN dotnet restore backend/src/Basket.Api/Basket.Api.csproj --locked-mode
 COPY backend/src ./backend/src
 RUN dotnet publish backend/src/Basket.Api/Basket.Api.csproj -c Release --no-restore -o /out
 

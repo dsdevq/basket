@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
-      - run: dotnet restore backend/Basket.sln
+      - run: dotnet restore backend/Basket.sln --locked-mode
       - run: dotnet build backend/Basket.sln --configuration Release --no-restore
       - run: python3 -m unittest discover -s scripts/tests -v
       - run: dotnet test backend/Basket.sln --configuration Release --no-build --verbosity normal

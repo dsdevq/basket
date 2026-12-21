@@ -1,0 +1,7 @@
+# Test fixture placeholders (A1B2C3…, Fake…, bsk_abcDEF123) in old commits, not credentials.
+35e6d318f591cc2643bc920ac04b8d34347da90a:backend/tests/Basket.Tests/LidlCouponEndpointTests.cs:generic-api-key:17
+0ab6f1ce5af67f198eb45bc672d6f9fd0f2b92a7:backend/tests/Basket.Tests/LidlPlusAuthClientTests.cs:generic-api-key:12
+0ab6f1ce5af67f198eb45bc672d6f9fd0f2b92a7:frontend/src/app/features/settings/lidl-plus-token.sheet.spec.ts:generic-api-key:14
+0ab6f1ce5af67f198eb45bc672d6f9fd0f2b92a7:backend/tests/Basket.Tests/LidlPlusTests.cs:generic-api-key:16
+d992158748cce755cb743518a88acadb7ad2997c:backend/tests/Basket.Tests/LidlReceiptTests.cs:generic-api-key:21
+5e59460b472266ea1098f28ae85f842aac6a4ee8:frontend/src/app/features/settings/price-token.sheet.spec.ts:generic-api-key:12
