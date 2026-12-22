@@ -10,20 +10,23 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
-  actions: write
-  packages: read
+  contents: read
 
 jobs:
   update:
     if: github.ref != 'refs/heads/main'
+    # The job pushes the baselines and starts CI, so only this job holds the write scopes.
+    permissions:
+      contents: write
+      actions: write
+      packages: read
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22.x
           cache: npm

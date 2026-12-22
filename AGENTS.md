@@ -36,7 +36,7 @@ BASKET_TEST_POSTGRES="Host=localhost;Port=55432;Username=basket;Password=basket-
 - Each rule behind a behaviour (matching, plan, promotions, auth, ingest), and why: [docs/decisions.md](docs/decisions.md). Read it before changing one.
 - Deploy, secrets, first start and the tailnet address: [docs/vps-setup.md](docs/vps-setup.md).
 - What is built and how to run it: [README.md](README.md). The PC reader: [pc-reader/README.md](pc-reader/README.md).
-- CI: `.github/workflows/ci.yml`. The standard's shared checks: `.github/workflows/standard.yml`.
+- CI: `.github/workflows/ci.yml`. The gold standard's checks: `.github/workflows/standard.yml` on every pull request, `.github/workflows/health.yml` (community profile and Scorecard) on main and weekly, `.github/workflows/codeql.yml` for code scanning.
 - Code: `backend/src/Basket.Api/` (.NET 10 minimal API; modules Auth, Lists, Cards, Prices with Ingest and Promotions, Matching, Plan, Scorecard, LidlPlus, Preferences, Walk, Data for EF Core and Postgres, Infrastructure); `backend/tests/Basket.Tests` (xUnit, recorded shop pages in `Fixtures`); `frontend/` (Angular on lifekit-common, phone-first with bottom sheets); `docker/` (one image, the API serves the Angular build).
 - Design: the library's. A finding in a lifekit-common component, token or page template is fixed there, never excepted here.
 

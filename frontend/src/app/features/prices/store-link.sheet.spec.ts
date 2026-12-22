@@ -45,7 +45,7 @@ describe('StoreLinkSheetComponent', () => {
 
   it('saves the pasted address and closes', async () => {
     const link = vi.fn().mockResolvedValue(null);
-    const {ref, submit} = render({link} as never);
+    const {ref, submit} = render({link});
 
     await submit(' https://www.lidl.ie/p/aubergine/p11214436 ');
 
@@ -55,7 +55,7 @@ describe('StoreLinkSheetComponent', () => {
 
   it("stays open and shows the server's reason when the address is refused", async () => {
     const link = vi.fn().mockResolvedValue("Paste the address of the product's Lidl page.");
-    const {ref, host, submit} = render({link} as never);
+    const {ref, host, submit} = render({link});
 
     await submit('https://example.com');
 
@@ -76,7 +76,7 @@ describe('StoreLinkSheetComponent', () => {
         imageUrl: null,
       },
     };
-    const {ref, host, submit} = render({link, unlink} as never, linked);
+    const {ref, host, submit} = render({link, unlink}, linked);
 
     await submit('');
     expect(link).not.toHaveBeenCalled();
