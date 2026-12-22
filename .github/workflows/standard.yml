@@ -1,6 +1,6 @@
 name: Standard
 
-# The shared gold standard checks (REPO-STANDARD.md, version 2) on every pull request: the machine-held
+# The shared gold standard checks (REPO-STANDARD.md, version 4) on every pull request: the machine-held
 # items in lifekit-hq/.github's standard.yml, and the full-history secret scan. Waivers are listed here,
 # each with its reason; the check prints every one on every run.
 
@@ -20,19 +20,21 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    uses: lifekit-hq/.github/.github/workflows/standard.yml@v2
+    uses: lifekit-hq/.github/.github/workflows/standard.yml@v4
     with:
       # Above 1,000 lines by design: the screen list is one table, and it may not grow past this length.
       k3-exceptions: |
         frontend/e2e/support/screens.ts=1288
+      # Basket has a user interface (section 9).
+      ui: true
       waivers: |
         F4: VISION.md is written with the project's vision, scope and milestones in the follow-up that writes it (SCR-139).
         S2: the smoke journeys need a smoke account, and sign-in is passkey-only with no password to script; the journeys follow once a read-only account is decided.
-        T1: update-screen-baselines.yml is its own copy of lifekit-common's screen-baselines.yml; it renders on ubuntu-latest, the runner CI compares on, and the reusable's pinned image would change every baseline. Moves to the reusable once a dispatch on a branch proves the same images.
+        U3: PRODUCT.md and DESIGN.md, the impeccable design context, are not written yet; the screens are built from lifekit-common's tokens meanwhile, and the files follow in their own change.
 
   secrets-scan:
     permissions:
       contents: read
-    uses: lifekit-hq/.github/.github/workflows/secrets-scan.yml@v2
+    uses: lifekit-hq/.github/.github/workflows/secrets-scan.yml@v4
     with:
       mode: git
