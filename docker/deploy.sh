@@ -37,11 +37,13 @@ if ! command -v sops >/dev/null 2>&1; then
   exit 1
 fi
 echo "[deploy] decrypt docker/.env.sops"
-# sops also loads the captain's key from the config dir and any SOPS_AGE_* variable, so the decrypt runs with an empty
-# environment and an empty home: the deploy's own key file is the only key sops can use, and a passing deploy proves it.
-( umask 077; scratch="$(mktemp -d)"; trap 'rm -rf "$scratch"' EXIT
-  env -i PATH="$PATH" HOME="$scratch" XDG_CONFIG_HOME="$scratch" SOPS_AGE_KEY_FILE="$KEYFILE" \
-    sops --decrypt --input-type dotenv --output-type dotenv docker/.env.sops > docker/.env )
+# sops loads every key it can find (the captain's in the config dir, any SOPS_AGE_* variable, ~/.ssh keys), so the
+# decrypt goes through the shared helper, which runs sops with only the named key file and an empty home: the deploy's
+# own key is the only key sops can use, and a passing deploy proves it.
+SOPS_ONE_KEY="${SOPS_ONE_KEY:-/srv/lifekit-stack/scripts/sops-one-key.sh}"
+( umask 077
+  "$SOPS_ONE_KEY" --key-file "$KEYFILE" \
+    --decrypt --input-type dotenv --output-type dotenv docker/.env.sops > docker/.env )
 ENV_FILE=docker/.env
 
 compose=(docker compose -p basket -f docker/docker-compose.prod.yml --env-file "$ENV_FILE")
