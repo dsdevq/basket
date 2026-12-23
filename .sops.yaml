@@ -1,6 +1,6 @@
-# Recipients of docker/.env.sops (age public keys), the same two as finance-sentry's:
-#   1. captain   - ~/.config/sops/age/keys.txt; edits secrets by hand (docker/secrets-edit.sh).
-#   2. firstmate - ~/.config/sops/age/firstmate.agekey; docker/deploy.sh decrypts with it.
+# Recipients of docker/.env.sops (age public keys):
+#   1. captain - ~/.config/sops/age/keys.txt; edits secrets by hand (docker/secrets-edit.sh).
+#   2. basket  - ~/.config/sops/age/basket.agekey; docker/deploy.sh decrypts with it. Minted into Infinitary Secrets.
 # Either key decrypts the file on its own. To add or remove a recipient, edit the list below and re-key the file with a
 # key that is already a recipient. sops 3.9 `updatekeys` ignores --input-type and parses a .sops-named file as JSON, so
 # re-key a dotenv-named copy that the rule below matches, then copy it back:
@@ -12,4 +12,4 @@ creation_rules:
   - path_regex: docker/\.env(\.sops)?$
     age: >-
       age146hmku2m4667lmx63ysge7szjlyc48a6x7r5zg8ur56wxlq4t3pqsyv390,
-      age13jychju36cwhxh9lwtu0zd8kr08deqr25pnawu2639cfs6m7uaksdjkhrl
+      age1lwjr9tv4zmltvr36ugy03fltj594xjyvfyg00rkn27kj4uqu6cmqfyfrez

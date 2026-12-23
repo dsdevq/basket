@@ -6,7 +6,7 @@
 #   - IMAGE_TAG: the full SHA of the commit whose image to deploy (ghcr.io/dsdevq/basket:<sha>). Re-running with an
 #     older SHA is a rollback.
 #   - the secrets: docker/.env.sops, decrypted into the git-ignored docker/.env with the age key at SOPS_AGE_KEY_FILE
-#     (default ~/.config/sops/age/firstmate.agekey, a recipient beside the captain in .sops.yaml). Needs sops.
+#     (default ~/.config/sops/age/basket.agekey, the basket recipient beside the captain in .sops.yaml). Needs sops.
 # Gated by the platform contract (lifekit-stack scripts/platform-contract.py, on the box at /srv/lifekit-stack):
 # the declarations are checked before anything changes, the running containers after.
 # Idempotent: re-running redeploys the same image.
@@ -24,7 +24,7 @@ if [[ ! -f docker/.env.sops ]]; then
   echo "error: docker/.env.sops is missing - the deploy secrets come from it only (docs/vps-setup.md)" >&2
   exit 1
 fi
-KEYFILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/firstmate.agekey}"
+KEYFILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/basket.agekey}"
 if [[ ! -f $KEYFILE ]]; then
   echo "error: no age key at $KEYFILE - cannot decrypt docker/.env.sops (set SOPS_AGE_KEY_FILE to another recipient's key)" >&2
   exit 1
