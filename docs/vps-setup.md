@@ -24,9 +24,9 @@ That address is retired and unreachable; use the tailnet address above.
 ### 1. Create the encrypted secrets file
 
 `docker/.env.sops` holds the values `docker/.env.example` documents. It is encrypted to the age recipients in `.sops.yaml`
-(the captain's key and firstmate's, the same two as finance-sentry), so either decrypts it and it is safe in git. It
-needs `sops` and `age` installed; never use the captain's private key on the box, the deploy uses firstmate's
-(`~/.config/sops/age/firstmate.agekey`, or `SOPS_AGE_KEY_FILE`).
+(the captain's key and basket's own deploy key), so either decrypts it and it is safe in git. It needs `sops` and `age`
+installed; never use the captain's private key on the box, the deploy uses basket's own key
+(`~/.config/sops/age/basket.agekey`, or `SOPS_AGE_KEY_FILE`).
 
 It is committed and `docker/deploy.sh` requires it: a missing file fails the deploy, there is no other source for the
 secrets. To create it from scratch (a fresh install), write the plaintext first (`umask 077`), then encrypt it:
@@ -86,7 +86,7 @@ The deploy workflow runs on `runs-on: [self-hosted, lifekit-vps, basket]`. **No 
 yet** - until one is, the deploy job queues and nothing deploys (CI itself runs on GitHub-hosted runners and is
 unaffected). Registering one is a box-side action for the captain/firstmate (same pattern as the finance-sentry runner:
 labels `lifekit-vps` and `basket`, the deploy user, Docker access). The runner needs `docker`, `docker compose`,
-`curl`, `python3`, `sops` and firstmate's age key, plus the contract checker at `/srv/lifekit-stack/scripts/platform-contract.py`.
+`curl`, `python3`, `sops` and basket's age key, plus the contract checker at `/srv/lifekit-stack/scripts/platform-contract.py`.
 `sops` and `age` may sit in the deploy user's `~/.local/bin`: a hand-started runner listener has a bare `PATH`, so
 `docker/deploy.sh` appends that directory itself (a system `sops` still wins).
 The workflow logs in to ghcr with `GITHUB_TOKEN`, so the `ghcr.io/dsdevq/basket`

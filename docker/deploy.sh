@@ -6,7 +6,7 @@
 #   - IMAGE_TAG: the full SHA of the commit whose image to deploy (ghcr.io/dsdevq/basket:<sha>). Re-running with an
 #     older SHA is a rollback.
 #   - the secrets: docker/.env.sops, decrypted into the git-ignored docker/.env with the age key at SOPS_AGE_KEY_FILE
-#     (default ~/.config/sops/age/firstmate.agekey, a recipient beside the captain in .sops.yaml). Needs sops.
+#     (default ~/.config/sops/age/basket.agekey, the basket recipient beside the captain in .sops.yaml). Needs sops.
 # Gated by the platform contract (lifekit-stack scripts/platform-contract.py, on the box at /srv/lifekit-stack):
 # the declarations are checked before anything changes, the running containers after.
 # Idempotent: re-running redeploys the same image.
@@ -24,7 +24,7 @@ if [[ ! -f docker/.env.sops ]]; then
   echo "error: docker/.env.sops is missing - the deploy secrets come from it only (docs/vps-setup.md)" >&2
   exit 1
 fi
-KEYFILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/firstmate.agekey}"
+KEYFILE="${SOPS_AGE_KEY_FILE:-$HOME/.config/sops/age/basket.agekey}"
 if [[ ! -f $KEYFILE ]]; then
   echo "error: no age key at $KEYFILE - cannot decrypt docker/.env.sops (set SOPS_AGE_KEY_FILE to another recipient's key)" >&2
   exit 1
@@ -37,7 +37,11 @@ if ! command -v sops >/dev/null 2>&1; then
   exit 1
 fi
 echo "[deploy] decrypt docker/.env.sops"
-( umask 077; SOPS_AGE_KEY_FILE="$KEYFILE" sops --decrypt --input-type dotenv --output-type dotenv docker/.env.sops > docker/.env )
+# sops also loads the captain's key from the config dir and any SOPS_AGE_* variable, so the decrypt runs with an empty
+# environment and an empty home: the deploy's own key file is the only key sops can use, and a passing deploy proves it.
+( umask 077; scratch="$(mktemp -d)"; trap 'rm -rf "$scratch"' EXIT
+  env -i PATH="$PATH" HOME="$scratch" XDG_CONFIG_HOME="$scratch" SOPS_AGE_KEY_FILE="$KEYFILE" \
+    sops --decrypt --input-type dotenv --output-type dotenv docker/.env.sops > docker/.env )
 ENV_FILE=docker/.env
 
 compose=(docker compose -p basket -f docker/docker-compose.prod.yml --env-file "$ENV_FILE")
