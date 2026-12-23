@@ -55,7 +55,7 @@
     "@playwright/test": "^1.64.1",
     "@smarttools/eslint-plugin-rxjs": "^1.0.22",
     "@types/node": "^25.5.0",
-    "@vitest/coverage-v8": "^4.1.11",
+    "@vitest/coverage-v8": "^4.1.12",
     "angular-eslint": "^22.8.0",
     "autoprefixer": "^10.4.27",
     "eslint": "^9.39.4",
@@ -74,7 +74,7 @@
     "tailwindcss": "^3.4.19",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.77.0",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "overrides": {
     "lucide-angular": {
@@ -90,9 +90,9 @@
     "parse5": "^8.1.1",
     "zod": "^4.6.6",
     "semver@^7": "7.8.6",
-    "postcss-selector-parser@^7": "7.1.6",
+    "postcss-selector-parser@^7": "7.1.8",
     "semver@^6": "6.3.2",
-    "postcss-selector-parser@^6": "6.1.5",
+    "postcss-selector-parser@^6": "6.1.6",
     "@angular/cli": {
       "@modelcontextprotocol/server": "^2.3.0"
     }
