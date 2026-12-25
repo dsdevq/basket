@@ -1,0 +1,26 @@
+name: Dependabot auto-merge
+
+# REPO-STANDARD.md G4, through lifekit-hq/.github's reusable workflow. A Dependabot pull request whose every
+# update is a patch or minor merges once the required checks pass; a major gets the label `major` and waits
+# for its own pull request. The release bot app's key is a Dependabot secret, because a Dependabot pull
+# request reads only those; it is not an Actions secret.
+
+on:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  dependabot:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: lifekit-hq/.github/.github/workflows/dependabot-auto-merge.yml@v8
+    with:
+      app-id: ${{ vars.RELEASE_APP_ID }}
+    secrets:
+      app-private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
