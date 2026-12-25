@@ -85,8 +85,8 @@ updates:
           - ">= 27"
       # The .NET images live on mcr.microsoft.com, which Dependabot's docker updater cannot read as Docker Hub
       # does, so G4 ignores them by name. They wait for the .NET release verdict; lift the ignore then.
-      - dependency-name: "dotnet/aspnet"
-      - dependency-name: "dotnet/sdk"
+      - dependency-name: "mcr.microsoft.com/dotnet/aspnet"
+      - dependency-name: "mcr.microsoft.com/dotnet/sdk"
 
   - package-ecosystem: "github-actions"
     directory: "/"
