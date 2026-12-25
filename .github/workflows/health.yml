@@ -27,6 +27,6 @@ jobs:
       id-token: write
       issues: read
       pull-requests: read
-    uses: lifekit-hq/.github/.github/workflows/health.yml@v4
+    uses: lifekit-hq/.github/.github/workflows/health.yml@v9.0.0
     with:
       scorecard-threshold: 6.0
