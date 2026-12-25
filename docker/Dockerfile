@@ -9,7 +9,7 @@
 #   docker build -f docker/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN -t basket .
 
 # --- 1. web ---------------------------------------------------------------------------------------
-FROM node:22-alpine AS web
+FROM node:26-alpine AS web
 WORKDIR /web
 COPY frontend/package.json frontend/package-lock.json frontend/.npmrc ./
 RUN --mount=type=secret,id=npm_token \
