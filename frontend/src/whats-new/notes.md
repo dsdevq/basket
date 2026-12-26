@@ -2,8 +2,8 @@
 
 ## 0.2.0
 
-- basket now has the Lifekit look by default.
-- Settings > Appearance has a Design choice, where you can switch between Lifekit and Carbon (Linear is there too).
+- basket now has a warmer look by default: paper-toned screens, serif headings and rounder controls.
+- Settings > Appearance has a Design choice, where you can switch between Warm and Calm.
 - Your Design choice is kept on each device, so your phone and your computer can each keep their own look.
 
 ## 0.1.0

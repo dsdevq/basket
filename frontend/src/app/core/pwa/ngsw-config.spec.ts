@@ -22,7 +22,7 @@ const BUILD_OUTPUT = [
   '/chunk-DEF456.js',
   '/styles-GHI789.css',
   '/icon-192.png',
-  '/media/ibm-plex-sans-latin-wght-normal-ABC123.woff2',
+  '/media/instrument-sans-latin-wght-normal-ABC123.woff2',
   // Nothing under /api is ever a build file; if one appeared, the config must still not cache it.
   '/api/session.png',
   '/api/lists.js',
