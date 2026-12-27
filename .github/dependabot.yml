@@ -1,7 +1,7 @@
 # Dependency updates for every ecosystem the repository installs from, with the standard's 7-day cooldown
 # (REPO-STANDARD.md G4). Security updates skip the cooldown. Each ecosystem groups its minor and patch
-# updates into one pull request; a package family moves together across every update type and is listed
-# before the catch-all group, because a dependency belongs to the first group that matches it.
+# updates into one pull request; a package family moves together across every update type. Each family is
+# listed before the catch-all group, which excludes it, so every dependency sits in exactly one group.
 # dependabot-auto-merge.yml merges a pull request whose every update is a patch or minor once it is green.
 version: 2
 updates:
@@ -17,15 +17,29 @@ updates:
       angular:
         patterns:
           - "@angular/*"
+          - "@angular-devkit/*"
+          - "@angular-eslint/*"
+          - "zone.js"
       lifekit:
         patterns:
           - "@lifekit-hq/*"
       minor-and-patch:
         patterns:
           - "*"
+        exclude-patterns:
+          - "@angular/*"
+          - "@angular-devkit/*"
+          - "@angular-eslint/*"
+          - "zone.js"
+          - "@lifekit-hq/*"
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # lifekit-common is still on Tailwind 3; Tailwind 4 waits until the design base moves.
+      - dependency-name: "tailwindcss"
+        versions:
+          - ">= 4"
 
   - package-ecosystem: "npm"
     directory: "/pc-reader"
@@ -58,9 +72,16 @@ updates:
       minor-and-patch:
         patterns:
           - "*"
+        exclude-patterns:
+          - "Microsoft.AspNetCore.*"
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # FluentAssertions 8 and up needs a paid license for commercial use; the project stays on 7.x.
+      - dependency-name: "FluentAssertions"
+        versions:
+          - ">= 8"
 
   - package-ecosystem: "docker"
     directory: "/docker"
