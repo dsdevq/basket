@@ -35,6 +35,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # lifekit-common is still on Tailwind 3; Tailwind 4 waits until the design base moves.
+      - dependency-name: "tailwindcss"
+        versions:
+          - ">= 4"
 
   - package-ecosystem: "npm"
     directory: "/pc-reader"
@@ -72,6 +77,11 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # FluentAssertions 8 and up needs a paid license for commercial use; the project stays on 7.x.
+      - dependency-name: "FluentAssertions"
+        versions:
+          - ">= 8"
 
   - package-ecosystem: "docker"
     directory: "/docker"
