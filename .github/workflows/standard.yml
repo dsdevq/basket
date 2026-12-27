@@ -28,8 +28,7 @@ jobs:
       # Basket has a user interface (section 9).
       ui: true
       waivers: |
-        F4: VISION.md is written with the project's vision, scope and milestones in the follow-up that writes it (SCR-139).
-        S2: the smoke journeys need a smoke account, and sign-in is passkey-only with no password to script; the journeys follow once a read-only account is decided.
+        S2: the smoke journeys need a smoke account, and sign-in is the org sign-in with no password to script; the journeys follow once a read-only account is decided.
         U3: PRODUCT.md and DESIGN.md, the impeccable design context, are not written yet; the screens are built from lifekit-common's tokens meanwhile, and the files follow in their own change.
 
   secrets-scan:

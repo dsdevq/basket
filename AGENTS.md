@@ -2,7 +2,7 @@
 
 ## What this is
 
-A grocery app over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping list, nightly prices and loyalty cards, for one household. Its vision file (VISION.md) is waived until it is written; [CONTEXT.md](CONTEXT.md) holds the domain words. The repository is public, so no secret, token or plaintext env file is ever committed; deploy secrets are SOPS + age in `docker/.env.sops`, and `.env*` is git-ignored.
+A grocery app over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping list, nightly prices and loyalty cards, for one household. Its scope is in [VISION.md](VISION.md); [CONTEXT.md](CONTEXT.md) holds the domain words. The repository is public, so no secret, token or plaintext env file is ever committed; deploy secrets are SOPS + age in `docker/.env.sops`, and `.env*` is git-ignored.
 
 ## Commands
 
@@ -51,7 +51,7 @@ Their merge waits for the owner's click, whatever the checks say:
 
 ## Smoke journeys
 
-None yet. The shared smoke job is waived in `.github/workflows/standard.yml` until a read-only account for the deployed stack is decided, since sign-in is passkey-only.
+None yet. The shared smoke job is waived in `.github/workflows/standard.yml` until a read-only account for the deployed stack is decided, since sign-in is the org sign-in, with no password to script.
 
 ## Gotchas
 
