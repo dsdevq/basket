@@ -2,6 +2,8 @@
 
 Grocery app over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping list, nightly prices and loyalty cards.
 
+Its scope and measures are in [VISION.md](VISION.md): the list, Lidl Plus receipts and an Aldi price beside Lidl's.
+
 Built for one household first. On the phone it keeps one shared shopping list: ticking an item records it in the open trip at the shop it was bought at, and "Done shopping" closes the trip into History. The Plan tab shows the best shop for each line, the Shelf tab keeps the products the household buys, and the shops' prices are read every night. The four shops' loyalty cards are kept as barcodes for the till. It does not order or pay for groceries, and it is not a service for other households. Matching is covered in [docs/decisions.md](docs/decisions.md).
 
 ## Install
@@ -27,17 +29,22 @@ The code is in `backend/` (.NET 10 minimal API), `frontend/` (Angular on [lifeki
 
 ## Status
 
+Tiers: production is in weekly use; experimental is built but not yet answering; frozen works and gets bug fixes only; out of scope is being removed.
+
 | Capability | Tier |
 | --- | --- |
-| Shared shopping list, with the Plan's best shop per line and the By shop page | production |
-| Nightly Lidl and Aldi prices, the Promotions view and 90-day price history | production |
-| Loyalty cards as barcodes, numbers encrypted at rest | production |
-| Passkey sign-in and one-time invite links | production |
+| Shared shopping list, trips and History | production |
+| The Plan's best shop per line and the By shop page | experimental |
+| Nightly Lidl and Aldi prices and 90-day price history | production |
+| The Promotions view | frozen |
+| Loyalty cards as barcodes, numbers encrypted at rest | frozen |
+| Sign-in through the org identity provider | production |
+| Passkey sign-in and one-time invite links (being retired) | out of scope |
 | Your preferences (theme mode and seed colour) per account | production |
 | Lidl Plus receipts and coupons, once Lidl Plus is connected | experimental |
-| Tesco and Dunnes prices read from the owner's PC by `pc-reader` (Tesco is paused) | experimental |
+| Tesco and Dunnes prices read from the owner's PC by `pc-reader` (being removed) | out of scope |
 | Shelf matching across shops, with suggestions confirmed by hand | experimental |
-| Scorecard of shop savings and the typical walk order of each shop | experimental |
+| Scorecard of shop savings and the typical walk order of each shop | frozen |
 
 ## Contributing
 
