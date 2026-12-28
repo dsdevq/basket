@@ -2860,3 +2860,20 @@ confirms every match; this is a proposal rule.
 - **Match sheet.** The new basis reads "Every word of the receipt name". No endpoint, schema or migration changes (`basis` is a string).
 - **Tests.** `ReceiptNameTests` in `MatcherTests.cs`: real receipt names against real Aldi titles. `ServerCandidatesTests`: a partial
   Aldi night proposes, another shop does not get the receipt rule, a rejected page does not come back.
+
+## Home Screen status bar (2026-12-28)
+
+On an iPhone Home Screen install the tab bar floated above the screen's bottom edge over an empty band, a status bar's height
+(62 pt on a 402 x 874 pt iPhone 16 Pro) plus the home indicator's padding, while the same page in Safari was right. The shell,
+the viewport meta and the safe-area handling are the library's and match the other lifekit apps', and an older install of one
+of them is right on the same phone. The difference is the install: iOS fixes a Home Screen icon's frame when the icon is added,
+and an icon added while the page asks for `apple-mobile-web-app-status-bar-style: black-translucent` gets a viewport that starts
+under the status bar but stops 62 pt short of the bottom edge, where nothing on the page can paint (WebKit bugs 313800 and
+336512). An older icon keeps the edge-to-edge frame. WebKit calls the style deprecated (WebKit bug 317153).
+
+- **No `apple-mobile-web-app-status-bar-style`.** iOS then lays the page out below the status bar, which takes the theme colour
+  (the shell keeps `theme-color` on the page's surface colour), and the viewport reaches the bottom edge, so the tab bar sits on it
+  and pads its labels above the home indicator. The page no longer draws under the status bar.
+- **An existing icon keeps its frame.** The change reaches a phone once the icon is removed and added again after the deploy.
+- **Test.** `phone-overlay.spec.ts`, "Home Screen app on an iPhone": the frame iOS gives the style the served head declares, from
+  the bug reports' measurements, and the tab bar's bottom edge on that screen.
