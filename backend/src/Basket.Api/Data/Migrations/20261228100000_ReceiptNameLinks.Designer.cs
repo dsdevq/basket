@@ -13,7 +13,7 @@ using NpgsqlTypes;
 namespace Basket.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261228063139_ReceiptNameLinks")]
+    [Migration("20261228100000_ReceiptNameLinks")]
     partial class ReceiptNameLinks
     {
         /// <inheritdoc />
@@ -522,6 +522,10 @@ namespace Basket.Api.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<bool?>("IsWeight")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_weight");
 
                     b.Property<DateTimeOffset?>("PaidAt")
                         .HasColumnType("timestamp with time zone")

@@ -246,4 +246,20 @@ public sealed class ReceiptNamePromotionTests
         stderr.ToString().Should().Contain("undo-receipt-links: ArgumentException");
         (await factory.WithDb(db => db.TripItems.CountAsync(i => i.ProductId != null))).Should().Be(0);
     }
+
+    [Fact]
+    public async Task A_product_made_from_a_weighed_line_starts_with_a_price_per_kilo()
+    {
+        await using var factory = new BasketFactory();
+        await ConnectedOwnerAsync(factory);
+        factory.Receipts
+            .Add(Receipt("R-1", Monday, 1.03m, Weighed("Bananas", 0.612m, 1.69m)))
+            .Add(Receipt("R-2", Monday.AddDays(3), 1.52m, Weighed("Bananas", 0.9m, 1.69m)));
+
+        await PullAsync(factory);
+
+        var paid = await factory.WithDb(db => db.PaidPrices.AsNoTracking().SingleAsync());
+        paid.Price.Should().Be(1.69m);
+        paid.IsWeight.Should().BeTrue("a weighed line's price is a kilo's, which the Plan compares per kilo");
+    }
 }

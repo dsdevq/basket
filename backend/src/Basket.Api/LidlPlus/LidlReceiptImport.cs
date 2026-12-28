@@ -252,7 +252,7 @@ public sealed partial class LidlReceiptImport(
             if (product is null)
             {
                 unmatched.TryAdd(name, []);
-                unmatched[name].Add(new PaidLine(receipt.Date, PaidEach(line)));
+                unmatched[name].Add(new PaidLine(receipt.Date, PaidEach(line), IsPerKilo(line)));
             }
 
             if (items.Any(i => string.Equals(i.Text, name, StringComparison.OrdinalIgnoreCase))

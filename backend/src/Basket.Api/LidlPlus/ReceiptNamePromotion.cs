@@ -17,7 +17,7 @@ public sealed record ReceiptLinkResult(Guid? RunId, int ProductsCreated, int Lin
 public sealed record ReceiptUndoResult(int LinesReset, int ProductsDeleted);
 
 /// <summary>What one name cost on a receipt pulled tonight, so a product made from it starts with its last paid price.</summary>
-public readonly record struct PaidLine(DateTimeOffset At, decimal Price);
+public readonly record struct PaidLine(DateTimeOffset At, decimal Price, bool IsWeight);
 
 /// <summary>
 /// Makes shelf products out of receipt names. A name that matches no product stays plain text on its trip until it has been on
@@ -183,7 +183,7 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
         {
             // Scan order is the receipt's order, so of equal times the last scan stays: the import's rule for a line scanned twice.
             var last = day.OrderBy(p => p.At).Last();
-            db.PaidPrices.Add(new PaidPrice { Id = Guid.NewGuid(), ProductId = productId, Store = Store.Lidl, PaidOn = day.Key, Price = last.Price, PaidAt = last.At });
+            db.PaidPrices.Add(new PaidPrice { Id = Guid.NewGuid(), ProductId = productId, Store = Store.Lidl, PaidOn = day.Key, Price = last.Price, IsWeight = last.IsWeight, PaidAt = last.At });
         }
     }
 }
