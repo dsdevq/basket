@@ -215,7 +215,8 @@ public sealed class CatalogIngest(AppDbContext db, CatalogRecorder recorder, Tim
             ? (discontinued > 0 ? $"{discontinued} products were no longer listed and are marked discontinued." : null)
             : PriceRecorder.Truncate(
                 previousLive > 0
-                    ? $"The catalog sweep listed {seenKnown} of the {previousLive} known products (the reader counted {seen}); nothing was marked discontinued."
+                    ? $"The catalog sweep listed {seenKnown} of the {previousLive} known products; at least {DiscontinueGuardPercent} percent are needed, so nothing was marked discontinued."
+                        + (seen * 100L < previousLive * (long)DiscontinueGuardPercent ? $" The reader counted {seen}." : "")
                     : $"The catalog sweep listed {touched} products (the reader counted {seen}); nothing was marked discontinued.",
                 500);
 

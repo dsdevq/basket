@@ -1961,8 +1961,18 @@ So this sweep reads the range; the paid price keeps coming from the Lidl Plus re
   guard only catches large ones). The products it did read are still stored, and the shop is still handed to matching
   (`CatalogIngest.MatchAsync`, as the Aldi sweep does on a partial night), so the rows it brought are not left linked to nothing. Only a
   sweep that walked every category to its end is closed and may delist.
+- **A 404 is a page that is gone (2026-12-28).** The sitemap still lists food `/c/` pages Lidl has removed (two wine articles and a Black Week
+  page answered 404 every night). A listing page that answers `FetchStatus.NotFound` ends its category as walked and is logged at information
+  level; it no longer makes the sweep `Partial`, which had happened every night since Nov 20. Other failures (5xx, timeouts, redirects off the
+  site) keep the rule above, and a refusal still ends the sweep. A sitemap that answers 404 is still an unreadable sitemap.
+  Of the 34 food pages only `food-drink` lists products (about 200 a night); the other 30 show no tiles (articles, hubs, wine, beer and
+  spirits), logged at information level as empty categories. Lidl's real range pages sit on `/h/` addresses, which the sweep does not read
+  (more requests to a shop whose terms are unread), so a night sees about 199 of about 452 known Lidl products, under the 90 percent
+  `CatalogIngest` needs, and still closes `Partial` with nothing delisted. The run message says so plainly, with both counts ("listed 199 of
+  the 452 known products; at least 90 percent are needed, so nothing was marked discontinued"), instead of naming a page. The cost is small: the
+  Plan only uses prices from the last 3 days. The food-word filter, the pacing, the request count and the guard are unchanged.
 - **A first page with no product is an empty category.** A category's first listing page that has no tiles, or where no tile names a
-  product, is logged and the sweep goes on to the next category; it no longer makes the sweep incomplete, because one such page stalled
+  product, is logged (at information level) and the sweep goes on to the next category; it no longer makes the sweep incomplete, because one such page stalled
   every night as `Partial` and so never ran matching. The cost: if a layout change leaves a category with nothing readable on its first
   page, the sweep can close `Ok` and delist that category's products, whenever the 90 percent guard still passes. A later page of that
   kind (the category had products before it) still makes the sweep incomplete.

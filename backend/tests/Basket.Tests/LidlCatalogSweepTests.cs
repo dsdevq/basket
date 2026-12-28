@@ -328,6 +328,51 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
+    public async Task A_listing_page_that_answers_404_is_gone_and_the_night_still_closes_whole()
+    {
+        await CleanAsync();
+        await SweepAsync(Shop());
+        _clock.Advance(TimeSpan.FromDays(1));
+
+        var fetcher = Shop().Serve(FruitVeg, new FetchResult(FetchStatus.NotFound, null, "www.lidl.ie answered HTTP 404"));
+        await SweepAsync(fetcher);
+
+        fetcher.Requested.Should().Contain(Chilled, "the category after the gone one is still walked");
+        await _factory.WithDb(async db =>
+        {
+            var run = await db.PricePullRuns.Where(r => r.Store == Store.Lidl).OrderByDescending(r => r.StartedAt).FirstAsync();
+            run.Outcome.Should().Be(PullOutcome.Ok, "a gone page is not an unread one");
+            run.Message.Should().NotContain("404");
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_night_that_sees_under_nine_tenths_of_the_known_products_says_both_counts_plainly()
+    {
+        await CleanAsync();
+        await SweepAsync(Shop());
+        _clock.Advance(TimeSpan.FromDays(1));
+
+        // Only the first category is listed; the other two are gone, so 3 of the 4 known products are seen.
+        var fetcher = Shop()
+            .Serve(FruitVeg, new FetchResult(FetchStatus.NotFound, null, "404"))
+            .Serve(Chilled, new FetchResult(FetchStatus.NotFound, null, "404"))
+            .Serve(Root + "?offset=12", Fixtures.Read("lidl-catalog-page-empty.html"));
+        await SweepAsync(fetcher);
+
+        await _factory.WithDb(async db =>
+        {
+            var run = await db.PricePullRuns.Where(r => r.Store == Store.Lidl).OrderByDescending(r => r.StartedAt).FirstAsync();
+            run.Outcome.Should().Be(PullOutcome.Partial);
+            run.Message.Should().Contain("listed 3 of the 4 known products").And.Contain("90 percent").And.Contain("nothing was marked discontinued");
+            run.Message.Should().NotContain("404").And.NotContain("empty");
+            (await db.StoreProducts.CountAsync(p => p.DiscontinuedAt != null)).Should().Be(0);
+            return 0;
+        });
+    }
+
+    [Fact]
     public async Task A_page_of_tiles_that_are_all_unusable_is_an_empty_category_and_the_sweep_goes_on()
     {
         await CleanAsync();

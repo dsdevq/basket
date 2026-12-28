@@ -64,6 +64,14 @@ public sealed class LidlCatalogSweep(
                     break;
                 }
 
+                if (result.Status == FetchStatus.NotFound)
+                {
+                    // A page Lidl no longer serves is gone, not unread: the sitemap lists pages (wine articles, a Black Week page) long after they are removed.
+                    walked = true;
+                    log.LogInformation("A Lidl listing page is gone (404), skipped ({Category})", category.AbsolutePath);
+                    break;
+                }
+
                 if (result.Status != FetchStatus.Ok)
                 {
                     note ??= $"A Lidl listing page was not read ({result.Detail ?? "no detail"}).";
@@ -76,7 +84,7 @@ public sealed class LidlCatalogSweep(
                     walked = true;
                     if (page == 0)
                     {
-                        log.LogWarning("A Lidl listing page showed no products, treated as an empty category ({Category})", category.AbsolutePath);
+                        log.LogInformation("A Lidl listing page showed no products, treated as an empty category ({Category})", category.AbsolutePath);
                     }
 
                     break;
@@ -127,7 +135,7 @@ public sealed class LidlCatalogSweep(
                     {
                         if (walked)
                         {
-                            log.LogWarning("A Lidl listing page showed no usable products, treated as an empty category ({Category})", category.AbsolutePath);
+                            log.LogInformation("A Lidl listing page showed no usable products, treated as an empty category ({Category})", category.AbsolutePath);
                         }
                         else
                         {
