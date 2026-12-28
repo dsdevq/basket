@@ -9,31 +9,6 @@ export const FROZEN_NOW = new Date('2026-11-06T10:00:00Z');
 
 const OWNER = {authenticated: true, user: {id: 'u1', displayName: 'Anna', role: 'owner'}};
 const GUEST = {authenticated: false, user: null};
-/** What `GET /api/region` answers for Ireland, the default region. */
-const REGION = {
-  id: 'ie',
-  name: 'Ireland',
-  timeZone: 'Europe/Dublin',
-  culture: 'en-IE',
-  currencyCode: 'EUR',
-  currencySymbol: '€',
-  mainShop: 'lidl',
-  secondShop: 'aldi',
-  shops: [
-    {
-      slug: 'lidl',
-      name: 'Lidl',
-      loyaltyScheme: 'Lidl Plus',
-      urlExample: 'https://www.lidl.ie/p/aubergine/p11214436',
-    },
-    {
-      slug: 'aldi',
-      name: 'Aldi',
-      loyaltyScheme: '',
-      urlExample: 'https://www.aldi.ie/product/clonbawn-protein-milk-000000000000422541',
-    },
-  ],
-};
 const ITEMS: {
   text: string;
   checked: boolean;
@@ -186,17 +161,17 @@ export const PRODUCTS = {
     {
       id: 'p2',
       name: 'Brennans sliced pan 800g',
-      stores: [entry('lidl', {}), entry('aldi', null)],
+      stores: [
+        entry('lidl', {}),
+        entry('aldi', null),
+      ],
     },
     {
       id: 'p3',
       name: 'Kerrygold butter 227g',
       stores: [
         entry('lidl', null),
-        entry('aldi', {
-          imageUrl: PHOTO('#fff1c2'),
-          price: price({state: 'unavailable', inStock: false}),
-        }),
+        entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({state: 'unavailable', inStock: false})}),
       ],
     },
     {
@@ -970,7 +945,6 @@ export interface Route {
 
 export async function signedIn(page: Page): Promise<void> {
   await page.route('**/api/session', r => r.fulfill({json: OWNER}));
-  await page.route('**/api/region', r => r.fulfill({json: REGION}));
   await page.route('**/api/list', r => r.fulfill({json: {items: ITEMS}}));
   await page.route('**/api/trips', r => r.fulfill({json: TRIPS}));
   await page.route('**/api/trips/habits', r => r.fulfill({json: HABITS}));
