@@ -32,13 +32,13 @@ const SECOND: Candidate = {
   url: 'https://www.lidl.ie/p/x/p2',
 };
 
-async function render(prices: Record<string, unknown>) {
+async function render(prices: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   const ref = {close: vi.fn()};
   TestBed.configureTestingModule({
     providers: [
       {provide: PricesStore, useValue: prices},
       {provide: CmnDrawerRef, useValue: ref},
-      {provide: CMN_DRAWER_DATA, useValue: {product: PRODUCT, entry: ENTRY}},
+      {provide: CMN_DRAWER_DATA, useValue: {product: PRODUCT, entry: ENTRY, ...extra}},
     ],
   });
   const fixture = TestBed.createComponent(MatchSheetComponent);
@@ -98,7 +98,7 @@ describe('MatchSheetComponent', () => {
     await press('Yes, same product');
 
     expect(confirm).toHaveBeenCalledWith(PRODUCT, FIRST);
-    expect(ref.close).toHaveBeenCalledWith();
+    expect(ref.close).toHaveBeenCalledWith('answered');
   });
 
   it('moves to the next suggestion after a no, and says so when none is left', async () => {
@@ -118,6 +118,20 @@ describe('MatchSheetComponent', () => {
     await press('No, not this one');
 
     expect(host.textContent).toContain('Nothing left to check');
+  });
+
+  it('closes after a no on the last suggestion when opened to move on to the next question', async () => {
+    const reject = vi.fn().mockResolvedValue(true);
+    const {ref, press} = await render(
+      {candidates: vi.fn().mockResolvedValue([FIRST, SECOND]), reject},
+      {closeWhenDone: true}
+    );
+
+    await press('No, not this one');
+    expect(ref.close).not.toHaveBeenCalled();
+
+    await press('No, not this one');
+    expect(ref.close).toHaveBeenCalledWith('answered');
   });
 
   it('keeps the suggestion when the answer could not be saved', async () => {
