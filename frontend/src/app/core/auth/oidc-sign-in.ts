@@ -3,6 +3,7 @@ import {inject, Injectable} from '@angular/core';
 import {BrowserNavigation} from './browser-navigation';
 
 const START_PATH = '/api/auth/oidc/start';
+const NOT_FOUND = 404;
 
 /**
  * `available`: the server redirects to the provider. `not-set-up`: the server answers 404, so the provider is off here.
@@ -24,7 +25,7 @@ export class OidcSignIn {
       if (response.type === 'opaqueredirect') {
         return 'available';
       }
-      return response.status === 404 ? 'not-set-up' : 'unknown';
+      return response.status === NOT_FOUND ? 'not-set-up' : 'unknown';
     } catch {
       return 'unknown';
     }

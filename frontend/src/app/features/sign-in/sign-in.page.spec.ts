@@ -1,7 +1,7 @@
 import {TestBed} from '@angular/core/testing';
 import {ActivatedRoute, convertToParamMap, provideRouter} from '@angular/router';
 
-import {type OidcState, OidcSignIn} from '../../core/auth/oidc-sign-in';
+import {OidcSignIn, type OidcState} from '../../core/auth/oidc-sign-in';
 import {SignInPage} from './sign-in.page';
 
 async function setup(
