@@ -109,6 +109,16 @@ describe('CompareSheetComponent', () => {
     expect(text[2]).toContain('Seen 1 Jan');
   });
 
+  it('fades the row whose figure is old, and no other', async () => {
+    const {rows} = await render();
+
+    const faded = rows().map(row =>
+      row.querySelector('.font-label')?.classList.contains('text-text-secondary')
+    );
+
+    expect(faded).toEqual([false, false, true]);
+  });
+
   it('fades the shop with no page, and no other', async () => {
     const {rows} = await render([], undefined, [
       entry('lidl', dublinToday()),
