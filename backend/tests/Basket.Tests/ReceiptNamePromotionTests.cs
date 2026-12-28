@@ -19,7 +19,7 @@ namespace Basket.Tests;
 /// </summary>
 public sealed class ReceiptNamePromotionTests
 {
-    private const string Token = "A1B2C3D4E5F60718293A4B5C6D7E8F90-1";
+    private const string Token = "A1B2C3D4E5F60718293A4B5C6D7E8F90-1"; // gitleaks:allow
     private const string Chicken = "Diced Chicken Breast Fillets";
     private const string Onions = "Brown Onions 1Kg";
 
