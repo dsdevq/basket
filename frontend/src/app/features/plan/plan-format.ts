@@ -111,7 +111,11 @@ export function wasText(entry: PlanStorePrice): string | null {
 export function rowDetail(entry: PlanStorePrice): string {
   const parts: string[] = [];
   if (entry.observedOn) {
-    parts.push(entry.basis === 'last_paid' ? `Last paid ${shortDate(entry.observedOn)}` : `Seen ${shortDate(entry.observedOn)}`);
+    parts.push(
+      entry.basis === 'last_paid'
+        ? `Last paid ${shortDate(entry.observedOn)}`
+        : `Seen ${shortDate(entry.observedOn)}`
+    );
   }
   const offer = entry.offer;
   if (offer) {
@@ -254,7 +258,10 @@ export function planRows(item: PlanItem): PlanRow[] {
     storeName: entry.storeName,
     entry,
     // A last paid price that is the shop's price is already the row's own line.
-    paid: entry.basis === 'last_paid' ? null : (item.lastPaid.find(paid => paid.store === entry.store) ?? null),
+    paid:
+      entry.basis === 'last_paid'
+        ? null
+        : (item.lastPaid.find(paid => paid.store === entry.store) ?? null),
   }));
   const paidOnly: PlanRow[] = item.lastPaid
     .filter(paid => !item.stores.some(entry => entry.store === paid.store))
