@@ -26,13 +26,13 @@ public class UserNamesTests
         Assert.Equal(5, UserNames.Clean(new string('a', 100), 5)!.Length);
 }
 
-public class InviteTokensTests
+public class OpaqueTokensTests
 {
     [Fact]
     public void Generated_tokens_are_unique_url_safe_and_long_enough()
     {
-        var a = InviteTokens.Generate();
-        var b = InviteTokens.Generate();
+        var a = OpaqueTokens.Generate();
+        var b = OpaqueTokens.Generate();
 
         Assert.NotEqual(a, b);
         Assert.True(a.Length >= 43);
@@ -42,10 +42,10 @@ public class InviteTokensTests
     [Fact]
     public void Hash_is_stable_and_never_the_token_itself()
     {
-        var token = InviteTokens.Generate();
+        var token = OpaqueTokens.Generate();
 
-        Assert.Equal(InviteTokens.Hash(token), InviteTokens.Hash(token));
-        Assert.NotEqual(token, InviteTokens.Hash(token));
-        Assert.NotEqual(InviteTokens.Hash(token), InviteTokens.Hash(InviteTokens.Generate()));
+        Assert.Equal(OpaqueTokens.Hash(token), OpaqueTokens.Hash(token));
+        Assert.NotEqual(token, OpaqueTokens.Hash(token));
+        Assert.NotEqual(OpaqueTokens.Hash(token), OpaqueTokens.Hash(OpaqueTokens.Generate()));
     }
 }

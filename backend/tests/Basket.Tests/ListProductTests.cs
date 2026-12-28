@@ -185,7 +185,7 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
     public async Task A_partner_can_pick_from_the_shelf_and_the_line_says_who_added_it()
     {
         var (owner, milk, _) = await SeedAsync();
-        var (her, _) = await _factory.MemberAsync(owner, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
 
         var added = await her.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" });
 

@@ -11,21 +11,9 @@ export const APP_ROUTES: Routes = [
     loadComponent: () => import('./features/sign-in/sign-in.page').then(m => m.SignInPage),
   },
   {
-    path: 'join',
-    title: 'Join',
-    canActivate: [guestGuard],
-    data: {tolerateOffline: true},
-    loadComponent: () => import('./features/join/join.page').then(m => m.JoinPage),
-  },
-  {
     path: 'access-denied',
     title: 'Access denied',
     loadComponent: () => import('./core/auth/access-denied.page').then(m => m.AccessDeniedPage),
-  },
-  {
-    path: 'link-required',
-    title: 'One more step',
-    loadComponent: () => import('./core/auth/link-required.page').then(m => m.LinkRequiredPage),
   },
   {
     path: 'unreachable',

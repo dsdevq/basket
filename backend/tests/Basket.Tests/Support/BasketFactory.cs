@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Basket.Api.Auth;
@@ -8,6 +9,8 @@ using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +28,8 @@ namespace Basket.Tests.Support;
 public class BasketFactory : WebApplicationFactory<Program>
 {
     public const string Origin = "https://basket.test";
-    public const string BootstrapToken = "test-bootstrap-token-0123456789abcdef0123456789";
+    /// <summary>The app role the fake org provider grants, as the real provider does for the basket app.</summary>
+    private const string AppRole = "basket";
 
     private readonly string _adminConnection = Environment.GetEnvironmentVariable("BASKET_TEST_POSTGRES")
         ?? throw new InvalidOperationException(
@@ -58,8 +62,6 @@ public class BasketFactory : WebApplicationFactory<Program>
     /// <summary>The price and catalog ingest limit per client and minute; the app's own default unless a test needs more room.</summary>
     public int IngestRequestsPerMinute { get; init; } = 30;
 
-    public string? Bootstrap { get; init; } = BootstrapToken;
-
     /// <summary>Whether the host serves /metrics. Off by default: each host's meter provider stays in memory for the whole run.</summary>
     public bool Metrics { get; init; }
 
@@ -71,8 +73,8 @@ public class BasketFactory : WebApplicationFactory<Program>
 
     public FleetTokens Fleet { get; } = new();
 
-    /// <summary>The org identity provider the app is configured to sign people in through. Null = the sign-in path is off.</summary>
-    public FakeIdentityProvider? IdentityProvider { get; init; }
+    /// <summary>The org identity provider the app signs people in through. Null = no provider is configured, so nobody can sign in.</summary>
+    public FakeIdentityProvider? IdentityProvider { get; init; } = new();
 
     public BasketFactory()
     {
@@ -107,11 +109,6 @@ public class BasketFactory : WebApplicationFactory<Program>
         builder.UseSetting("Hangfire:Enabled", "false");
         builder.UseSetting("Observability:Metrics:Enabled", Metrics ? "true" : "false");
         builder.UseSetting("LidlPlus:ReceiptPauseMilliseconds", "0");
-        if (Bootstrap is not null)
-        {
-            builder.UseSetting("Auth:BootstrapToken", Bootstrap);
-        }
-
         if (FleetAgentEnabled)
         {
             builder.UseSetting("FleetAgent:Authority", FleetTokens.Issuer);
@@ -175,49 +172,57 @@ public class BasketFactory : WebApplicationFactory<Program>
         return await action(scope.ServiceProvider.GetRequiredService<AppDbContext>());
     }
 
-    /// <summary>Registers a person through the real endpoints and leaves the client signed in.</summary>
-    public async Task<(FakeAuthenticator Passkey, JsonElement Session)> RegisterAsync(HttpClient client, string token, string name)
+    /// <summary>
+    /// Walks a browser through the org sign-in with <paramref name="person"/>, as the real provider would: start, the provider's answer,
+    /// the code exchange, then the account decision. Returns the answer of the step that decides the account.
+    /// </summary>
+    public async Task<HttpResponseMessage> SignInAtProviderAsync(
+        HttpClient browser, ProviderPerson person, string? returnUrl = "/list", string issuer = FakeIdentityProvider.Authority)
     {
-        var passkey = new FakeAuthenticator(Origin);
-        var options = await client.PostAsJsonAsync("/api/auth/register/options", new { token, displayName = name });
-        options.EnsureSuccessStatusCode();
-        var credential = passkey.Create(await options.Content.ReadAsStringAsync());
-        var done = await client.PostAsJsonAsync("/api/auth/register", new { token, credentialJson = credential });
-        done.EnsureSuccessStatusCode();
-        return (passkey, await done.Content.ReadFromJsonAsync<JsonElement>());
-    }
+        var provider = IdentityProvider ?? throw new InvalidOperationException("No org provider is configured for this app.");
+        var start = await browser.GetAsync("/api/auth/oidc/start" + (returnUrl is null ? string.Empty : "?returnUrl=" + Uri.EscapeDataString(returnUrl)));
+        if (start.StatusCode != HttpStatusCode.Redirect)
+        {
+            throw new InvalidOperationException($"Sign-in start answered {(int)start.StatusCode}.");
+        }
 
-    public async Task<HttpResponseMessage> SignInAsync(HttpClient client, FakeAuthenticator passkey)
-    {
-        var options = await client.PostAsync("/api/auth/sign-in/options", null);
-        options.EnsureSuccessStatusCode();
-        var credential = passkey.Get(await options.Content.ReadAsStringAsync());
-        return await client.PostAsJsonAsync("/api/auth/sign-in", new { credentialJson = credential });
+        var query = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
+        var code = provider.IssueCode(person, query["nonce"]!, query["code_challenge"]!, issuer);
+        var signin = await browser.GetAsync($"/api/auth/oidc/signin?code={code}&state={Uri.EscapeDataString(query["state"]!)}");
+        if (signin.StatusCode != HttpStatusCode.Redirect)
+        {
+            throw new InvalidOperationException($"Provider answer answered {(int)signin.StatusCode}.");
+        }
+
+        if (signin.Headers.Location!.ToString().Contains("/sign-in?error=", StringComparison.Ordinal))
+        {
+            return signin;
+        }
+
+        return await browser.GetAsync(signin.Headers.Location);
     }
 
     private readonly SemaphoreSlim _ownerLock = new(1, 1);
-    private FakeAuthenticator? _ownerPasskey;
+    private ProviderPerson? _owner;
 
     /// <summary>
-    /// A client signed in as the owner. The owner registers once per factory, with the bootstrap link; every
-    /// further call signs a new browser in with that passkey, as a second visit would.
+    /// A client signed in as the owner, through the org sign-in. The owner's account is seeded once per app, with its org login
+    /// linked as an existing account is; every further call signs a new browser in with that login, as a second visit would.
     /// </summary>
-    public async Task<(HttpClient Client, FakeAuthenticator Passkey)> OwnerAsync(string name = "Owner")
+    public async Task<(HttpClient Client, ProviderPerson Person)> OwnerAsync(string name = "Owner")
     {
         await _ownerLock.WaitAsync();
         try
         {
+            _owner ??= await SeedAccountWithLoginAsync(name, Roles.Owner);
             var client = NewBrowser();
-            if (_ownerPasskey is null)
+            var landed = await SignInAtProviderAsync(client, _owner);
+            if (!await IsSignedInAsync(client))
             {
-                (_ownerPasskey, _) = await RegisterAsync(client, BootstrapToken, name);
-            }
-            else
-            {
-                (await SignInAsync(client, _ownerPasskey)).EnsureSuccessStatusCode();
+                throw new InvalidOperationException($"The owner did not sign in: {(int)landed.StatusCode}.");
             }
 
-            return (client, _ownerPasskey);
+            return (client, _owner);
         }
         finally
         {
@@ -225,22 +230,53 @@ public class BasketFactory : WebApplicationFactory<Program>
         }
     }
 
-    /// <summary>Mints an invite as the owner and returns the raw token the link carries.</summary>
-    public static async Task<(Guid Id, string Token)> MintInviteAsync(HttpClient owner, string? label = null)
+    /// <summary>
+    /// A member: a new person whose org login brings the app role and a verified email that no account holds, so the first sign-in
+    /// creates the Member account. Returns the client signed in as that member.
+    /// </summary>
+    public async Task<(HttpClient Client, ProviderPerson Person)> MemberAsync(string name = "Member")
     {
-        var response = await owner.PostAsJsonAsync("/api/invites", new { label });
-        response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        return (body.GetProperty("id").GetGuid(), body.GetProperty("token").GetString()!);
+        var person = new ProviderPerson("member-" + Unique(), $"{Unique()}@example.test", true, name, AppRole);
+        var client = NewBrowser();
+        await SignInAtProviderAsync(client, person);
+        if (!await IsSignedInAsync(client))
+        {
+            throw new InvalidOperationException("The member did not sign in.");
+        }
+
+        return (client, person);
     }
 
-    /// <summary>A member, invited by <paramref name="owner"/>, registered and signed in on the returned client.</summary>
-    public async Task<(HttpClient Client, FakeAuthenticator Passkey)> MemberAsync(HttpClient owner, string name = "Member")
+    private async Task<ProviderPerson> SeedAccountWithLoginAsync(string name, string role)
     {
-        var (_, token) = await MintInviteAsync(owner);
-        var client = NewBrowser();
-        var (passkey, _) = await RegisterAsync(client, token, name);
-        return (client, passkey);
+        var person = new ProviderPerson("seed-" + Unique(), $"{Unique()}@example.test", true, name, AppRole);
+        var id = Guid.NewGuid();
+        await using var scope = Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser { Id = id, UserName = id.ToString("N"), Email = person.Email, EmailConfirmed = true, DisplayName = name, CreatedAt = DateTimeOffset.UtcNow };
+        (await users.CreateAsync(user)).ThrowIfFailed("create the seeded account");
+        (await users.AddToRoleAsync(user, role)).ThrowIfFailed("grant the seeded account its role");
+        (await users.AddLoginAsync(user, new UserLoginInfo("lifekit", person.Subject, "lifekit"))).ThrowIfFailed("link the seeded account to the org login");
+        return person;
+    }
+
+    private static string Unique() => Guid.NewGuid().ToString("N")[..10];
+
+    private async Task<bool> IsSignedInAsync(HttpClient client)
+    {
+        var session = await client.GetFromJsonAsync<JsonElement>("/api/session");
+        return session.GetProperty("authenticated").GetBoolean();
+    }
+}
+
+internal static class IdentityResultAssertions
+{
+    public static void ThrowIfFailed(this IdentityResult result, string action)
+    {
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException($"Could not {action}: {string.Join("; ", result.Errors.Select(e => e.Description))}");
+        }
     }
 }
 

@@ -29,7 +29,7 @@ public sealed class ListTests : IClassFixture<BasketFactory>
     public async Task Both_people_see_the_same_list_and_who_added_what()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var (her, _) = await _factory.MemberAsync(owner, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
         var marker = Guid.NewGuid().ToString("N")[..6];
 
         await AddAsync(her, $"spinach {marker}");
@@ -76,7 +76,7 @@ public sealed class ListTests : IClassFixture<BasketFactory>
     public async Task Ticking_records_who_and_when_and_unticking_clears_it()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var (her, _) = await _factory.MemberAsync(owner, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
         var id = (await AddAsync(owner, "tick me " + Guid.NewGuid().ToString("N")[..6])).GetProperty("id").GetGuid();
 
         var ticked = await her.PatchAsJsonAsync($"/api/list/items/{id}", new { @checked = true });
@@ -123,7 +123,7 @@ public sealed class ListTests : IClassFixture<BasketFactory>
     public async Task A_line_takes_a_quantity_and_a_note_that_both_people_see_and_that_can_be_cleared()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var (her, _) = await _factory.MemberAsync(owner, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
         var item = await AddAsync(owner, "yoghurts " + Guid.NewGuid().ToString("N")[..6]);
         item.GetProperty("quantity").ValueKind.Should().Be(JsonValueKind.Null);
         item.GetProperty("note").ValueKind.Should().Be(JsonValueKind.Null);
@@ -170,7 +170,7 @@ public sealed class ListTests : IClassFixture<BasketFactory>
     public async Task Either_person_can_delete_an_item_and_it_disappears_for_both()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var (her, _) = await _factory.MemberAsync(owner, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
         var text = "delete me " + Guid.NewGuid().ToString("N")[..6];
         var id = (await AddAsync(owner, text)).GetProperty("id").GetGuid();
 

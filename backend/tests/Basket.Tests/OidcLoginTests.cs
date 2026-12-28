@@ -15,7 +15,6 @@ namespace Basket.Tests;
 /// <summary>The app with the org sign-in on, in front of the in-process provider.</summary>
 public sealed class OidcBasketFactory : BasketFactory
 {
-    public OidcBasketFactory() => IdentityProvider = new FakeIdentityProvider();
 }
 
 /// <summary>
@@ -180,35 +179,31 @@ public sealed class OidcLoginTests(OidcBasketFactory factory) : OidcTestBase(fac
     // ---- sign-out ------------------------------------------------------------------------------------------------
 
     [Fact]
-    public async Task Signing_out_of_a_passkey_session_just_ends_it_with_no_content()
+    public async Task Signing_out_ends_the_basket_session_and_the_provider_session_with_it()
     {
         var (owner, _) = await _factory.OwnerAsync();
 
         var response = await owner.PostAsync("/api/auth/sign-out", null);
 
-        response.StatusCode.Should().Be(HttpStatusCode.NoContent);
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await SessionAsync(owner)).GetProperty("authenticated").GetBoolean().Should().BeFalse();
     }
 
     [Fact]
-    public async Task Passkey_sign_in_keeps_working_beside_the_provider_and_has_no_email()
+    public async Task The_owner_session_carries_the_owner_role_and_the_email_the_provider_holds()
     {
-        var (owner, _) = await _factory.OwnerAsync();
+        var (owner, person) = await _factory.OwnerAsync();
 
         var user = (await SessionAsync(owner)).GetProperty("user");
 
         user.GetProperty("role").GetString().Should().Be("owner");
-        user.GetProperty("email").ValueKind.Should().Be(JsonValueKind.Null);
+        user.GetProperty("email").GetString().Should().Be(person.Email);
     }
 }
 
-/// <summary>With no provider configured the path is off: no endpoint, no cookie, passkeys only, as before.</summary>
-public sealed class OidcOffTests : IClassFixture<BasketFactory>
+/// <summary>With no provider configured nobody can sign in: no endpoint, no cookie, and every protected endpoint refuses.</summary>
+public sealed class OidcOffTests
 {
-    private readonly BasketFactory _factory;
-
-    public OidcOffTests(BasketFactory factory) => _factory = factory;
-
     [Theory]
     [InlineData("/api/auth/oidc/start")]
     [InlineData("/api/auth/oidc/start?returnUrl=/list")]
@@ -216,27 +211,23 @@ public sealed class OidcOffTests : IClassFixture<BasketFactory>
     [InlineData("/api/auth/oidc/signin?code=x&state=y")]
     public async Task The_oidc_endpoints_answer_404_and_set_no_cookie(string path)
     {
-        var response = await _factory.NewBrowser().GetAsync(path);
+        await using var off = new BasketFactory { IdentityProvider = null };
+
+        var response = await off.NewBrowser().GetAsync(path);
 
         response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         response.Headers.Contains("Set-Cookie").Should().BeFalse();
     }
 
     [Fact]
-    public async Task The_session_never_asks_to_link_when_the_provider_path_is_off()
+    public async Task Without_a_provider_nobody_is_signed_in_and_the_protected_endpoints_refuse()
     {
-        var (owner, _) = await _factory.OwnerAsync();
+        await using var off = new BasketFactory { IdentityProvider = null };
+        var browser = off.NewBrowser();
 
-        var session = await owner.GetFromJsonAsync<JsonElement>("/api/session");
+        var session = await browser.GetFromJsonAsync<JsonElement>("/api/session");
 
-        session.GetProperty("linkRequired").GetBoolean().Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Signing_out_with_the_path_off_is_unchanged()
-    {
-        var (owner, _) = await _factory.OwnerAsync();
-
-        (await owner.PostAsync("/api/auth/sign-out", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        session.GetProperty("authenticated").GetBoolean().Should().BeFalse();
+        (await browser.GetAsync("/api/list")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

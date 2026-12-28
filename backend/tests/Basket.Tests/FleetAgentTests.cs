@@ -337,9 +337,6 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     [InlineData("POST", "/api/trips/00000000-0000-0000-0000-000000000001/reload")]
     [InlineData("DELETE", "/api/products/00000000-0000-0000-0000-000000000001")]
     [InlineData("DELETE", "/api/products/00000000-0000-0000-0000-000000000001/stores/lidl")]
-    [InlineData("GET", "/api/invites")]
-    [InlineData("POST", "/api/invites")]
-    [InlineData("DELETE", "/api/invites/00000000-0000-0000-0000-000000000001")]
     [InlineData("GET", "/api/members")]
     [InlineData("GET", "/api/ingest-tokens")]
     [InlineData("POST", "/api/ingest-tokens")]
@@ -348,10 +345,6 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     [InlineData("PUT", "/api/lidl-plus/connection")]
     [InlineData("POST", "/api/lidl-plus/connection/check")]
     [InlineData("DELETE", "/api/lidl-plus/connection")]
-    [InlineData("GET", "/api/passkeys")]
-    [InlineData("POST", "/api/passkeys/options")]
-    [InlineData("POST", "/api/passkeys")]
-    [InlineData("DELETE", "/api/passkeys/AAAA")]
     [InlineData("POST", "/api/auth/sign-out")]
     public async Task A_fleet_token_with_every_scope_is_refused_on_every_other_endpoint(string method, string path)
     {

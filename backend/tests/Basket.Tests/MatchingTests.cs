@@ -490,9 +490,9 @@ public sealed class MatchingTests : IClassFixture<BasketFactory>
     public async Task A_browser_session_without_the_origin_header_cannot_post_proposals()
     {
         var (_, id) = await WithProductAsync();
-        var (_, passkey) = await _factory.OwnerAsync();
+        var (_, owner) = await _factory.OwnerAsync();
         var bare = _factory.NewBrowser();
-        (await _factory.SignInAsync(bare, passkey)).EnsureSuccessStatusCode();
+        await _factory.SignInAtProviderAsync(bare, owner);
         bare.DefaultRequestHeaders.Remove("Origin");
 
         var response = await bare.PostAsJsonAsync($"/api/products/{id}/candidates", new { store = "lidl", results = new[] { Result(LidlMilk, Milk) } });

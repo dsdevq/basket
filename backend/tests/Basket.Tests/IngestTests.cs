@@ -144,7 +144,7 @@ public sealed class IngestTests : IClassFixture<BasketFactory>
         var (_, token) = await MintAsync(owner);
         var relay = Relay(token);
 
-        foreach (var path in new[] { "/api/products", "/api/list", "/api/ingest-tokens", "/api/members", "/api/invites", "/api/passkeys" })
+        foreach (var path in new[] { "/api/products", "/api/list", "/api/ingest-tokens", "/api/members" })
         {
             (await relay.GetAsync(path)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, path);
         }

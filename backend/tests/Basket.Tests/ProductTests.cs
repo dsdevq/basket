@@ -273,11 +273,7 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
     public async Task Both_people_may_manage_the_products()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var invite = await owner.PostAsJsonAsync("/api/invites", new { label = "Her" });
-        invite.EnsureSuccessStatusCode();
-        var token = (await invite.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("link").GetString()!.Split('#')[1];
-        var her = _factory.NewBrowser();
-        await _factory.RegisterAsync(her, token, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
         await _factory.WithDb(db => db.Products.ExecuteDeleteAsync());
 
         (await her.PostAsJsonAsync("/api/products", new { name = "Spinach" })).StatusCode.Should().Be(HttpStatusCode.Created);

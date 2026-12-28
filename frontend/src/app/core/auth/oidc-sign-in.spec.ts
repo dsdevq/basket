@@ -54,14 +54,4 @@ describe('OidcSignIn', () => {
       '/api/auth/oidc/start',
     ]);
   });
-
-  it('starts the link flow once until it is forgotten', () => {
-    const oidc = service();
-
-    expect(oidc.startLinkOnce('/list')).toBe(true);
-    expect(oidc.startLinkOnce('/list')).toBe(false);
-    oidc.forgetLinkAttempt();
-    expect(oidc.startLinkOnce('/list')).toBe(true);
-    expect(assign).toHaveBeenCalledTimes(2);
-  });
 });

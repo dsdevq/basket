@@ -112,15 +112,15 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
     {
         var (storage, manager) = FreshJobs();
         PricePullJob.Schedule(manager);
-        InviteCleanupJob.Schedule(manager);
+        LidlReceiptsJob.Schedule(manager);
         var now = DateTimeOffset.UtcNow;
         FailLastRun(storage, manager, PricePullJob.Id, new InvalidOperationException("secret=hunter2 at https://shop.example/?token=abc"), now);
-        SucceedLastRun(storage, manager, InviteCleanupJob.Id);
+        SucceedLastRun(storage, manager, LidlReceiptsJob.Id);
 
         var fresh = FleetQueue.FailedJobs(storage, now, Thresholds.FailedHours);
 
         fresh.Queue.Should().Be("failed-jobs");
-        fresh.Count.Should().Be(1, "the cleanup's last run succeeded");
+        fresh.Count.Should().Be(1, "the Lidl receipts run's last run succeeded");
         fresh.WaitingOn.Should().Be("next-run");
         fresh.OldestEpoch.Should().Be(now.ToUnixTimeSeconds());
         fresh.Stalled.Should().BeEmpty("it failed just now: tonight's run may still fix it");
@@ -186,15 +186,15 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
     public void A_job_on_hangfires_default_retries_is_a_failed_item_while_it_waits_for_its_next_attempt()
     {
         var (storage, manager) = FreshJobs();
-        InviteCleanupJob.Schedule(manager);
+        PricePullJob.Schedule(manager);
         LidlReceiptsJob.Schedule(manager);
         var now = DateTimeOffset.UtcNow;
-        // The cleanup keeps Hangfire's automatic retries: a failure leaves the run Scheduled for its next attempt, not Failed.
-        FailLastRun(storage, manager, InviteCleanupJob.Id, new InvalidOperationException("x"), now.AddHours(-2));
-        ChangeLastRun(storage, manager, LidlReceiptsJob.Id, new ScheduledState(TimeSpan.FromHours(1)));
+        // This job keeps Hangfire's automatic retries: a failure leaves the run Scheduled for its next attempt, not Failed.
+        FailLastRun(storage, manager, LidlReceiptsJob.Id, new InvalidOperationException("x"), now.AddHours(-2));
+        ChangeLastRun(storage, manager, PricePullJob.Id, new ScheduledState(TimeSpan.FromHours(1)));
         using (var connection = storage.GetConnection())
         {
-            connection.GetRecurringJobs().Single(j => j.Id == InviteCleanupJob.Id).LastJobState.Should().Be("Scheduled");
+            connection.GetRecurringJobs().Single(j => j.Id == LidlReceiptsJob.Id).LastJobState.Should().Be("Scheduled");
         }
 
         var queue = FleetQueue.FailedJobs(storage, now, Thresholds.FailedHours);
@@ -203,10 +203,10 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
         queue.Count.Should().Be(1, "a run scheduled for later that never failed is not waiting on a fix");
         queue.OldestEpoch.Should().Be(now.AddHours(-2).ToUnixTimeSeconds());
         var stalled = FleetQueue.FailedJobs(storage, now.AddHours(29), Thresholds.FailedHours).Stalled.Should().ContainSingle().Subject;
-        stalled.Id.Should().Be($"hangfire:{InviteCleanupJob.Id}");
+        stalled.Id.Should().Be($"hangfire:{LidlReceiptsJob.Id}");
         stalled.Detail.Should().Be("the last run failed with System.InvalidOperationException");
 
-        SucceedLastRun(storage, manager, InviteCleanupJob.Id);
+        SucceedLastRun(storage, manager, LidlReceiptsJob.Id);
         FleetQueue.FailedJobs(storage, now.AddHours(29), Thresholds.FailedHours).Count.Should().Be(0);
     }
 

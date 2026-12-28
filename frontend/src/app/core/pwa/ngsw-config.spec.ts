@@ -78,7 +78,7 @@ describe('ngsw-config.json', () => {
     }
   );
 
-  it.each(['/', '/list', '/prices', '/join', '/sign-in'])(
+  it.each(['/', '/list', '/prices', '/sign-in'])(
     'serves app route %s from the index.html fallback',
     url => {
       expect(generated.index).toBe('/index.html');

@@ -21,7 +21,7 @@ function render(role: 'owner' | 'member') {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
-      {provide: AuthApi, useValue: {passkeys: pending}},
+      {provide: AuthApi, useValue: {}},
       {provide: LidlPlusApi, useValue: {status: pending}},
       {provide: LidlCouponsApi, useValue: {list: pending}},
       {provide: PriceRelayApi, useValue: {tokens: pending}},

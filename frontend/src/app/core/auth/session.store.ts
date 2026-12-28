@@ -4,27 +4,24 @@ import {patchState, signalStore, withComputed, withMethods, withState} from '@ng
 import {describeFailure, statusOf} from '../http-status';
 import {offlineCache} from '../offline/offline-cache';
 import {AuthApi} from './auth.api';
-import {OidcSignIn} from './oidc-sign-in';
 import type {SessionUser} from './session.model';
 
 interface SessionState {
   readonly loaded: boolean;
   readonly user: SessionUser | null;
-  /** The signed-in account has no lifekit login yet and the lifekit sign-in is on here. */
-  readonly linkRequired: boolean;
   /** Why the last `/api/session` call failed, or null when it did not. A failure is not "signed out". */
   readonly loadFailure: string | null;
 }
 
-/** Who is signed in. Loaded once from `/api/session`; sign-in and registration set it directly. */
+/** Who is signed in. Loaded once from `/api/session`; the lifekit sign-in sets it through a refresh. */
 export const SessionStore = signalStore(
   {providedIn: 'root'},
-  withState<SessionState>({loaded: false, user: null, linkRequired: false, loadFailure: null}),
+  withState<SessionState>({loaded: false, user: null, loadFailure: null}),
   withComputed(({user}) => ({
     isSignedIn: computed(() => user() !== null),
     isOwner: computed(() => user()?.role === 'owner'),
   })),
-  withMethods((store, api = inject(AuthApi), oidc = inject(OidcSignIn)) => {
+  withMethods((store, api = inject(AuthApi)) => {
     /** Keeps the signed-in person for an offline start; drops everything when nobody is signed in. */
     const remember = (user: SessionUser | null): void => {
       if (user) {
@@ -45,46 +42,26 @@ export const SessionStore = signalStore(
         try {
           const session = await api.session();
           remember(session.user);
-          patchState(store, {
-            loaded: true,
-            user: session.user,
-            linkRequired: session.linkRequired === true,
-            loadFailure: null,
-          });
+          patchState(store, {loaded: true, user: session.user, loadFailure: null});
         } catch (error) {
           // No answer at all (no signal): open as the person last seen on this phone, so the list can show what it
           // remembers. An answer with an error status is not "offline" and keeps the unreachable page.
           const remembered = statusOf(error) === 0 ? offlineCache.readSession<SessionUser>() : null;
           if (remembered) {
-            patchState(store, {
-              loaded: true,
-              user: remembered,
-              linkRequired: false,
-              loadFailure: null,
-            });
+            patchState(store, {loaded: true, user: remembered, loadFailure: null});
             return;
           }
-          patchState(store, {
-            loaded: false,
-            user: null,
-            linkRequired: false,
-            loadFailure: describeFailure(error),
-          });
+          patchState(store, {loaded: false, user: null, loadFailure: describeFailure(error)});
         }
       },
       async refresh(): Promise<void> {
         const session = await api.session();
         remember(session.user);
-        patchState(store, {
-          loaded: true,
-          user: session.user,
-          linkRequired: session.linkRequired === true,
-          loadFailure: null,
-        });
+        patchState(store, {loaded: true, user: session.user, loadFailure: null});
       },
       setUser(user: SessionUser | null): void {
         remember(user);
-        patchState(store, {loaded: true, user, linkRequired: false, loadFailure: null});
+        patchState(store, {loaded: true, user, loadFailure: null});
       },
       /** Ends the session and clears the store. Returns the lifekit account's end-session address to leave for, if any. */
       async signOut(): Promise<string | null> {
@@ -93,8 +70,7 @@ export const SessionStore = signalStore(
           return ended?.endSessionUrl ?? null;
         } finally {
           remember(null);
-          patchState(store, {user: null, linkRequired: false});
-          oidc.forgetLinkAttempt();
+          patchState(store, {user: null});
         }
       },
     };

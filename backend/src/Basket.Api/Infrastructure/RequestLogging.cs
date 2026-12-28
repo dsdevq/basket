@@ -6,7 +6,7 @@ namespace Basket.Api.Infrastructure;
 /// The per-request log line. It names the client's browser (User-Agent, the Sec-CH-UA hint, Accept-Language) so
 /// a visit that never reaches the API can be told apart from one that fails: those headers are all the server
 /// ever learns about an unusual browser. Only the path is logged, never the query string, and the URL fragment
-/// (where the invite token lives) never leaves the browser.
+/// (where a sign-in's answer lives) never leaves the browser.
 /// </summary>
 public static class RequestLogging
 {

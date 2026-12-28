@@ -313,7 +313,7 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
     {
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Whole Milk 2 L", 2000, "ml");
-        var (member, _) = await _factory.MemberAsync(owner);
+        var (member, _) = await _factory.MemberAsync();
 
         (await member.GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await Fleet(FleetScopes.CatalogRead).GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.OK);

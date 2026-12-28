@@ -27,11 +27,11 @@ public sealed class PreferencesTests : IClassFixture<BasketFactory>
         return owner;
     }
 
-    /// <summary>Invites are limited per owner, so a second person is minted only by the tests that need one.</summary>
+    /// <summary>A second person is a member the org sign-in creates, so only the tests that need one make one.</summary>
     private async Task<(HttpClient Owner, HttpClient Her)> CleanPairAsync()
     {
         var owner = await CleanOwnerAsync();
-        var (her, _) = await _factory.MemberAsync(owner, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
         return (owner, her);
     }
 

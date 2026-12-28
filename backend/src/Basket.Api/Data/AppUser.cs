@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Identity;
 namespace Basket.Api.Data;
 
 /// <summary>
-/// A person who can sign in. There is no password. A passkey is a credential, and so is a login with the org identity
-/// provider (a <c>user_logins</c> row), which also brings the email.
+/// A person who can sign in. There is no password and no passkey: the only sign-in is the org identity provider, whose
+/// login (a <c>user_logins</c> row) also brings the email.
 /// </summary>
 public sealed class AppUser : IdentityUser<Guid>
 {

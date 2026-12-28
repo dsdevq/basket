@@ -27,14 +27,6 @@ public static class AuthSetup
             .AddSignInManager();
         services.AddScoped<IUserClaimsPrincipalFactory<AppUser>, BasketClaimsPrincipalFactory>();
 
-        services.AddOptions<IdentityPasskeyOptions>().Configure<IOptions<AuthOptions>>((passkeys, auth) =>
-        {
-            passkeys.ServerDomain = auth.Value.RelyingPartyId;
-            passkeys.AuthenticatorTimeout = TimeSpan.FromMinutes(3);
-            // Not just the host: the whole origin, so another service on the same machine cannot use a basket passkey.
-            passkeys.ValidateOrigin = context => ValueTask.FromResult(auth.Value.IsAllowedOrigin(context.Origin));
-        });
-
         services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
         services.AddOptions<Microsoft.AspNetCore.Authentication.Cookies.CookieAuthenticationOptions>(IdentityConstants.ApplicationScheme)
             .Configure<IOptions<AuthOptions>>((cookie, auth) =>
@@ -86,13 +78,6 @@ public static class AuthSetup
                 return RateLimitPartition.GetFixedWindowLimiter(
                     ClientKey(context),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
-            });
-            limits.AddPolicy(AuthEndpoints.InviteLimiter, context =>
-            {
-                var limit = context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.InvitesPerHour;
-                return RateLimitPartition.GetFixedWindowLimiter(
-                    context.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? ClientKey(context),
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromHours(1), QueueLimit = 0 });
             });
         });
 

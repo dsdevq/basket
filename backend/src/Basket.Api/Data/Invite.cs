@@ -1,25 +1,23 @@
 namespace Basket.Api.Data;
 
 /// <summary>
-/// A one-time link that lets one person register a passkey. Only the SHA-256 of the token is stored,
-/// so a database read never yields a usable link.
+/// A row of the retired invite links (one-time passkey registration). Nothing creates or reads invites any more: the org
+/// sign-in is the only way in. The table stays until its owner drops it (docs/decisions.md).
 /// </summary>
 public sealed class Invite
 {
-    public static readonly TimeSpan Lifetime = TimeSpan.FromHours(24);
-
     public Guid Id { get; set; }
 
     /// <summary>Lower-case hex SHA-256 of the raw token.</summary>
     public string TokenHash { get; set; } = string.Empty;
 
-    /// <summary>The role the invitee receives: <see cref="Roles.Owner"/> only from the first-run bootstrap.</summary>
+    /// <summary>The role the link granted when it was issued.</summary>
     public string Role { get; set; } = Roles.Member;
 
-    /// <summary>What the owner calls the invitee, to tell pending links apart. Not the invitee's own name.</summary>
+    /// <summary>The label the owner gave the link when it was minted. Not the invitee's own name.</summary>
     public string? Label { get; set; }
 
-    /// <summary>Null for the first-run bootstrap invite.</summary>
+    /// <summary>Null for a link minted by the first-run bootstrap token.</summary>
     public Guid? CreatedByUserId { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }

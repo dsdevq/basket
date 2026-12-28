@@ -437,7 +437,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
     {
         var owner = await SeedAsync();
         var product = await AddAsync(Store.Lidl, "Whole Milk");
-        var (member, _) = await _factory.MemberAsync(owner);
+        var (member, _) = await _factory.MemberAsync();
 
         (await member.GetAsync("/api/catalog/search?q=milk")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await member.GetAsync($"/api/catalog/{product.Id}")).StatusCode.Should().Be(HttpStatusCode.OK);

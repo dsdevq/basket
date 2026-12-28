@@ -48,8 +48,6 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 
 builder.Services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<InviteService>();
-builder.Services.AddScoped<InviteCleanupJob>();
 
 builder.Services.Configure<PricesOptions>(builder.Configuration.GetSection(PricesOptions.Section));
 builder.Services.AddSingleton<HostThrottle>();
@@ -116,9 +114,9 @@ builder.Services.AddScoped<LidlCatalogJob>();
 builder.Services.AddScoped<ServerCandidates>();
 builder.Services.AddBasketAuth(builder.Configuration);
 builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection(SecurityOptions.Section));
-builder.Services.AddHostedService<OwnerBootstrap>();
+builder.Services.AddHostedService<FirstRunSetup>();
 
-// The cookie and the passkey ceremony state are protected with these keys; they live on a volume so a
+// The cookie and the sign-in state are protected with these keys; they live on a volume so a
 // restart or a redeploy does not sign everyone out.
 var keyDirectory = builder.Configuration["DataProtection:KeyDirectory"];
 if (!string.IsNullOrEmpty(keyDirectory))
@@ -215,7 +213,6 @@ var api = app.MapGroup("/api").RequireAuthorization();
 api.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 api.MapHealthChecks("/health/ready", new() { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 api.MapAuthEndpoints();
-api.MapPasskeyEndpoints();
 api.MapListEndpoints();
 api.MapTripEndpoints();
 api.MapHabitEndpoints();
@@ -243,7 +240,8 @@ app.MapFallbackToFile("index.html");
 
 if (builder.Configuration.GetValue("Hangfire:Enabled", true))
 {
-    InviteCleanupJob.Schedule(app.Services.GetRequiredService<IRecurringJobManager>());
+    // The invite purge job is retired with the invite links; removing its entry stops the daily run from failing on a missing job.
+    app.Services.GetRequiredService<IRecurringJobManager>().RemoveIfExists("invite-cleanup");
     PricePullJob.Schedule(app.Services.GetRequiredService<IRecurringJobManager>());
     LidlCatalogJob.Schedule(app.Services.GetRequiredService<IRecurringJobManager>());
     LidlReceiptsJob.Schedule(app.Services.GetRequiredService<IRecurringJobManager>());

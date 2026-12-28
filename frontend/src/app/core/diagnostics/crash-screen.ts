@@ -17,7 +17,7 @@ const MAX_NAME_LENGTH = 60;
 
 /**
  * The name of whatever was thrown, and nothing else: no message, no stack, no URL, so a screenshot of the
- * fallback can be shared without leaking an invite token.
+ * fallback can be shared without leaking a token.
  */
 export function errorNameOf(error: unknown): string {
   const raw =

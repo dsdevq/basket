@@ -49,7 +49,7 @@ public sealed record FleetQueueThresholds(int ReviewHours = FleetQueue.DefaultRe
 /// <summary>
 /// What the fleet cannot see of basket otherwise (docs/decisions.md "The fleet reads basket's queues"): the match review queue,
 /// the proposals a person has not yet confirmed or rejected, and the recurring jobs whose last run failed (the price pull and the
-/// Lidl catalog sweep are <c>[AutomaticRetry(Attempts = 0)]</c> and fail at once; invite cleanup, Lidl receipts and Lidl coupons
+/// Lidl catalog sweep are <c>[AutomaticRetry(Attempts = 0)]</c> and fail at once; Lidl receipts and Lidl coupons
 /// keep Hangfire's default retries, so they sit in Scheduled between attempts; either way a failure is otherwise silent). Read
 /// only: the database session is read-only, and neither the Hangfire schema nor any row is written.
 /// </summary>

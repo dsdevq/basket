@@ -61,7 +61,7 @@ public sealed class TripTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var (her, _) = await factory.MemberAsync(owner, "Her");
+        var (her, _) = await factory.MemberAsync("Her");
         var milk = await AddAsync(owner, "Milk");
         var bread = await AddAsync(her, "Bread");
         await TickAsync(her, milk);
@@ -124,7 +124,7 @@ public sealed class TripTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var (her, _) = await factory.MemberAsync(owner, "Her");
+        var (her, _) = await factory.MemberAsync("Her");
         foreach (var text in new[] { "a", "b", "c", "d", "e" })
         {
             await TickAsync(owner, await AddAsync(owner, text));
@@ -171,7 +171,7 @@ public sealed class TripTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var (her, _) = await factory.MemberAsync(owner, "Her");
+        var (her, _) = await factory.MemberAsync("Her");
         foreach (var text in new[] { "Milk", "Bread", "Eggs" })
         {
             await TickAsync(owner, await AddAsync(owner, text));
@@ -352,7 +352,7 @@ public sealed class TripTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var (her, _) = await factory.MemberAsync(owner, "Her");
+        var (her, _) = await factory.MemberAsync("Her");
         var milk = await SeedMilkAsync(factory);
         await TickAsync(owner, (await (await PickAsync(owner, milk, "tesco")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
         var tripId = await CloseAsync(owner);
@@ -389,7 +389,7 @@ public sealed class TripTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var (her, _) = await factory.MemberAsync(owner, "Her");
+        var (her, _) = await factory.MemberAsync("Her");
         await TickAsync(her, await AddAsync(owner, "Milk"));
         await owner.PostAsync("/api/list/close", null);
         var herId = await factory.WithDb(async db => (await db.Users.SingleAsync(u => u.DisplayName == "Her")).Id);

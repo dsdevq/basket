@@ -8,8 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Basket.Tests;
 
 /// <summary>
-/// Which unlinked accounts hold back the creation of a new provider Member. Only one that can still link does: its holder can open a
-/// session and link it. A locked-out account cannot, so it must not block. This class has its own app so it controls every unlinked account.
+/// Which accounts without a provider login hold back the creation of a new provider Member. A usable one does, since nothing links it
+/// any more and its holder could never sign in; a locked-out one does not. This class has its own app so it controls every such account.
 /// </summary>
 public sealed class OidcUnlinkableAccountTests(OidcBasketFactory factory) : OidcTestBase(factory), IClassFixture<OidcBasketFactory>
 {
@@ -38,6 +38,6 @@ public sealed class OidcUnlinkableAccountTests(OidcBasketFactory factory) : Oidc
         var second = await SignInAtProviderAsync(blocked, new ProviderPerson("sub-" + Unique(), $"{Unique()}@example.test", true, "Bo", AppRole));
 
         SetsSession(second).Should().BeFalse();
-        second.Headers.Location!.ToString().Should().Be(LinkRequired);
+        second.Headers.Location!.ToString().Should().Be(AccessDenied);
     }
 }

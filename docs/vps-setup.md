@@ -36,9 +36,8 @@ sops encrypt --input-type dotenv --output-type dotenv --filename-override docker
   plaintext.env > docker/.env.sops
 ```
 
-The plaintext holds `PUBLIC_ORIGIN`, `POSTGRES_PASSWORD=$(openssl rand -hex 24)`
-and `BOOTSTRAP_TOKEN=$(openssl rand -base64 33 | tr '+/' '-_' | tr -d '=')`; delete the plaintext after encrypting. `BOOTSTRAP_TOKEN` is the owner's one-time sign-up secret (at least 32 characters). Keep it out of chat logs
-and tickets: whoever has it while no user exists can register as owner.
+The plaintext holds `PUBLIC_ORIGIN` and `POSTGRES_PASSWORD=$(openssl rand -hex 24)`; delete the plaintext after encrypting.
+An older `docker/.env.sops` may still hold a `BOOTSTRAP_TOKEN` line. Nothing reads it since the org-only sign-in (`docs/decisions.md` "Org sign-in only"), so drop the line the next time the file is edited.
 
 Change a value with `docker/secrets-edit.sh` (decrypts into `$EDITOR`, re-encrypts on save, leaves no plaintext).
 
@@ -48,10 +47,8 @@ secrets; `docker/.env.example` and `docs/decisions.md` "Fleet identity" say what
 The app joins the external Docker networks `identity-oidc` and `lifekit-shared` (the box Prometheus scrapes
 `/metrics` over the latter). lifekit-stack's deploy creates both; `deploy.sh` does not, and `up` fails if either is missing.
 
-Sign-in through the org Logto is a separate optional path: the five `AUTH_OIDC_*` values in `docker/.env.example` (the
-client secret is a secret) switch it on, and all empty keeps sign-in passkey-only. Account linking is in the callback now (an
-existing passkey account links on its first provider sign-in, and nobody is created beside an unlinked account), but leave them
-empty in production until the sign-in pages it redirects to (`/access-denied`, `/link-required`) ship (`docs/decisions.md` "Org sign-in").
+Sign-in is only through the org Logto account. The five `AUTH_OIDC_*` values in `docker/.env.example` (the client secret is a
+secret) must be set, or nobody can sign in (`docs/decisions.md` "Org sign-in only").
 
 ### 2. Start the stack
 
@@ -71,14 +68,11 @@ Check: `curl -s http://127.0.0.1:3310/api/health/ready` returns `Healthy`, and
 
 The public Funnel on port 10000 was switched off in the 2026-11-15 tailnet cutover; there is nothing to turn on here. basket answers on the tailnet address `https://lifekit-vps.tail1cb676.ts.net:3310`.
 
-### 4. Register the owner
+### 4. Owner account
 
-Open `https://lifekit-vps.tail1cb676.ts.net:3310/join#<BOOTSTRAP_TOKEN>` on the owner's phone, enter a name, and
-create the passkey. The link works once and for 24 hours after the app started; if it lapsed, restart the app
-(`docker compose -p basket restart app`) to open a fresh 24 hours - it only does so while no user exists.
-
-Then, in the app: **More > People > Invite someone** makes her a one-time link (24 hours). Send it over a private
-channel. After the owner exists, `BOOTSTRAP_TOKEN` does nothing; remove it from the env file or rotate it.
+The owner signs in through the org account, and the existing owner account already holds that login. The app creates
+no account on start (its first-run step only migrates the database and seeds the roles), so a fresh install needs its
+owner account and its lifekit login made in the database before the first sign-in (`docs/decisions.md` "Org sign-in only").
 
 ## Self-hosted runner
 
@@ -117,33 +111,16 @@ first push). The image build in CI also reads the `@lifekit-hq` packages with `G
 | Back up the database | `docker exec basket-db pg_dump -U basket basket > basket-$(date +%F).sql` |
 | Stop (keeps data) | `docker compose -p basket -f docker/docker-compose.prod.yml down` |
 
-Migrations run on app start (`OwnerBootstrap`), so a deploy migrates the database. Never `down -v`: it deletes the
+Migrations run on app start (`FirstRunSetup`), so a deploy migrates the database. Never `down -v`: it deletes the
 database volume.
 
 ## Things to know
 
-- **Tailnet surface.** The sign-in page is reachable only from devices on the tailnet. The defences: passkey-only accounts, invite
-  links that work once for 24 hours, rate limits on sign-in and invite routes, identical answers for every kind of bad
-  invite, an `Origin` allow-list on writes, strict cookie and security headers (see `docs/decisions.md`).
+- **Tailnet surface.** The sign-in page is reachable only from devices on the tailnet. The defences: sign-in only through
+  the org account, rate limits on the sign-in routes, an `Origin` allow-list on writes, strict cookie and security headers
+  (see `docs/decisions.md`).
 - **Cookie scope.** Browsers share cookies between ports of one host. Other services on
   `lifekit-vps.tail1cb676.ts.net` receive basket's cookie; the `__Host-` prefix and the unique name keep them from
   setting or overwriting it. A custom domain later removes the caveat.
-- **No passkey recovery in M1.** A person with a second passkey removes the lost one under Settings > Security. If a
-  phone is lost and it held the only passkey (not synced), the owner makes a new invite for that person. If the owner loses theirs with no synced passkey, the last resort is a reset that also clears the list:
-  `docker exec -it basket-db psql -U basket basket -c 'TRUNCATE users, list_item, invite CASCADE;'`, then restart the app
-  (a fresh owner invite opens from `BOOTSTRAP_TOKEN`) and register again. Take a `pg_dump` first.
-- **A join link that does nothing.** Every request log line carries `ua=`, `ch-ua=` and `lang=` (the browser's
-  User-Agent, client hint and language). Static files in the log but no `/api/session` from that `ua=` means the app
-  never started in that browser; the page then shows "Something went wrong" with an error name and a Reload button
-  (after 15 s if the script never ran), or "Cannot reach basket" with Try again when the API could not be reached.
-  The invite token is in the URL fragment and is never logged.
-- **A passkey that will not create on the join page.** When the browser refuses, the page posts a fixed-label report
-  to `POST /api/auth/passkey-failure` and the app logs one `Join passkey failed:` warning (the `ua=` request line sits
-  beside it). Its `kind=` says what happened: `no-api`, `insecure-context`, `not-supported`, `security` and `blocked`
-  (the browser refused at once, typical of an in-app browser such as Telegram's) all show "Open this link in your
-  browser" with a Copy link button; `cancelled` is a dismissal or a slower refusal and shows the try-again notice with
-  the same open-in-Safari-or-Chrome hint and Copy link button. `elapsedBucket=` (`instant` or `later`) and
-  `credentialNull=` tell a real dismissal from a slow in-app refusal. The usual fix is to send the link again and ask
-  her to open it in Safari or Chrome.
 - **Memory.** The app container is capped at 256 MB and Postgres at 192 MB; the box has little headroom, so do not
   raise them without checking `free -m` first.
