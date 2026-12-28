@@ -1,5 +1,6 @@
 import type {TagVariant} from '@lifekit-hq/ui';
 
+import {culture} from '../../core/region/region';
 import type {CatalogHealth, RunOutcome, StoreStatus} from './prices.model';
 
 const MS_PER_DAY = 86_400_000;
@@ -23,7 +24,7 @@ export function ago(iso: string, now: Date): string {
 
 /** 3554 -> "3,554". */
 function count(value: number): string {
-  return value >= THOUSAND ? value.toLocaleString('en-IE') : String(value);
+  return value >= THOUSAND ? value.toLocaleString(culture()) : String(value);
 }
 
 function products(value: number): string {

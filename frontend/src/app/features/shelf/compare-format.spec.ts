@@ -1,5 +1,5 @@
 import type {Paid, Price, Product, ProductStore, StoreId} from '../prices/prices.model';
-import {compareRows, dublinToday, isStale, STALE_AFTER_DAYS} from './compare-format';
+import {compareRows, isStale, regionToday, STALE_AFTER_DAYS} from './compare-format';
 
 const TODAY = '2026-11-14';
 
@@ -210,11 +210,11 @@ describe('isStale', () => {
   });
 });
 
-describe('dublinToday', () => {
-  it('is the Dublin day, not the UTC one', () => {
+describe('regionToday', () => {
+  it('is the day in the region zone, not the UTC one', () => {
     // 23:30 UTC on 14 Nov is already 15 Nov only in summer time; in November Dublin is on UTC.
-    expect(dublinToday(new Date('2026-11-14T23:30:00Z'))).toBe('2026-11-14');
+    expect(regionToday(new Date('2026-11-14T23:30:00Z'))).toBe('2026-11-14');
     // 23:30 UTC on 20 Jun is 00:30 on 21 Jun in Dublin (UTC+1).
-    expect(dublinToday(new Date('2026-06-20T23:30:00Z'))).toBe('2026-06-21');
+    expect(regionToday(new Date('2026-06-20T23:30:00Z'))).toBe('2026-06-21');
   });
 });

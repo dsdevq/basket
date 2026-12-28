@@ -1,4 +1,4 @@
-import {euro, shortDate} from '../prices/price-format';
+import {money, shortDate} from '../prices/price-format';
 import type {CatalogComparison, CatalogItem, ComparisonFlag} from './catalog.model';
 
 /** What a result row shows on the right: the best price today, else what the shop says instead. Empty when no price was ever read. */
@@ -9,7 +9,7 @@ export function catalogPrice(item: CatalogItem): string {
   }
   switch (price.state) {
     case 'current':
-      return price.inStock ? euro(price.best) : 'Out of stock';
+      return price.inStock ? money(price.best) : 'Out of stock';
     case 'upcoming':
       return `from ${shortDate(price.validFrom)}`;
     case 'ended':
@@ -30,7 +30,7 @@ export function catalogDetail(item: CatalogItem): string {
     parts.push(item.sizeText);
   }
   if (item.unitPrice !== null && item.unitPriceBasis) {
-    parts.push(`${euro(item.unitPrice)} / ${item.unitPriceBasis}`);
+    parts.push(`${money(item.unitPrice)} / ${item.unitPriceBasis}`);
   }
   return parts.join(' · ');
 }
@@ -56,7 +56,7 @@ function flagWords(flag: ComparisonFlag): string {
 export function comparisonLine(comparison: CatalogComparison): string {
   const parts: string[] = [];
   if (comparison.unitPrice !== null && comparison.unit) {
-    parts.push(`${euro(comparison.unitPrice)} / ${comparison.unit}`);
+    parts.push(`${money(comparison.unitPrice)} / ${comparison.unit}`);
   }
   if (comparison.pack) {
     parts.push(comparison.pack);
@@ -66,7 +66,7 @@ export function comparisonLine(comparison: CatalogComparison): string {
     parts.push(
       difference === 0
         ? 'same per ' + unit
-        : `${euro(Math.abs(difference))} / ${unit} ${difference < 0 ? 'cheaper' : 'dearer'}`
+        : `${money(Math.abs(difference))} / ${unit} ${difference < 0 ? 'cheaper' : 'dearer'}`
     );
   }
   for (const flag of comparison.flags) {

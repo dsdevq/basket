@@ -5,8 +5,6 @@ namespace Basket.Api.Prices.Promotions;
 
 public static class PromotionEndpoints
 {
-    private static readonly TimeZoneInfo Dublin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin");
-
     /// <summary>Signed-in people only, like every route that is not named as a machine route.</summary>
     public static void MapPromotionEndpoints(this IEndpointRouteBuilder api)
     {
@@ -16,11 +14,11 @@ public static class PromotionEndpoints
 
     /// <summary>Offers on the products the household usually buys, from the whole catalog (see <see cref="UsualOffers"/>).</summary>
     private static async Task<IResult> GetUsual(AppDbContext db, TimeProvider clock, CancellationToken ct) =>
-        Results.Ok(await UsualOffers.BuildAsync(db, DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Dublin).DateTime), ct));
+        Results.Ok(await UsualOffers.BuildAsync(db, RegionRegistry.Active.DayOf(clock.GetUtcNow()), ct));
 
     private static async Task<IResult> GetPromotions(AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Dublin).DateTime);
+        var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
         var products = await db.Products.AsNoTracking().ToListAsync(ct);
         var listings = (await db.StoreListings.AsNoTracking().ToListAsync(ct)).ToLookup(l => l.ProductId);
         var latest = (await db.PriceObservations.AsNoTracking()

@@ -24,6 +24,9 @@ public interface IStorePriceSource
 {
     Store Store { get; }
 
+    /// <summary>The ids of the regions whose shop this reader reads (<see cref="Region.Id"/>). The nightly job runs it only in one of them.</summary>
+    IReadOnlyCollection<string> Regions { get; }
+
     /// <summary>The source reads the shop's whole catalog (not only linked pages), so the job runs it even with nothing linked yet.</summary>
     bool SweepsCatalog => false;
 

@@ -161,7 +161,7 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
         (await owner.PutAsJsonAsync($"/api/products/{id}/stores/aldi", new { url = "https://www.aldi.ie/product/actileaf-uht-coconut-milk-000000000000423109" })).EnsureSuccessStatusCode();
         var lidl = await ListingIdAsync(id, Store.Lidl);
         var aldi = await ListingIdAsync(id, Store.Aldi);
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_factory.Clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin")).DateTime);
+        var today = Ireland.Region.DayOf(_factory.Clock.GetUtcNow());
         await _factory.WithDb(async db =>
         {
             db.PriceObservations.AddRange(
@@ -190,7 +190,7 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
         var (owner, id) = await WithProductAsync("Gyozas");
         (await owner.PutAsJsonAsync($"/api/products/{id}/stores/lidl", new { url = "https://www.lidl.ie/p/chicken-vegetable-gyozas/p11272692" })).EnsureSuccessStatusCode();
         var lidl = await ListingIdAsync(id, Store.Lidl);
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(_factory.Clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin")).DateTime);
+        var today = Ireland.Region.DayOf(_factory.Clock.GetUtcNow());
         var upcoming = new PriceObservation { Id = Guid.NewGuid(), ListingId = lidl, ObservedOn = today, ObservedAt = DateTimeOffset.UtcNow, Price = 2.19m, ValidFrom = today.AddDays(7), ValidUntil = today.AddDays(30), InStock = true };
         await _factory.WithDb(async db => { db.PriceObservations.Add(upcoming); await db.SaveChangesAsync(); return 0; });
 

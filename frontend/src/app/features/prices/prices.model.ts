@@ -1,4 +1,5 @@
-export type StoreId = 'lidl' | 'aldi' | 'tesco' | 'dunnes';
+/** A shop's slug, as the region names it (`GET /api/region`). */
+export type StoreId = string;
 
 /** `current` is usable today; `upcoming` starts later; `ended` has run out since it was read; `unavailable` has no price. */
 export type PriceState = 'current' | 'upcoming' | 'ended' | 'unavailable';

@@ -22,7 +22,7 @@ public sealed class LidlPlusOptions
     public string CouponsBase { get; set; } = "https://coupons.lidlplus.com/app/api";
 
     /// <summary>The country the Lidl Plus account belongs to; Lidl keeps receipts per country.</summary>
-    public string Country { get; set; } = "IE";
+    public string Country { get; set; } = RegionRegistry.Active.CountryCode;
 
     /// <summary>The language the receipts are asked for. Two letters, as Lidl refuses a longer tag such as <c>en-IE</c>.</summary>
     public string Language { get; set; } = "en";

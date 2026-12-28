@@ -17,9 +17,11 @@ public sealed class PricePullJobTests : IClassFixture<BasketFactory>
 
     public PricePullJobTests(BasketFactory factory) => _factory = factory;
 
-    private sealed class FakeSource(Store store, Func<IReadOnlyList<ListingToCheck>, StorePull> pull, bool sweepsCatalog = false) : IStorePriceSource
+    private sealed class FakeSource(Store store, Func<IReadOnlyList<ListingToCheck>, StorePull> pull, bool sweepsCatalog = false, string[]? regions = null) : IStorePriceSource
     {
         public Store Store => store;
+
+        public IReadOnlyCollection<string> Regions { get; } = regions ?? [Ireland.Id];
 
         public bool SweepsCatalog => sweepsCatalog;
 
@@ -109,6 +111,20 @@ public sealed class PricePullJobTests : IClassFixture<BasketFactory>
             (await db.StoreListings.ToListAsync()).Should().OnlyContain(l => l.LastError == null && l.Title == "Shop title" && l.LastCheckedAt != null);
             return 0;
         });
+    }
+
+    [Fact]
+    public async Task A_reader_that_serves_other_regions_is_not_run_in_this_one()
+    {
+        await SeedAsync(("milk", Store.Lidl), ("milk", Store.Aldi));
+        At("2026-11-05T03:00:00Z");
+        var lidl = new FakeSource(Store.Lidl, l => Priced(l, _ => Quote(1.29m)));
+        var aldi = new FakeSource(Store.Aldi, l => Priced(l, _ => Quote(1.19m)), regions: ["elsewhere"]);
+
+        await Job(lidl, aldi).RunAsync(CancellationToken.None);
+
+        lidl.Calls.Should().Be(1);
+        aldi.Calls.Should().Be(0, "its region is not the active one");
     }
 
     [Fact]

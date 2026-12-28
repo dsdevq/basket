@@ -179,7 +179,7 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
 
     private void AddPaidPrices(Guid productId, List<PaidLine>? paid)
     {
-        foreach (var day in (paid ?? []).GroupBy(p => PriceRecorder.DublinDay(p.At)))
+        foreach (var day in (paid ?? []).GroupBy(p => RegionRegistry.Active.DayOf(p.At)))
         {
             // Scan order is the receipt's order, so of equal times the last scan stays: the import's rule for a line scanned twice.
             var last = day.OrderBy(p => p.At).Last();

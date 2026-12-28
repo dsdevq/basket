@@ -302,7 +302,7 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
     public async Task The_endpoint_sums_the_open_lines_for_a_signed_in_person_and_refuses_the_anonymous()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var today = PriceRecorder.DublinDay(_factory.Clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(_factory.Clock.GetUtcNow());
         await _factory.WithDb(async db =>
         {
             await db.ListItems.ExecuteDeleteAsync();

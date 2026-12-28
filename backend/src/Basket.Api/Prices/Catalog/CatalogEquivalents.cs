@@ -123,7 +123,7 @@ public static class CatalogEquivalents
                 flags.Add(FlagOutOfStock);
             }
 
-            if (today.DayNumber - PriceRecorder.DublinDay(row.LastSeenAt).DayNumber > PromotionBuilder.StaleAfterDays)
+            if (today.DayNumber - RegionRegistry.Active.DayOf(row.LastSeenAt).DayNumber > PromotionBuilder.StaleAfterDays)
             {
                 flags.Add(FlagStale);
             }

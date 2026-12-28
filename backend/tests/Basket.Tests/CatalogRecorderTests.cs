@@ -75,7 +75,7 @@ public sealed class CatalogRecorderTests : IClassFixture<BasketFactory>
         product.LastSeenAt.Should().Be(Day1);
         product.DiscontinuedAt.Should().BeNull();
         var price = (await PricesAsync()).Should().ContainSingle().Subject;
-        price.ObservedOn.Should().Be(PriceRecorder.DublinDay(Day1));
+        price.ObservedOn.Should().Be(RegionRegistry.Active.DayOf(Day1));
         price.Price.Should().Be(0.99m);
     }
 
@@ -122,9 +122,9 @@ public sealed class CatalogRecorderTests : IClassFixture<BasketFactory>
 
         var rows = await PricesAsync();
         rows.Select(r => (r.ObservedOn, r.Price, r.WasPrice)).Should().Equal(
-            (PriceRecorder.DublinDay(Day1), 0.99m, (decimal?)null),
-            (PriceRecorder.DublinDay(Day1.AddDays(3)), 1.09m, null),
-            (PriceRecorder.DublinDay(Day1.AddDays(5)), 1.09m, 1.29m));
+            (RegionRegistry.Active.DayOf(Day1), 0.99m, (decimal?)null),
+            (RegionRegistry.Active.DayOf(Day1.AddDays(3)), 1.09m, null),
+            (RegionRegistry.Active.DayOf(Day1.AddDays(5)), 1.09m, 1.29m));
         (await ProductAsync()).LastSeenAt.Should().Be(Day1.AddDays(5));
     }
 

@@ -1,6 +1,6 @@
 import type {Habit} from '../habits/habits.model';
 import type {Price, Product, ProductStore, StoreId} from '../prices/prices.model';
-import {cardPrice, pickStore, SHELF_OPTIONS, SHELF_VIEWS, shelfTiles} from './shelf-format';
+import {cardPrice, pickStore, SHELF_VIEWS, shelfOptions, shelfTiles} from './shelf-format';
 
 function price(over: Partial<Price> = {}): Price {
   return {
@@ -59,8 +59,8 @@ describe('shelf tiles', () => {
   const all = [milk, bread, eggs, nothing];
 
   it('offers All and the two shops shown, in that order', () => {
-    expect(SHELF_OPTIONS.map(option => option.value)).toEqual(['all', 'lidl', 'aldi']);
-    expect(SHELF_OPTIONS.map(option => option.label)).toEqual(['All', 'Lidl', 'Aldi']);
+    expect(shelfOptions().map(option => option.value)).toEqual(['all', 'lidl', 'aldi']);
+    expect(shelfOptions().map(option => option.label)).toEqual(['All', 'Lidl', 'Aldi']);
   });
 
   it("keeps only the products a shop has a page for, drawn with that shop's reading and photo", () => {

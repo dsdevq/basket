@@ -132,7 +132,7 @@ public sealed class ScorecardTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var day = PriceRecorder.DublinDay(factory.Clock.GetUtcNow());
+        var day = RegionRegistry.Active.DayOf(factory.Clock.GetUtcNow());
         await factory.WithDb(async db =>
         {
             var by = db.Users.Select(u => u.Id).First();

@@ -1,4 +1,4 @@
-import {euro, shortDate} from '../prices/price-format';
+import {money, shortDate} from '../prices/price-format';
 import type {StoreId} from '../prices/prices.model';
 import type {PromoFlag, PromoGap, PromoOffer, PromoProduct, PromoUnit} from './promotions.model';
 
@@ -11,12 +11,12 @@ const UNIT_SUFFIX: Record<PromoUnit, string> = {kg: '/kg', l: '/l', each: ' each
 export function unitPriceText(offer: PromoOffer): string {
   return offer.unitPrice === null || offer.unit === null
     ? ''
-    : `${euro(offer.unitPrice)}${UNIT_SUFFIX[offer.unit]}`;
+    : `${money(offer.unitPrice)}${UNIT_SUFFIX[offer.unit]}`;
 }
 
 /** The right-hand figure of a row: the unit price, or why there is none. */
 export function headline(offer: PromoOffer): string {
-  return unitPriceText(offer) || `${euro(offer.eachPrice)} a pack`;
+  return unitPriceText(offer) || `${money(offer.eachPrice)} a pack`;
 }
 
 function flagText(flag: PromoFlag): string {
@@ -50,14 +50,14 @@ function dealLine(offer: PromoOffer): string {
 function workingLine(offer: PromoOffer): string {
   const parts: string[] = [];
   if (offer.buyQuantity > 1) {
-    parts.push(`buy ${offer.buyQuantity} for ${euro(offer.payTotal)}`);
+    parts.push(`buy ${offer.buyQuantity} for ${money(offer.payTotal)}`);
   }
-  parts.push(`${euro(offer.eachPrice)} a pack`);
+  parts.push(`${money(offer.eachPrice)} a pack`);
   if (offer.packSize) {
     parts.push(`${offer.packSize} pack`);
   }
   if (offer.referenceUnitPrice !== null && offer.unit !== null) {
-    parts.push(`was ${euro(offer.referenceUnitPrice)}${UNIT_SUFFIX[offer.unit]}`);
+    parts.push(`was ${money(offer.referenceUnitPrice)}${UNIT_SUFFIX[offer.unit]}`);
   }
   return parts.join(' · ');
 }

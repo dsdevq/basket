@@ -20,6 +20,7 @@ import {CrashErrorHandler, provideMountMarker} from './core/diagnostics/crash-sc
 import {APP_ICONS} from './core/icons';
 import {provideAppPreferences} from './core/preferences/preferences.provider';
 import {provideAppServiceWorker} from './core/pwa/service-worker.provider';
+import {provideRegion} from './core/region/region';
 import {BasketTitleStrategy} from './core/title.strategy';
 import {APP_VERSION} from './core/version';
 
@@ -32,6 +33,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(withInterceptors([sessionInterceptor])),
     provideLucideIcons(APP_ICONS),
     provideAppMark('bk'),
+    provideRegion(),
     provideAppPreferences(),
     provideToastPreferenceErrors(),
     provideEnvironmentInitializer(() => {

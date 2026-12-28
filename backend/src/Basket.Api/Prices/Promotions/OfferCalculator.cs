@@ -115,18 +115,15 @@ public static class OfferCalculator
     private static string Label(DealKind kind, Candidate best, int? saving, decimal? claimed, string cardName) => kind switch
     {
         DealKind.MultiBuy when best.Multi!.PayFor is { } pay => $"{best.Multi.Quantity} for {pay}",
-        DealKind.MultiBuy => $"{best.Multi!.Quantity} for {Euro(best.PayTotal)}",
+        DealKind.MultiBuy => $"{best.Multi!.Quantity} for {Money(best.PayTotal)}",
         DealKind.Loyalty => $"{cardName} price",
         DealKind.Percentage when saving is { } cut => $"{cut}% off",
         DealKind.Percentage when claimed is { } said => $"{said.ToString("0.##", CultureInfo.InvariantCulture)}% off",
         _ => "Shelf price",
     };
 
-    /// <summary>€4, €4.50: whole euros lose the cents.</summary>
-    public static string Euro(decimal value) =>
-        value == decimal.Truncate(value)
-            ? $"€{value.ToString("0", CultureInfo.InvariantCulture)}"
-            : $"€{value.ToString("0.00", CultureInfo.InvariantCulture)}";
+    /// <summary>€4, €4.50 in the region's currency: a whole amount loses the cents.</summary>
+    public static string Money(decimal value) => RegionRegistry.Active.FormatMoney(value);
 
     private sealed record Candidate(int Quantity, decimal PayTotal, string? Card, MultiBuy? Multi);
 }

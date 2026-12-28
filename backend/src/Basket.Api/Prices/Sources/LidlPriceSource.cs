@@ -14,6 +14,8 @@ public sealed class LidlPriceSource(IPageFetcher fetcher, IOptions<PricesOptions
 {
     public Store Store => Store.Lidl;
 
+    public IReadOnlyCollection<string> Regions { get; } = [Ireland.Id];
+
     public async Task<StorePull> PullAsync(IReadOnlyList<ListingToCheck> listings, CancellationToken ct)
     {
         var offers = new Dictionary<string, PriceQuote>(StringComparer.Ordinal);

@@ -28,6 +28,7 @@ import {
 } from '@lifekit-hq/ui';
 import {firstValueFrom, fromEvent, interval} from 'rxjs';
 
+import {shopName} from '../../core/region/region';
 import {ComposerBarComponent} from '../../core/shell/composer-bar.component';
 import {HabitsStore} from '../habits/habits.store';
 import {
@@ -35,7 +36,6 @@ import {
   type MatchSheetData,
   type MatchSheetResult,
 } from '../prices/match.sheet';
-import {STORE_NAMES} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 import {PricesStore} from '../prices/prices.store';
 import {StoreLinkSheetComponent} from '../prices/store-link.sheet';
@@ -414,7 +414,7 @@ export class ListPage implements OnInit {
   /** The shop chip of a row: where a ticked line was bought, else the shop an open line was picked from. */
   protected shop(item: ListItem): string | null {
     const store: StoreId | null = item.checked ? item.boughtStore : item.store;
-    return store ? STORE_NAMES[store] : null;
+    return store ? shopName(store) : null;
   }
 
   /** The line under a row's name: its note first, then who added it. */

@@ -11,7 +11,7 @@ import {
 import {ListStore} from '../list/list.store';
 import {ListPhotoComponent} from '../list/list-photo.component';
 import type {Product, StoreId} from '../prices/prices.model';
-import {type CompareRow, compareRows, dublinToday} from './compare-format';
+import {type CompareRow, compareRows, regionToday} from './compare-format';
 
 export interface CompareSheetData {
   readonly product: Product;
@@ -92,7 +92,7 @@ export class CompareSheetComponent {
   protected readonly data = inject<CompareSheetData>(CMN_DRAWER_DATA);
   protected readonly ref = inject<CmnDrawerRef<boolean>>(CmnDrawerRef);
 
-  protected readonly rows: CompareRow[] = compareRows(this.data.product, dublinToday());
+  protected readonly rows: CompareRow[] = compareRows(this.data.product, regionToday());
   protected readonly busy = signal(false);
 
   /** The shops the product already waits at on the list, so a row says so. */

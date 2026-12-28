@@ -1,25 +1,12 @@
-import type {Paid, Price, ProductStore, RunOutcome, StoreId, StoreStatus} from './prices.model';
+import {activeRegion} from '../../core/region/region';
+import type {Paid, Price, ProductStore, RunOutcome, StoreStatus} from './prices.model';
 
 const CENTS = 2;
 const MONTH_OF_YEAR = 1;
 const DAY_OF_MONTH = 2;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** The shops by the name people use for them. */
-export const STORE_NAMES: Record<StoreId, string> = {
-  lidl: 'Lidl',
-  aldi: 'Aldi',
-  tesco: 'Tesco',
-  dunnes: 'Dunnes',
-};
-
-/**
- * The shops the app offers and lists, in the order it shows them. Tesco and Dunnes stay in STORE_NAMES for the old rows
- * that still name them, but no list, picker or comparison offers them now (the Lidl-first vision).
- */
-export const SHOWN_STORES: readonly StoreId[] = ['lidl', 'aldi'];
-
-/** "2026-11-05" -> "5 Nov". Dates arrive as plain days (Dublin), so they are never shifted by a time zone. */
+/** "2026-11-05" -> "5 Nov". Dates arrive as plain days in the region's zone, so they are never shifted by a time zone. */
 export function shortDate(day: string | null): string {
   const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(day ?? '');
   return match
@@ -27,8 +14,9 @@ export function shortDate(day: string | null): string {
     : '';
 }
 
-export function euro(value: number | null): string {
-  return value === null ? '' : `€${value.toFixed(CENTS)}`;
+/** 1.5 -> "€1.50", with the region's currency sign. */
+export function money(value: number | null): string {
+  return value === null ? '' : `${activeRegion().currencySymbol}${value.toFixed(CENTS)}`;
 }
 
 /** What the row shows on the right: the best price today, else what the shop says instead. */
@@ -42,7 +30,7 @@ export function headline(entry: ProductStore): string {
   }
   switch (price.state) {
     case 'current':
-      return euro(price.best);
+      return money(price.best);
     case 'upcoming':
       return `from ${shortDate(price.validFrom)}`;
     case 'ended':
@@ -56,7 +44,7 @@ function priceParts(price: Price): string[] {
   const parts: string[] = [];
   if (price.state === 'upcoming') {
     parts.push(
-      `offer ${euro(price.price ?? price.loyaltyPrice)} starts ${shortDate(price.validFrom)}`
+      `offer ${money(price.price ?? price.loyaltyPrice)} starts ${shortDate(price.validFrom)}`
     );
   } else if (price.state === 'ended') {
     parts.push(`offer ended ${shortDate(price.validUntil)}`);
@@ -64,11 +52,11 @@ function priceParts(price: Price): string[] {
     parts.push('no price listed');
   } else {
     if (price.loyaltyPrice !== null && price.loyaltyScheme) {
-      const shelf = price.price === null ? '' : `, ${euro(price.price)} without`;
-      parts.push(`${price.loyaltyScheme} ${euro(price.loyaltyPrice)}${shelf}`);
+      const shelf = price.price === null ? '' : `, ${money(price.price)} without`;
+      parts.push(`${price.loyaltyScheme} ${money(price.loyaltyPrice)}${shelf}`);
     }
     if (price.wasPrice !== null) {
-      parts.push(`was ${euro(price.wasPrice)}`);
+      parts.push(`was ${money(price.wasPrice)}`);
     }
     if (price.promoText) {
       parts.push(price.promoText);
@@ -86,7 +74,7 @@ export function lastPaidLine(paid: Paid | null): string {
   }
   switch (paid.state) {
     case 'known':
-      return `Last paid ${euro(paid.price)} on ${shortDate(paid.paidOn)}`;
+      return `Last paid ${money(paid.price)} on ${shortDate(paid.paidOn)}`;
     case 'none':
       return '';
     default:

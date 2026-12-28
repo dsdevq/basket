@@ -1,9 +1,10 @@
+import {IRELAND} from '../../core/region/region.fixture';
 import {health} from './catalog-health-fixtures';
 import {
   detailLines,
-  euro,
   headline,
   lastPaidLine,
+  money,
   shortDate,
   storeProblem,
   suggestionLine,
@@ -45,11 +46,11 @@ function entry(over: Partial<ProductStore> = {}): ProductStore {
 }
 
 describe('price formatting', () => {
-  it('writes dates and money the Irish way', () => {
+  it('writes dates and money in the region currency', () => {
     expect(shortDate('2026-11-05')).toBe('5 Nov');
     expect(shortDate(null)).toBe('');
-    expect(euro(2)).toBe('€2.00');
-    expect(euro(null)).toBe('');
+    expect(money(2)).toBe(`${IRELAND.currencySymbol}2.00`);
+    expect(money(null)).toBe('');
   });
 
   it('puts the best price today on the right and says why it is there, then when it was read, underneath', () => {

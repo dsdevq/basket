@@ -67,7 +67,7 @@ public static class LidlCouponEndpoints
     private static async Task<LidlCouponsResponse> Respond(
         LidlCouponService service, TimeProvider clock, CouponSyncOutcome outcome, bool fresh, int activated, int refused, CancellationToken ct)
     {
-        var today = PriceRecorder.DublinDay(clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
         var coupons = outcome == CouponSyncOutcome.NotConnected ? [] : await service.StoredAsync(ct);
         return new LidlCouponsResponse(
             outcome switch

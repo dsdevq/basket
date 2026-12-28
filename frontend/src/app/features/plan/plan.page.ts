@@ -19,7 +19,8 @@ import {
 } from '@lifekit-hq/ui';
 import {fromEvent} from 'rxjs';
 
-import {euro, shortDate, STORE_NAMES} from '../prices/price-format';
+import {shopName} from '../../core/region/region';
+import {money, shortDate} from '../prices/price-format';
 import {lineDetail, walkSections} from './by-shop-format';
 import type {PlanBlocker, PlanItem} from './plan.model';
 import {PlanStore} from './plan.store';
@@ -195,12 +196,12 @@ export class PlanPage implements OnInit {
   protected readonly blockers = computed(() => this.store.coverage()?.blockers ?? []);
   protected readonly blockersHeading = computed(() => {
     const closest = this.store.coverage()?.closestStore;
-    return closest ? `Not priced at ${STORE_NAMES[closest]}` : 'Not priced at any shop';
+    return closest ? `Not priced at ${shopName(closest)}` : 'Not priced at any shop';
   });
   protected readonly splitGroups = computed(() => this.store.coverage()?.split?.groups ?? []);
   protected readonly asOf = computed(() => shortDate(this.store.asOf()));
 
-  protected readonly money = euro;
+  protected readonly money = money;
   protected readonly detail = lineDetail;
   protected readonly sections = walkSections;
   protected readonly rows = planRows;

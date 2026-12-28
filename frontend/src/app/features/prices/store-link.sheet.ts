@@ -9,6 +9,7 @@ import {
   InputComponent,
 } from '@lifekit-hq/ui';
 
+import {activeRegion} from '../../core/region/region';
 import type {Product, ProductStore} from './prices.model';
 import {PricesStore} from './prices.store';
 
@@ -16,13 +17,6 @@ export interface StoreLinkData {
   readonly product: Product;
   readonly entry: ProductStore;
 }
-
-const EXAMPLES = {
-  lidl: 'https://www.lidl.ie/p/aubergine/p11214436',
-  aldi: 'https://www.aldi.ie/product/clonbawn-protein-milk-000000000000422541',
-  tesco: 'https://www.tesco.ie/groceries/en-IE/products/254317390',
-  dunnes: 'https://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581',
-} as const;
 
 /** Bottom sheet: paste the address of the product's page in one shop (or remove the link). */
 @Component({
@@ -88,7 +82,8 @@ export class StoreLinkSheetComponent {
   protected readonly data = inject<StoreLinkData>(CMN_DRAWER_DATA);
   protected readonly ref = inject<CmnDrawerRef<boolean>>(CmnDrawerRef);
 
-  protected readonly example = EXAMPLES[this.data.entry.store];
+  protected readonly example =
+    activeRegion().shops.find(shop => shop.slug === this.data.entry.store)?.urlExample ?? '';
   protected readonly url = new FormControl(this.data.entry.listing?.url ?? '', {nonNullable: true});
   protected readonly form = new FormGroup({url: this.url});
   protected readonly busy = signal(false);

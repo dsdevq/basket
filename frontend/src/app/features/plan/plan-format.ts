@@ -1,6 +1,7 @@
 import type {TagVariant, VerdictPill, VerdictStatus} from '@lifekit-hq/ui';
 
-import {euro, shortDate, STORE_NAMES} from '../prices/price-format';
+import {shopName} from '../../core/region/region';
+import {money, shortDate} from '../prices/price-format';
 import type {StoreId} from '../prices/prices.model';
 import type {
   PlanBlocker,
@@ -22,7 +23,7 @@ const enum Rank {
 const UNIT_SUFFIX = {kg: '/kg', l: '/l', each: ' each'} as const;
 
 function name(store: StoreId | null): string {
-  return store ? STORE_NAMES[store] : '';
+  return store ? shopName(store) : '';
 }
 
 function plural(count: number, one: string, many: string): string {
@@ -96,14 +97,14 @@ export function rowTag(entry: PlanStorePrice): string | null {
 
 /** The price on the right of a shop's row: what one pack costs when the deal's terms are met; a dash when there is no reading to price. */
 export function priceText(entry: PlanStorePrice): string {
-  return entry.offer ? euro(entry.offer.eachPrice) : '—';
+  return entry.offer ? money(entry.offer.eachPrice) : '—';
 }
 
 /** The old price to strike through, only when it is really higher than what is charged now. */
 export function wasText(entry: PlanStorePrice): string | null {
   const now = entry.offer?.eachPrice ?? null;
   return entry.wasPrice !== null && now !== null && entry.wasPrice > now
-    ? euro(entry.wasPrice)
+    ? money(entry.wasPrice)
     : null;
 }
 
@@ -126,7 +127,7 @@ export function rowDetail(entry: PlanStorePrice): string {
       parts.push(`needs ${offer.card}`);
     }
     if (offer.unitPrice !== null && offer.unit !== null) {
-      parts.push(`${euro(offer.unitPrice)}${UNIT_SUFFIX[offer.unit]}`);
+      parts.push(`${money(offer.unitPrice)}${UNIT_SUFFIX[offer.unit]}`);
     }
   } else if (!entry.observedOn) {
     parts.push('Nothing read');
@@ -165,11 +166,11 @@ export function verdict(coverage: PlanCoverage, lineCount: number): Verdict {
       status: {tone: 'warning', label: 'No one shop covers it'},
       pills: [
         {label: `Best two: ${shops.join(' + ')}`, tone: 'success'},
-        {label: euro(split.total), tone: 'success'},
+        {label: money(split.total), tone: 'success'},
         ...(coverage.closestStore ? [{label: `Closest: ${name(coverage.closestStore)}`}] : []),
       ],
       caveat:
-        `${shops.join(' and ')} together have a fresh price for every line, ${euro(split.total)} in all` +
+        `${shops.join(' and ')} together have a fresh price for every line, ${money(split.total)} in all` +
         `${split.oldestSeenOn ? `, the oldest seen ${shortDate(split.oldestSeenOn)}` : ''}.`,
     };
   }
@@ -237,7 +238,7 @@ export function orderedStores(item: PlanItem): PlanStorePrice[] {
 
 /** "Last paid €1.19 on 3 Nov": the wording of the Shelf and Prices pages, so one price reads the same on every screen. */
 export function paidText(paid: PlanPaid): string {
-  return `Last paid ${euro(paid.price)} on ${shortDate(paid.paidOn)}`;
+  return `Last paid ${money(paid.price)} on ${shortDate(paid.paidOn)}`;
 }
 
 /** One shop's place in a line: its reading (null when the shop has none), and what was last paid there (null when nothing was bought there). */

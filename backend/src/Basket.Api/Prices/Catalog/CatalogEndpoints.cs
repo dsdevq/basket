@@ -115,7 +115,7 @@ public static partial class CatalogEndpoints
             .ToListAsync(ct);
 
         var prices = await LatestPricesAsync(db, found.Select(p => p.Id).ToList(), ct);
-        var today = PriceRecorder.DublinDay(clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
         var items = found.Select(p => ToItem(p, prices.GetValueOrDefault(p.Id), today)).ToList();
         return Results.Ok(new CatalogSearchResponse(string.Join(' ', tokens), shop?.Slug(), items));
     }
@@ -129,7 +129,7 @@ public static partial class CatalogEndpoints
         }
 
         var price = (await LatestPricesAsync(db, [id], ct)).GetValueOrDefault(id);
-        var today = PriceRecorder.DublinDay(clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
         return Results.Ok(new CatalogProductResponse(
             product.Id,
             product.Store.Slug(),
@@ -155,7 +155,7 @@ public static partial class CatalogEndpoints
     private static async Task<IResult> EquivalentsAsync(Guid id, AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
         var product = await db.StoreProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && Stores.All.Contains(p.Store), ct);
-        return product is null ? Results.NotFound() : Results.Ok(await CatalogEquivalents.BuildAsync(db, product, PriceRecorder.DublinDay(clock.GetUtcNow()), ct));
+        return product is null ? Results.NotFound() : Results.Ok(await CatalogEquivalents.BuildAsync(db, product, RegionRegistry.Active.DayOf(clock.GetUtcNow()), ct));
     }
 
     /// <summary>The words of a search, lower-cased: runs of letters and digits, at most 8 of them within the length cap.</summary>

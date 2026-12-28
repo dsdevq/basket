@@ -30,7 +30,7 @@ public sealed class OpenTripTests
     /// <summary>A product the Shelf would offer, read at Lidl only today, so the plan names Lidl best for it.</summary>
     private static async Task<Guid> SeedMilkAtLidlAsync(BasketFactory factory)
     {
-        var today = PriceRecorder.DublinDay(factory.Clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(factory.Clock.GetUtcNow());
         return await factory.WithDb(async db =>
         {
             var by = await db.Users.Select(u => u.Id).FirstAsync();

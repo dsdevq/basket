@@ -70,7 +70,7 @@ public sealed class LidlCouponService(
                 return new CouponActivationResult(outcome, 0, 0);
             }
 
-            var today = PriceRecorder.DublinDay(clock.GetUtcNow());
+            var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
             var targets = live.Where(c => !c.Activated && InDate(c.ValidFrom, c.ValidUntil, today) && (id is null || c.Id == id)).ToList();
             if (id is not null && live.All(c => c.Id != id))
             {
@@ -187,5 +187,5 @@ public sealed class LidlCouponsJob(LidlCouponService service, ILogger<LidlCoupon
             Id,
             job => job.RunAsync(CancellationToken.None),
             "30 5 * * *",
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin") });
+            new RecurringJobOptions { TimeZone = RegionRegistry.Active.TimeZone });
 }
