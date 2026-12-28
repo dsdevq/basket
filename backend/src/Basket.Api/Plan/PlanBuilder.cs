@@ -58,11 +58,23 @@ public sealed record PlanStorePrice(
     string? PromoText,
     PromoOffer? Offer,
     bool Best,
-    string? Category = null);
+    string? Category = null,
+    string Basis = PlanBases.Reading);
+
+/// <summary>What a shop's price on a line rests on.</summary>
+public static class PlanBases
+{
+    /// <summary>A reading of the shop page, fresh within <see cref="PromotionBuilder.StaleAfterDays"/> days.</summary>
+    public const string Reading = "reading";
+
+    /// <summary>The price the household last paid at Lidl, from a receipt, standing in for a reading Lidl has not got.</summary>
+    public const string LastPaid = "last_paid";
+}
 
 /// <summary>
-/// A price the household really paid at a shop, from a receipt, with the day it was paid. Not a shelf price: it never takes part in
-/// choosing the best shop, it is the number to set the shelf prices against. A weighed product's is the price of a kilo.
+/// A price the household really paid at a shop, from a receipt, with the day it was paid. Not a shelf price: it takes part in
+/// choosing the best shop only as Lidl's price, when Lidl has no fresh reading and it was paid within
+/// <see cref="PlanBuilder.LastPaidDays"/> days (see <see cref="PlanBases.LastPaid"/>). A weighed product's is the price of a kilo.
 /// </summary>
 public sealed record PlanPaid(string Store, string StoreName, decimal Price, DateOnly PaidOn);
 
@@ -111,6 +123,9 @@ public sealed record PlanResponse(DateOnly AsOf, int StaleAfterDays, IReadOnlyLi
 /// </summary>
 public static class PlanBuilder
 {
+    /// <summary>A Lidl price paid this many days ago or less stands in for a Lidl reading the shop page has not got.</summary>
+    public const int LastPaidDays = 28;
+
     private static readonly string[] NoShopPrices = [PlanFlags.Unmatched, PlanFlags.NoPrice, PlanFlags.Stale, PlanFlags.OutOfStock];
 
     public static PlanResponse Build(
@@ -148,7 +163,8 @@ public static class PlanBuilder
             .OfType<PlanStorePrice>()
             .ToList();
 
-        var (flag, best) = Choose(stores, comparison);
+        stores = LastPaidAsLidl(stores, product, paid, today);
+        var (flag, best) = Choose(stores);
         if (best is not null)
         {
             stores = stores.Select(s => s.Store == best ? s with { Best = true } : s).ToList();
@@ -188,11 +204,96 @@ public static class PlanBuilder
     }
 
     /// <summary>
-    /// The best shop for a line, or why there is none. Only fresh, in-stock prices compete. One such shop is best by default; with
-    /// several, every one has to be comparable (<see cref="PromoOffer.Rank"/> set) or none is named, because picking the cheapest
-    /// of the comparable ones would hide a shop whose price cannot be read against them.
+    /// Lidl's price on a line when it has no fresh reading: what the household last paid there, if that was within
+    /// <see cref="LastPaidDays"/> days. A fresh in-stock reading beats it, and a fresh out-of-stock one is kept (the shop cannot supply
+    /// it). The paid price is set against the other shops' offers on the same basis as everywhere else where the two can be read
+    /// together (see <see cref="PaidAgainst"/>), and ranked among them; where they cannot, it has no rank and the line is not comparable.
     /// </summary>
-    private static (string? Flag, string? Best) Choose(IReadOnlyList<PlanStorePrice> stores, ProductComparison comparison)
+    private static List<PlanStorePrice> LastPaidAsLidl(List<PlanStorePrice> stores, Product product, IReadOnlyDictionary<(Guid ProductId, Store Store), PaidPrice>? paid, DateOnly today)
+    {
+        var lidl = stores.FirstOrDefault(s => s.Store == Store.Lidl.Slug());
+        if (paid is null
+            || !paid.TryGetValue((product.Id, Store.Lidl), out var row)
+            || today.DayNumber - row.PaidOn.DayNumber is < 0 or > LastPaidDays
+            || lidl?.State is PlanStoreStates.Priced or PlanStoreStates.OutOfStock)
+        {
+            return stores;
+        }
+
+        var perKilo = row.IsWeight == true;
+        var size = perKilo ? null : PackSizes.Read(product.Name)?.Size;
+        var others = stores.Where(s => s.Store != Store.Lidl.Slug()).ToList();
+        var priced = others.Where(s => s.State == PlanStoreStates.Priced).ToList();
+
+        var verdicts = priced.ToDictionary(s => s.Store, s => PaidAgainst(row.Price, perKilo, size, s.Offer!));
+        // A shop without a unit price has no place of its own, which is enough only when it is the one shop to set the paid price against.
+        var comparable = priced.All(s => verdicts[s.Store] is not null) && (priced.Count <= 1 || priced.All(s => s.Offer!.Rank is not null));
+        var cheaperThanPaid = priced.Count(s => verdicts[s.Store] > 0);
+        var rank = priced.Count == 0 ? 1 : comparable ? cheaperThanPaid + 1 : (int?)null;
+
+        var offer = new PromoOffer(
+            Store.Lidl.Slug(),
+            Store.Lidl.DisplayName(),
+            "regular",
+            false,
+            "Last paid",
+            null,
+            null,
+            1,
+            row.Price,
+            row.Price,
+            row.Price,
+            null,
+            null,
+            perKilo ? null : size?.Label,
+            perKilo ? "kg" : size?.Unit,
+            perKilo ? row.Price : size is { } s ? UnitPricing.PerUnit(row.Price, s) : null,
+            null,
+            row.PaidOn,
+            null,
+            rank,
+            size is null && !perKilo ? [PromotionBuilder.FlagNoSize] : [],
+            false);
+        var entry = new PlanStorePrice(
+            Store.Lidl.Slug(), Store.Lidl.DisplayName(), PlanStoreStates.Priced, row.PaidOn, row.Price, null, null, offer, false, lidl?.Category, PlanBases.LastPaid);
+
+        // The others' places move down by one where Lidl is as cheap or cheaper, so the places stay one ordering.
+        var reranked = stores
+            .Where(s => s.Store != Store.Lidl.Slug())
+            .Select(s => comparable && s.State == PlanStoreStates.Priced
+                ? s with { Offer = s.Offer! with { Rank = (s.Offer.Rank ?? 1) + (verdicts[s.Store] <= 0 ? 1 : 0) } }
+                : s);
+        return [entry, .. reranked];
+    }
+
+    /// <summary>
+    /// Whether a price paid at Lidl is below (negative), equal to or above (positive) another shop's offer, or null when the two
+    /// cannot be read together. A weighed line is a kilo's price and is set against a price per kilo; otherwise, when the receipt
+    /// names a size, against the offer's price per unit of the same kind; and when it names none, one pack against one pack, which is
+    /// right because the offer is on the page linked as the same product.
+    /// </summary>
+    private static int? PaidAgainst(decimal paid, bool perKilo, PackSize? size, PromoOffer offer)
+    {
+        if (perKilo)
+        {
+            return offer.Unit == "kg" && offer.UnitPrice is { } kilo ? paid.CompareTo(kilo) : null;
+        }
+
+        if (size is { } known)
+        {
+            return offer.Unit == known.Unit && offer.UnitPrice is { } unit ? UnitPricing.PerUnit(paid, known).CompareTo(unit) : null;
+        }
+
+        return paid.CompareTo(offer.EachPrice);
+    }
+
+    /// <summary>
+    /// The best shop for a line, or why there is none. Only fresh, in-stock prices compete (Lidl's last paid price counts as one, see
+    /// <see cref="LastPaidAsLidl"/>). One such shop is best by default; with several, every one has to be comparable
+    /// (<see cref="PromoOffer.Rank"/> set) or none is named, because picking the cheapest of the comparable ones would hide a shop
+    /// whose price cannot be read against them.
+    /// </summary>
+    private static (string? Flag, string? Best) Choose(IReadOnlyList<PlanStorePrice> stores)
     {
         if (stores.All(s => s.Offer is null))
         {

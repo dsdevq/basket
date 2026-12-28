@@ -23,9 +23,11 @@ export interface PlanStorePrice {
   readonly promoText: string | null;
   readonly offer: PromoOffer | null;
   readonly best: boolean;
+  /** `last_paid` when the price is what was last paid at Lidl, standing in for a reading Lidl has not got; `observedOn` is then the day it was paid. */
+  readonly basis?: 'reading' | 'last_paid';
 }
 
-/** A price really paid at a shop, from a receipt, with the day. Information only: it never picks the best shop. A weighed product's is the price of a kilo. */
+/** A price really paid at a shop, from a receipt, with the day. Where Lidl has no fresh reading, one paid in the last 28 days is Lidl's price (`basis` `last_paid`). A weighed product's is the price of a kilo. */
 export interface PlanPaid {
   readonly store: StoreId;
   readonly storeName: string;

@@ -1202,7 +1202,8 @@ day. Builds on `LidlPlusConnectionService.AccessAsync`; the Lidl Plus offers (#1
   Dublin day of the receipt. It reaches `GET /api/products` (`lastPaid`: `known` with price and day; `none` once Lidl Plus is connected but no receipt has
   the product, which the Prices page leaves blank; `not_connected` before that) and **the plan API**: each plan line carries `lastPaid`,
   the latest paid price at each shop it was bought at (shop, price, day), whether or not that shop's page is linked. It is information
-  only: it never decides the best shop or the coverage, and a product with only a paid price is still flagged `no_price`. The Plan tab
+  only on its own; since 2026-12-28 it can stand in for Lidl's price (see "Plan: Lidl's last paid price" below, which replaces the earlier
+  rule that it never decides the best shop or the coverage). The Plan tab
   draws it from the section below (issue #14).
 - **It pulls on its own, nightly.** A recurring job runs at 05:00 Europe/Dublin (after the 03:00 price read and the 04:30 invite
   cleanup) and does nothing until Lidl Plus is connected. There is no endpoint or Settings button to pull on demand: Settings is
@@ -2787,3 +2788,27 @@ screen bottom without the viewport heal. Frontend only: no endpoint, schema or m
   branch, never locally.
 - **Not here.** `provideLifekitApp` and the stylelint preset arrive in 6.0.0 too; adopting them is a separate change. The installed-app
   check on an iPhone is the owner's own step (lifekit-common#429).
+
+## Plan: Lidl's last paid price against Aldi's shelf price (2026-12-28, VISION.md M2)
+
+Replaces the rule of 2026-11-10 (Lidl Plus receipts, above) that a last paid price is information only and never decides the best
+shop. Why: no Shelf product has a Lidl page, so once an Aldi page was confirmed Aldi was the only shop with a fresh price and was
+named best every time (Orange Juice Smooth: Lidl paid 1.89 on 21 Dec, Aldi 2.75, Aldi named best). M2 asks the Plan to show Lidl
+against Aldi for the most-bought products, and the receipts are the only Lidl price the product has. Q4 holds: a Lidl price is the
+week's offer plus the last price paid.
+
+- **A Lidl price paid in the last 28 days is Lidl's price where Lidl has no fresh reading.** No page, an unread page, a stale reading
+  (over 3 days), no price listed or an offer not running all count as no fresh reading. A fresh in-stock reading beats it; a fresh
+  out-of-stock reading is kept, since the shop cannot supply it. Older than 28 days it is history: it is listed under "last paid" and
+  takes no part in the choice. The price on the line is `basis: last_paid` with the day it was paid, and the Plan words it "Last paid
+  21 Dec"; it counts as a priced shop for covering the list and the By shop split.
+- **How it is set against another shop, per line.** A weighed line (the receipt gave a weight; `paid_price.is_weight`) is a price of a
+  kilo and is set against the other shop's price per kilo. Where the receipt name carries a size ("Whole milk 2L") and the other
+  shop's size is known, both are put to a unit price and compared by that. Where the receipt gives no size, one pack is set against
+  one pack: the other shop's page is the one confirmed as the same product, so the packs are the same. Where the two cannot be read
+  together (a kilo against a pack price, litres against pieces) no shop is named best and the line is flagged `not_comparable`, as
+  for two readings. On a tie Lidl is named, as the first shop.
+- **One additive migration, `PaidPriceIsWeight`.** `paid_price.is_weight`, nullable. Receipts filed before it have null, which reads as a
+  price per pack; a weighed line from before is therefore compared per pack until its next receipt refreshes the row.
+- **Not changed.** The promotions, the Scorecard and the Shelf still read only fresh shelf readings; the paid price stays on the
+  Shelf and Prices pages as before.
