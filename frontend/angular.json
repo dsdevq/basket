@@ -97,6 +97,7 @@
           "options": {
             "tsConfig": "tsconfig.spec.json",
             "runner": "vitest",
+            "runnerConfig": "vitest.config.mts",
             "buildTarget": "basket:build:development",
             "setupFiles": ["src/test-setup.ts"],
             "coverageExclude": ["src/main.ts", "src/test-setup.ts"]
