@@ -23,7 +23,7 @@ It serves one household today and is built so any household can run its own copy
 ## Resists
 
 - A reader for Tesco or Dunnes, or any shop that refuses automated reads. A shop joins only when its price can be read nightly without a person's PC.
-- Centra offers, the `pc-reader` program and the four-shop Plan: they are being removed, not extended.
+- Centra offers, the `pc-reader` program and the four-shop Plan: they are removed, not extended.
 - Passkey sign-in and invite links. The org sign-in is the only sign-in, and the passkey code is removed.
 - Ordering, payment, or a second list per person.
 - A new shop's loyalty card or coupons before Lidl Plus coupons are kept.
