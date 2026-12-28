@@ -6,6 +6,7 @@ using Basket.Api.Prices;
 using Basket.Tests.Support;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static Basket.Tests.Support.FakeLidlPlusTickets;
 
@@ -14,7 +15,7 @@ namespace Basket.Tests;
 /// <summary>
 /// Receipt names becoming shelf products: a name is a product once it is on two trips, the earlier plain-text lines of that name are
 /// linked to it, and the pass that linked them can be undone. The names are real Lidl receipt lines from the household's trips
-/// (BASK-34: Diced Chicken Breast Fillets on 20 trips, Brown Onions 1Kg); Lidl is a script (<see cref="FakeLidlPlusTickets"/>).
+/// (Diced Chicken Breast Fillets on 20 trips, Brown Onions 1Kg); Lidl is a script (<see cref="FakeLidlPlusTickets"/>).
 /// </summary>
 public sealed class ReceiptNamePromotionTests
 {
@@ -105,7 +106,7 @@ public sealed class ReceiptNamePromotionTests
         await factory.WithDb(async db =>
         {
             var by = await db.Users.Select(u => u.Id).FirstAsync();
-            db.Products.AddRange(Enumerable.Range(0, ProductEndpoints.MaxProducts - 2)
+            db.Products.AddRange(Enumerable.Range(0, 598)
                 .Select(n => new Product { Id = Guid.NewGuid(), Name = $"Shelf product {n}", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by }));
             await db.SaveChangesAsync();
             return 0;
@@ -118,7 +119,7 @@ public sealed class ReceiptNamePromotionTests
         result.Products.Should().Be(2);
         await factory.WithDb(async db =>
         {
-            (await db.Products.CountAsync()).Should().Be(ProductEndpoints.MaxProducts);
+            (await db.Products.CountAsync()).Should().Be(600);
             (await db.Products.AsNoTracking().Select(p => p.Name).Where(n => !n.StartsWith("Shelf product")).ToListAsync())
                 .Should().BeEquivalentTo(Chicken, "Basmati Rice 1Kg");
             (await db.TripItems.CountAsync(i => i.Text == Onions && i.ProductId == null)).Should().Be(2);
@@ -135,25 +136,25 @@ public sealed class ReceiptNamePromotionTests
         var owner = await factory.WithDb(db => db.Users.Select(u => u.Id).FirstAsync());
         var run = await InScopeAsync(factory, p => p.PromoteAsync(owner, new Dictionary<string, List<PaidLine>>(), CancellationToken.None));
         run.Should().Be(new ReceiptLinkResult(run.RunId, 2, 4));
-        // A line someone linked by hand after the pass is not the pass's to undo.
-        var handLinked = await factory.WithDb(async db =>
+        // One of the pass's chicken lines was pointed at another product afterwards: the undo leaves it with that product.
+        var repointed = await factory.WithDb(async db =>
         {
-            var line = await db.TripItems.FirstAsync(i => i.Text == "Basmati Rice 1Kg");
-            var product = new Product { Id = Guid.NewGuid(), Name = "Basmati Rice 1Kg", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = owner };
+            var line = await db.TripItems.FirstAsync(i => i.Text == Chicken);
+            var product = new Product { Id = Guid.NewGuid(), Name = "Chicken Thighs", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = owner };
             db.Products.Add(product);
             line.ProductId = product.Id;
             await db.SaveChangesAsync();
-            return line.Id;
+            return (line.Id, product.Id);
         });
 
         var reset = await InScopeAsync(factory, p => p.UndoAsync(run.RunId!.Value, CancellationToken.None));
 
-        reset.Should().Be(4);
+        reset.Should().Be(3);
         await factory.WithDb(async db =>
         {
-            (await db.TripItems.CountAsync(i => i.ProductId != null && i.Id != handLinked)).Should().Be(0);
-            (await db.TripItems.CountAsync(i => i.Store != null)).Should().Be(0);
-            (await db.TripItems.SingleAsync(i => i.Id == handLinked)).ProductId.Should().NotBeNull();
+            (await db.TripItems.Where(i => i.ProductId != null).Select(i => i.Id).ToListAsync()).Should().Equal(repointed.Item1);
+            (await db.TripItems.SingleAsync(i => i.Id == repointed.Item1)).ProductId.Should().Be(repointed.Item2);
+            (await db.TripItems.CountAsync(i => i.Store != null)).Should().Be(1, "only the line the undo left alone keeps its shop");
             (await db.ReceiptLinkedLines.CountAsync()).Should().Be(0);
             (await db.ReceiptLinkRuns.SingleAsync()).UndoneAt.Should().NotBeNull();
             return 0;
@@ -181,5 +182,66 @@ public sealed class ReceiptNamePromotionTests
 
         factory.Receipts.Add(Receipt("R-2", Monday.AddDays(1), 3.99m, Line(Chicken, 3.99m)));
         (await PullAsync(factory)).Products.Should().Be(1, "bought again, it is a product again");
+    }
+
+    [Fact]
+    public async Task The_households_own_list_text_folded_into_receipt_trips_does_not_become_a_product()
+    {
+        await using var factory = new BasketFactory();
+        await ConnectedOwnerAsync(factory);
+        await factory.WithDb(async db =>
+        {
+            for (var t = 0; t < 2; t++)
+            {
+                var trip = new Trip { Id = Guid.NewGuid(), ClosedAt = Monday.AddDays(t), Source = TripSources.LidlPlus, ExternalId = $"F-{t}" };
+                db.Trips.Add(trip);
+                // A line ticked on the list that day and folded into the receipt's trip: the import sets its shop to Lidl.
+                db.TripItems.Add(new TripItem { Id = Guid.NewGuid(), TripId = trip.Id, Text = "bread", CheckedAt = trip.ClosedAt, BoughtStore = Store.Lidl });
+            }
+
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
+        (await PullAsync(factory)).Products.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task A_name_scanned_twice_on_the_receipt_that_makes_it_a_product_starts_with_the_last_scans_price()
+    {
+        await using var factory = new BasketFactory();
+        await ConnectedOwnerAsync(factory);
+        factory.Receipts
+            .Add(Receipt("R-1", Monday, 3.99m, Line(Chicken, 3.99m)))
+            .Add(Receipt("R-2", Monday.AddHours(2), 8.18m, Line(Chicken, 3.99m), Line(Chicken, 4.19m)));
+
+        await PullAsync(factory);
+
+        (await factory.WithDb(db => db.PaidPrices.AsNoTracking().SingleAsync())).Price.Should().Be(4.19m);
+    }
+
+    [Fact]
+    public async Task The_undo_command_resets_the_lines_of_the_run_it_is_given_and_says_how_many()
+    {
+        await using var factory = new BasketFactory();
+        await ConnectedOwnerAsync(factory);
+        await SeedHistoryAsync(factory, Monday.AddDays(-30), [Chicken], [Chicken]);
+        await PullAsync(factory);
+        var run = await factory.WithDb(db => db.ReceiptLinkRuns.Select(r => r.Id).SingleAsync());
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:Default"] = factory.Services.GetRequiredService<IConfiguration>().GetConnectionString("Default"),
+        }).Build();
+        var stdout = new StringWriter();
+        var stderr = new StringWriter();
+
+        var exit = await ReceiptNamePromotion.RunUndoAsync([run.ToString()], config, stdout, stderr);
+        var bad = await ReceiptNamePromotion.RunUndoAsync(["not-an-id"], config, new StringWriter(), stderr);
+
+        exit.Should().Be(0);
+        stdout.ToString().Trim().Should().Be("2 lines reset");
+        bad.Should().Be(1);
+        stderr.ToString().Should().Contain("undo-receipt-links: ArgumentException");
+        (await factory.WithDb(db => db.TripItems.CountAsync(i => i.ProductId != null))).Should().Be(0);
     }
 }

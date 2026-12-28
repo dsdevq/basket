@@ -1,6 +1,8 @@
 using Basket.Api.Data;
 using Basket.Api.Prices;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Basket.Api.LidlPlus;
 
@@ -22,6 +24,8 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
 {
     public const int TripsToBecomeProduct = 2;
 
+    public const string UndoCommand = "undo-receipt-links";
+
     /// <param name="boughtNow">The names on the receipts pulled now, with their paid lines. After the first pass only these names are looked at.</param>
     public async Task<ReceiptLinkResult> PromoteAsync(
         Guid owner,
@@ -39,11 +43,11 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
                 from item in db.TripItems
                 join trip in db.Trips on item.TripId equals trip.Id
                 where trip.Source == TripSources.LidlPlus && item.ProductId == null
-                select new { item.Id, item.TripId, item.Text })
+                select new { item.Id, item.TripId, item.Text, item.BoughtStore })
             .ToListAsync(ct))
             .Where(l => firstPass || scope.Contains(l.Text))
             .GroupBy(l => l.Text, StringComparer.OrdinalIgnoreCase)
-            .Select(g => (Name: g.Key, Lines: g.ToList(), Trips: g.Select(l => l.TripId).Distinct().Count()))
+            .Select(g => (Name: g.Key, Lines: g.ToList(), Trips: g.Select(l => l.TripId).Distinct().Count(), Printed: g.Any(l => l.BoughtStore is null)))
             .OrderByDescending(g => g.Trips)
             .ThenBy(g => g.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -59,11 +63,11 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
         var now = clock.GetUtcNow();
         var created = 0;
         var linked = 0;
-        foreach (var (name, lines, trips) in plain)
+        foreach (var (name, lines, trips, printed) in plain)
         {
             if (!products.TryGetValue(name, out var productId))
             {
-                if (trips < TripsToBecomeProduct || room <= 0)
+                if (!printed || name.Length > Product.MaxNameLength || trips < TripsToBecomeProduct || room <= 0)
                 {
                     continue;
                 }
@@ -130,11 +134,44 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
         return reset;
     }
 
+    /// <summary>
+    /// <c>undo-receipt-links RUN-ID</c> (<c>dotnet Basket.Api.dll undo-receipt-links RUN-ID</c>): undoes one pass on the database in
+    /// the app's connection string and prints how many lines it reset. Starts no web host and no migration. Exit code 1 and one line on
+    /// stderr when the id is not a run id or the database cannot be reached; 0 and "0 lines" for a run already undone or not found.
+    /// </summary>
+    public static async Task<int> RunUndoAsync(string[] args, IConfiguration configuration, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
+    {
+        try
+        {
+            if (args is not [var id] || !Guid.TryParse(id, out var runId))
+            {
+                throw new ArgumentException("usage: undo-receipt-links RUN-ID");
+            }
+
+            var connectionString = configuration.GetConnectionString("Default") ?? throw new InvalidOperationException("ConnectionStrings:Default is not set");
+            // The context's model reads Identity's schema version from the service provider, as the app registers it (Auth/AuthSetup.cs).
+            await using var services = new ServiceCollection()
+                .Configure<IdentityOptions>(options => options.Stores.SchemaVersion = IdentitySchemaVersions.Version3)
+                .AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString))
+                .BuildServiceProvider();
+            await using var scope = services.CreateAsyncScope();
+            var promotion = new ReceiptNamePromotion(scope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System);
+            await stdout.WriteLineAsync($"{await promotion.UndoAsync(runId, ct)} lines reset");
+            return 0;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await stderr.WriteLineAsync($"{UndoCommand}: {ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")}");
+            return 1;
+        }
+    }
+
     private void AddPaidPrices(Guid productId, List<PaidLine>? paid)
     {
         foreach (var day in (paid ?? []).GroupBy(p => PriceRecorder.DublinDay(p.At)))
         {
-            var last = day.MaxBy(p => p.At);
+            // Scan order is the receipt's order, so of equal times the last scan stays: the import's rule for a line scanned twice.
+            var last = day.OrderBy(p => p.At).Last();
             db.PaidPrices.Add(new PaidPrice { Id = Guid.NewGuid(), ProductId = productId, Store = Store.Lidl, PaidOn = day.Key, Price = last.Price, PaidAt = last.At });
         }
     }

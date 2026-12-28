@@ -1174,7 +1174,7 @@ day. Builds on `LidlPlusConnectionService.AccessAsync`; the Lidl Plus offers (#1
   a trip closed on the list), `external_id` (Lidl's receipt id) and `total` (as printed). A partial unique index on
   `(source, external_id)` means one trip per receipt, so two pulls racing cannot file it twice. `closed_at` is the
   receipt's time, so receipts sort into the history among the trips closed by hand. A trip's lines are its receipt lines as `trip_item`
-  rows: text as printed, `checked_at` the receipt time, nobody as the ticker, and the product and shop (`lidl`) set, so reloading a
+  rows: text as printed, `checked_at` the receipt time, nobody as the ticker, and, when the line's name is a product, that product and the shop (`lidl`) set (a name that is no product yet is plain text), so reloading a
   receipt puts product lines on the list that the Shelf tile marks "On the list". `GET /api/trips` returns `source` and `total` on every
   trip (null for a trip closed on the list); nothing else about it changed.
 - **A line is a purchase when it has a name and came to money.** Zero and negative lines (the deposit refund, a refund, a discount
@@ -1188,7 +1188,7 @@ day. Builds on `LidlPlusConnectionService.AccessAsync`; the Lidl Plus offers (#1
   case) is that product. The receipt's name is Lidl's own ("Whole milk 2L"), not the household's, so a household product with another
   name stays separate until the owner renames one; matching words to products stays out, as for the plan. A product made from a
   receipt has no store page, so the nightly price read ignores it. A name with no product is made one by the rule below.
-- **A name becomes a product once it is on two trips; the shelf holds 600 (2026-12-28, BASK-34 part 5).** Before, every new name became
+- **A name becomes a product once it is on two trips; the shelf holds 600 (2026-12-28).** Before, every new name became
   a product up to a 300-product guard, reached on 2026-11-20; from then on new lines stayed plain text that is never matched or priced
   (67 of 132 trip lines in the 30 days to 2026-12-27, such as "Diced Chicken Breast Fillets" on 20 trips and "Brown Onions 1Kg"). The
   guard's stated reason, one nightly request per linked product, no longer holds: only products with a store page are read, and a
@@ -1201,11 +1201,11 @@ day. Builds on `LidlPlusConnectionService.AccessAsync`; the Lidl Plus offers (#1
   `receipt_link_run` row (products made, lines linked) and a `receipt_linked_line` row per line (line, run, product). The undo
   (`ReceiptNamePromotion.UndoAsync(runId)`) sets product and shop back to null on exactly those lines, and only where the line still
   points at the product the pass gave it; the products stay on the shelf for the owner to delete, and the run is marked undone. There is
-  no screen or route for it: it is run from code against the database. The first pass ever made reads the whole history (the 161 names
-  already on two trips); later passes look only at the names on the receipts pulled that night, so a product the owner deleted is not
+  no screen or route for it: it is the command `dotnet Basket.Api.dll undo-receipt-links RUN-ID` (like `fleet-queue`, it starts no web host), which prints how many lines it reset; the run id is in `receipt_link_run`. The first pass ever made reads the whole history (the names already on two trips); later passes look only at the names on the receipts pulled that night, so a product the owner deleted is not
   made again until that name is bought again. A product made from a name starts with the price of its latest trip pulled that night;
   lines linked from earlier trips carry no price, because the trip keeps none, so a name whose trips were all filed earlier has no
-  last paid price until it is bought again. Migration `20261227235446_ReceiptNameLinks`, additive: two new tables.
+  last paid price until it is bought again. Only a name a receipt printed can become a product: a line of the household's own list text,
+  folded into a receipt trip from a same-day tick-off, is linked when its name is a product but never makes one. Migration `20261227235446_ReceiptNameLinks`, additive: two new tables.
 - **Seeded Lidl products appear on the Lidl shelf.** The Shelf's Lidl filter showed only products with a linked Lidl page. It now also
   keeps the products with a known last paid price at that shop, and the card shows what was paid and when ("€2.19 / Last paid 3 Nov")
   instead of a page reading; **All** shows them too. The list endpoint's `not_sold_there` check follows: a shop "sells" a product when its

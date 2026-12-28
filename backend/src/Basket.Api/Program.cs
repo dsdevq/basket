@@ -34,6 +34,14 @@ if (args is [FleetQueue.Command, .. var fleetArgs])
     return;
 }
 
+// `dotnet Basket.Api.dll undo-receipt-links RUN-ID`: sets the trip lines one receipt-link pass linked back to plain text
+// (docs/decisions.md "Lidl Plus receipts"). Like fleet-queue it runs before the web host exists.
+if (args is [ReceiptNamePromotion.UndoCommand, .. var undoArgs])
+{
+    Environment.ExitCode = await ReceiptNamePromotion.RunUndoAsync(undoArgs, WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Host.UseSerilog((context, services, logger) => logger
