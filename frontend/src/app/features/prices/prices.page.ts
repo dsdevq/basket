@@ -65,10 +65,6 @@ import {isUnlinked, toCheckRows, unlinkedText} from './to-check';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <cmn-page [reload]="reload" kind="list" fill>
-      @for (problem of problems(); track problem) {
-        <cmn-alert [title]="problem" variant="warning" />
-      }
-
       <cmn-async-state
         [emptySubMessage]="emptyBody"
         [status]="asyncStatus()"
@@ -80,6 +76,11 @@ import {isUnlinked, toCheckRows, unlinkedText} from './to-check';
         retryable
       >
         <cmn-skeleton shape="section" skeleton />
+        <!-- The warnings come with the products' answer, so they sit in the body: above it, they would
+             land while the async state still holds its skeleton up and push the skeleton down. -->
+        @for (problem of problems(); track problem) {
+          <cmn-alert [title]="problem" variant="warning" />
+        }
         @if (!store.products().length) {
           <cmn-empty-state [subMessage]="emptyBody" icon="Tag" message="No products yet" />
         }
