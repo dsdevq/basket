@@ -1,0 +1,14 @@
+{
+  "id": "en",
+  "name": "English",
+  "words": {},
+  "amounts": {
+    "kg": "kg", "kilo": "kg", "kilos": "kg", "kilogram": "kg", "kilograms": "kg",
+    "g": "g", "gram": "g", "grams": "g",
+    "l": "l", "litre": "l", "litres": "l", "liter": "l", "liters": "l",
+    "ml": "ml", "cl": "cl",
+    "lb": "lb", "lbs": "lb", "oz": "oz"
+  },
+  "counts": ["pcs", "pc", "piece", "pieces", "x", "pack", "packs", "packet", "packets"],
+  "endings": ["es", "s"]
+}

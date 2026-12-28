@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Basket.Api.Data;
+using Basket.Api.Language;
 using Basket.Api.Lists;
 using Basket.Api.Matching;
 using Microsoft.EntityFrameworkCore;
@@ -24,8 +25,8 @@ public static class ProductAliases
         aliases.MapDelete("/{aliasId:guid}", Delete);
     }
 
-    /// <summary>The words folded for comparison: case-insensitive, whitespace collapsed by <see cref="UserNames.Clean"/> first.</summary>
-    public static string Normalize(string cleaned) => cleaned.ToLowerInvariant();
+    /// <summary>The words folded for comparison: letter case, accents, apostrophes and Unicode forms do not tell two names apart (<see cref="TextFold.Fold"/>).</summary>
+    public static string Normalize(string cleaned) => TextFold.Fold(cleaned);
 
     /// <summary>The alias whose words are exactly <paramref name="text"/> (any letter case), or null. Used to link a typed line.</summary>
     public static async Task<ProductAlias?> FindAsync(AppDbContext db, string? text, CancellationToken ct)
