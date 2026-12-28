@@ -940,6 +940,15 @@ prices, and a fifth tab would leave six slots with More on a 390 px bar).
   right away) and the Carbon Loading pattern, as written up in lifekit-common's `docs/PHONE-CONTRACT.md`, "First paint".
   `e2e/cold-start.spec.ts` holds the audit's `basket-boot` probe: session delayed 900 ms, layout shift under 0.1 on every page
   at 390 and 1280.
+- **The probe's data lands on a drawn skeleton.** After the session answers, the probe holds the page's data calls until
+  the page draws its `cmn-skeleton`, then answers them and waits for `settleScreen` from `@lifekit-hq/tokens/screen`. That
+  is the order a slow phone sees. Answered at once, the data beat `cmn-async-state`'s 200 ms show delay on an idle host and
+  lost to it on a loaded one, so a page that moved only in the second order failed some runs: Prices drew its shop warnings
+  above the async state, and they pushed the skeleton, which the async state holds for at least 400 ms, down by 0.117 on
+  a phone.
+- **What a page's data brings sits inside its `cmn-async-state` body.** Content above the async state that comes with the
+  page's data, such as the Prices warnings, would land while the skeleton is still held and push it down. Inside the body it
+  arrives in the same frame as the rest of the data.
 
 ## Design selection in Settings (2026-11-10)
 
