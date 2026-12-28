@@ -2528,7 +2528,10 @@ Owner's words: proposed shop matches sat unreviewed (19 proposals in production,
 - **No page linked yet folds.** A shop row with no page and no suggestion is hidden in its product's card behind "N shops with no page linked yet"; tapping it shows them (and their link sheet) for that product.
 - **Unchanged.** The matching rule, the endpoints and the schema. The product grid still shows a suggestion's own row. Frontend only; the `prices` baseline is redrawn by the **Update screen baselines** workflow, never locally.
 
-## Centra: weekly offers only (2026-11-19, issue #196 of epic #126)
+## Centra: weekly offers only (2026-11-19, issue #196 of epic #126), removed 2026-12-27
+
+Superseded by "Centra: removed" below. The rest of this section stays as the record of what was built.
+
 
 Centra is an Irish convenience chain with no online shop and no catalogue, so there is nothing to sweep like Aldi's range or Lidl's. Re-checked on the day work started: the only public prices are the Special Offers page (`centra.ie/offers`, the same as `/offers/all-offers`), about forty weekly offers, each with a euro price or a multibuy ("3 for €10") and an "Offer valid until" date. Shelf prices are set by each franchisee and unpublished, and the My Centra app needs a login. `robots.txt` allows `/offers`; the page is plain server-rendered HTML read without a login, a script or a header trick, so nothing here works around a block (if a read is ever refused, the run is `blocked`, nothing is retried, and the owner is told).
 
@@ -2539,6 +2542,16 @@ Centra is an Irish convenience chain with no online shop and no catalogue, so th
 - **The page turns over by design, so the 90 percent delisting guard does not apply.** About half the page is new every other Wednesday; the guard would read that as a half-failed sweep and never delist. A read that listed at least one offer delists those no longer on the page; the catalog is the live offers, not a range.
 - **Fetched from `centra.ie`, not `www.centra.ie`.** The www address answers a 301 to the apex host, which the polite fetcher refuses to follow. Pasted `www` links are normalised to the apex address.
 - **Out of scope, not built.** An everyday-price sweep (Centra publishes none), loyalty-app prices, and a change to the matching rule. Follow-up: each category's "See all" page (`?category_id=`) lists several hundred more offers than the front page's forty; reading those is a separate decision (more requests to a small site) and is not done here.
+
+## Centra: removed (2026-12-27, BASK-20 part remove-centra)
+
+Centra is outside the four shops basket is for, and its offers page has refused basket's nightly read every night since 2026-12-23, so the offers read sat in the nightly price pull as a permanent failure. The audit's vision (Lidl first: the shared list and Lidl receipts, with Aldi's price beside them) drops Centra under every option it offered.
+
+- **Removed:** `CentraOffersSource` and `CentraParser`, their registration in the nightly price pull (the pull itself and its schedule stay; they now read Lidl and Aldi only), the Centra fixture and its tests, Centra from `Stores.All`, its host, address shape and read rules in `Store.cs`, the catalog search, the product lookup and the candidate list, which now skip rows of a shop that is not read, and Centra from every shop list, shop order, colour and copy in the app and the API error that names the shops.
+- **Kept:** the 100 catalog rows and every price row under Centra, untouched. `Store` is persisted as a string, so the `Centra` enum member stays for those rows to load; nothing iterates it. Dropping the rows and the member waits for the owner.
+- **No migration.** Nothing is deleted from the database, so a rollback is the revert alone.
+- **Open proposals stay in the table.** A match proposal for a Centra page is not shown, and it is not confirmed or counted by anything; it is kept with the rows above.
+- **The sweep guard option.** `CloseAsync`'s `guarded` flag existed for Centra's offers page (its turnover is by design). No caller passes `false` now; it stays because the guard's rule is still the one decision record for a shop that turns over.
 
 ## A Lidl Plus receipt takes over the tick-off trip of its day (2026-11-20, issue #184)
 

@@ -115,7 +115,7 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         product.GetProperty("basis").ValueKind.Should().Be(JsonValueKind.Null);
         product.GetProperty("comparison").GetProperty("unit").GetString().Should().Be("l");
         product.GetProperty("comparison").GetProperty("unitPrice").GetDecimal().Should().Be(1.00m);
-        body.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("aldi", "tesco", "dunnes", "centra");
+        body.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("aldi", "tesco", "dunnes");
 
         var aldi = Shop(body, "aldi").GetProperty("items").EnumerateArray().Should().ContainSingle().Subject;
         aldi.GetProperty("basis").GetString().Should().Be("name_size");
