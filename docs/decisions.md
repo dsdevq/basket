@@ -2877,3 +2877,16 @@ under the status bar but stops 62 pt short of the bottom edge, where nothing on 
 - **An existing icon keeps its frame.** The change reaches a phone once the icon is removed and added again after the deploy.
 - **Test.** `phone-overlay.spec.ts`, "Home Screen app on an iPhone": the frame iOS gives the style the served head declares, from
   the bug reports' measurements, and the tab bar's bottom edge on that screen.
+
+## Generic core (2026-12-28)
+
+basket is public and meant for other people too, so its features and architecture fit any user, language and region. A household's
+own needs, such as list words in one language, plug in as configuration and are never built-in special cases: no language, country,
+currency, time zone or shop is written into the core.
+
+- **Why.** The code is open for the community to use, and its first household is in Dublin with Ukrainian list words. Hard-coding
+  those would make every other household fork the core; keeping them as configuration lets Ireland now and, say, the US later share
+  one core.
+- **Where it is written.** `AGENTS.md` (Generic core) states the rule for contributors. `VISION.md` now says basket serves one
+  household today and is built so any household can run its own copy, and no longer resists other households.
+- **Not yet.** The folders where a language pack and a region plug in are named here once those parts have merged.

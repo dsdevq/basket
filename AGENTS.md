@@ -30,6 +30,10 @@ BASKET_TEST_POSTGRES="Host=localhost;Port=55432;Username=basket;Password=basket-
 # Deploy: none by hand. Every push to main that passes CI deploys the image CI published (.github/workflows/deploy.yml).
 ```
 
+## Generic core
+
+basket is public and meant for other people too. Design features and architecture generically, so they fit any user, language and region. A household's own needs, such as list words in one language, plug in as configuration, never as built-in special cases: no language, country, currency, time zone or shop is written into the core.
+
 ## Where truth lives
 
 - Domain words and their meanings: [CONTEXT.md](CONTEXT.md).

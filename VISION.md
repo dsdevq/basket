@@ -9,7 +9,7 @@ basket is the shared shopping list one household uses for its weekly Lidl shop i
 - The household's two members, signed in through the org sign-in on their phones: a list both can add to and tick, and a History of what each trip cost.
 - The owner, who runs it: a nightly read that needs no attention and a short list of what is frozen or being removed.
 
-It is not a service for other households.
+It serves one household today and is built so any household can run its own copy, in its own language and region.
 
 ## Accepts
 
@@ -25,7 +25,7 @@ It is not a service for other households.
 - A reader for Tesco or Dunnes, or any shop that refuses automated reads. A shop joins only when its price can be read nightly without a person's PC.
 - Centra offers, the `pc-reader` program and the four-shop Plan: they are being removed, not extended.
 - Passkey sign-in and invite links. The org sign-in is the only sign-in, and the passkey code is being retired.
-- Ordering, payment, other households, or a second list per person.
+- Ordering, payment, or a second list per person.
 - A new shop's loyalty card or coupons before Lidl Plus coupons are kept.
 
 ## Success
