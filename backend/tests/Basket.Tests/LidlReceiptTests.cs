@@ -333,8 +333,13 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
-        // 49 days after the later receipt: past the 28 days a paid price stands in for a Lidl reading.
-        factory.Clock.SetUtcNow(Monday.AddDays(7 + 49));
+        // At least 49 days after the later receipt: past the 28 days a paid price stands in for a Lidl reading. The factory clock starts
+        // at the real time and cannot go back, so it moves forward only while it is short of that day.
+        var history = Monday.AddDays(7 + 49);
+        if (factory.Clock.GetUtcNow() < history)
+        {
+            factory.Clock.SetUtcNow(history);
+        }
         factory.Receipts.Add(Weekly("R-1", Monday, milk: 1.29m)).Add(Weekly("R-2", Monday.AddDays(7), milk: 1.39m));
         await PullAsync(factory);
 
