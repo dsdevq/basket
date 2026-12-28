@@ -45,6 +45,16 @@ public sealed class LidlReceiptTests
     private static JsonElement LidlOf(JsonElement product) =>
         product.GetProperty("stores").EnumerateArray().Single(s => s.GetProperty("store").GetString() == "lidl");
 
+    /// <summary>Products already on the shelf, as the household had them before the receipt; a receipt name that matches one is that product.</summary>
+    private static Task SeedShelfAsync(BasketFactory factory, params string[] names) =>
+        factory.WithDb(async db =>
+        {
+            var by = await db.Users.Select(u => u.Id).FirstAsync();
+            db.Products.AddRange(names.Select(n => new Product { Id = Guid.NewGuid(), Name = n, AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by }));
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
     private static LidlReceipt Weekly(string id, DateTimeOffset date, decimal milk = 1.29m) =>
         Receipt(id, date, milk + 2.49m, Line("Whole milk 2L", milk), Line("Brown bread", 2.49m));
 
@@ -297,34 +307,23 @@ public sealed class LidlReceiptTests
     }
 
     [Fact]
-    public async Task Lines_become_shelf_products_and_a_product_with_the_same_name_is_reused_whatever_its_letter_case()
+    public async Task A_line_is_the_product_of_the_same_name_whatever_its_letter_case_and_a_name_with_no_product_stays_text_on_its_trip()
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
-        var existing = await factory.WithDb(async db =>
-        {
-            var by = await db.Users.Select(u => u.Id).FirstAsync();
-            var milk = new Product { Id = Guid.NewGuid(), Name = "whole MILK 2l", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by };
-            db.Products.Add(milk);
-            await db.SaveChangesAsync();
-            return milk.Id;
-        });
+        await SeedShelfAsync(factory, "whole MILK 2l");
+        var milk = await factory.WithDb(db => db.Products.Select(p => p.Id).SingleAsync());
         factory.Receipts.Add(Weekly("R-1", Monday));
 
         var result = await PullAsync(factory);
 
-        result.Products.Should().Be(1);
-        var products = await ProductsAsync(owner);
-        products.Select(p => p.GetProperty("name").GetString()).Should().BeEquivalentTo("whole MILK 2l", "Brown bread");
-        var trip = (await TripsAsync(owner)).GetProperty("trips")[0];
-        trip.GetProperty("items").EnumerateArray().Single(i => i.GetProperty("text").GetString() == "Whole milk 2L");
+        result.Products.Should().Be(0, "Brown bread is on one trip only");
+        (await ProductsAsync(owner)).Select(p => p.GetProperty("name").GetString()).Should().BeEquivalentTo("whole MILK 2l");
         await factory.WithDb(async db =>
         {
             var items = await db.TripItems.AsNoTracking().ToListAsync();
-            items.Single(i => i.Text == "Whole milk 2L").ProductId.Should().Be(existing);
-            items.Should().OnlyContain(i => i.Store == Store.Lidl && i.ProductId != null);
-            (await db.Products.AsNoTracking().Where(p => p.Name == "Brown bread").Select(p => p.AddedByUserId).SingleAsync())
-                .Should().Be(await db.Users.Select(u => u.Id).FirstAsync());
+            items.Single(i => i.Text == "Whole milk 2L").Should().Match<TripItem>(i => i.ProductId == milk && i.Store == Store.Lidl);
+            items.Single(i => i.Text == "Brown bread").Should().Match<TripItem>(i => i.ProductId == null && i.Store == null);
             return 0;
         });
     }
@@ -380,6 +379,7 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
+        await SeedShelfAsync(factory, "Whole milk 2L", "Brown bread");
         factory.Receipts.Add(Weekly("R-1", Monday));
         await PullAsync(factory);
         var bread = (await ProductsAsync(owner)).Single(p => p.GetProperty("name").GetString() == "Brown bread").GetProperty("id").GetGuid();
@@ -396,6 +396,7 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
+        await SeedShelfAsync(factory, "Whole milk 2L", "Brown bread");
         factory.Receipts.Add(Weekly("R-1", Monday));
         await PullAsync(factory);
         var trip = (await TripsAsync(owner)).GetProperty("trips")[0].GetProperty("id").GetGuid();
@@ -412,6 +413,7 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
+        await SeedShelfAsync(factory, "Bananas", "Cola 1.5L");
         factory.Receipts.Add(Receipt(
             "R-1",
             Monday,
@@ -438,6 +440,7 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
+        await SeedShelfAsync(factory, "Cola 1.5L");
         factory.Receipts.Add(Receipt(
             "R-1",
             Monday,
@@ -451,6 +454,7 @@ public sealed class LidlReceiptTests
 
         (await ProductsAsync(owner)).Select(p => p.GetProperty("name").GetString()).Should().BeEquivalentTo("Cola 1.5L");
         var trip = (await TripsAsync(owner)).GetProperty("trips").EnumerateArray().Single();
+        trip.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("text").GetString()).Should().Equal("Cola 1.5L");
         trip.GetProperty("total").GetDecimal().Should().Be(2.40m);
     }
 
@@ -511,6 +515,7 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         await ConnectedOwnerAsync(factory);
+        await SeedShelfAsync(factory, "Butter");
         // 23:30 UTC on 2 June is 00:30 on 3 June in Dublin (summer time).
         factory.Receipts.Add(Receipt("R-1", new DateTimeOffset(2026, 6, 2, 23, 30, 0, TimeSpan.Zero), 1m, Line("Butter", 1m)));
 
@@ -695,6 +700,7 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         await ConnectedOwnerAsync(factory);
+        await SeedShelfAsync(factory, "Yoghurt");
         factory.Receipts.Add(Receipt("R-late", Monday, 1.39m, Line("Yoghurt", 1.39m)));
         await PullAsync(factory);
         factory.Receipts.Add(Receipt("R-early", Monday.AddHours(-8), 1.29m, Line("Yoghurt", 1.29m)));

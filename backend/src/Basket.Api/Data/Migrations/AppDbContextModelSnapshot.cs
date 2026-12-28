@@ -18,7 +18,7 @@ namespace Basket.Api.Data.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.12")
+                .HasAnnotation("ProductVersion", "10.0.16")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -754,6 +754,74 @@ namespace Basket.Api.Data.Migrations
                     b.ToTable("product_alias", (string)null);
                 });
 
+            modelBuilder.Entity("Basket.Api.Data.ReceiptLinkRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("LinesLinked")
+                        .HasColumnType("integer")
+                        .HasColumnName("lines_linked");
+
+                    b.Property<int>("ProductsCreated")
+                        .HasColumnType("integer")
+                        .HasColumnName("products_created");
+
+                    b.Property<DateTimeOffset>("RanAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ran_at");
+
+                    b.Property<DateTimeOffset?>("UndoneAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("undone_at");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("receipt_link_run", (string)null);
+                });
+
+            modelBuilder.Entity("Basket.Api.Data.ReceiptLinkedLine", b =>
+                {
+                    b.Property<Guid>("TripItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trip_item_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.HasKey("TripItemId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("receipt_linked_line", (string)null);
+                });
+
+            modelBuilder.Entity("Basket.Api.Data.ReceiptLinkedProduct", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.HasKey("ProductId");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("receipt_linked_product", (string)null);
+                });
+
             modelBuilder.Entity("Basket.Api.Data.StoreListing", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1365,6 +1433,42 @@ namespace Basket.Api.Data.Migrations
                     b.HasOne("Basket.Api.Data.Product", null)
                         .WithMany()
                         .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Basket.Api.Data.ReceiptLinkedLine", b =>
+                {
+                    b.HasOne("Basket.Api.Data.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Basket.Api.Data.ReceiptLinkRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Basket.Api.Data.TripItem", null)
+                        .WithMany()
+                        .HasForeignKey("TripItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Basket.Api.Data.ReceiptLinkedProduct", b =>
+                {
+                    b.HasOne("Basket.Api.Data.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Basket.Api.Data.ReceiptLinkRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
