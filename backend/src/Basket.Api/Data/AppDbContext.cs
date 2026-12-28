@@ -26,6 +26,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<AliasRejection> AliasRejections => Set<AliasRejection>();
     public DbSet<ReceiptLinkRun> ReceiptLinkRuns => Set<ReceiptLinkRun>();
     public DbSet<ReceiptLinkedLine> ReceiptLinkedLines => Set<ReceiptLinkedLine>();
+    public DbSet<ReceiptLinkedProduct> ReceiptLinkedProducts => Set<ReceiptLinkedProduct>();
 
     public DbSet<StoreListing> StoreListings => Set<StoreListing>();
 
@@ -181,6 +182,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             line.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Cascade);
             line.HasIndex(l => l.RunId);
             line.HasIndex(l => l.ProductId);
+        });
+
+        builder.Entity<ReceiptLinkedProduct>(made =>
+        {
+            made.ToTable("receipt_linked_product");
+            made.HasKey(m => m.ProductId);
+            made.HasOne<Product>().WithMany().HasForeignKey(m => m.ProductId).OnDelete(DeleteBehavior.Cascade);
+            made.HasOne<ReceiptLinkRun>().WithMany().HasForeignKey(m => m.RunId).OnDelete(DeleteBehavior.Cascade);
+            made.HasIndex(m => m.RunId);
         });
 
         builder.Entity<StoreListing>(listing =>

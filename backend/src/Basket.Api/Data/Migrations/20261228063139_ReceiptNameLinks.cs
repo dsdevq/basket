@@ -57,6 +57,30 @@ namespace Basket.Api.Data.Migrations
                         onDelete: ReferentialAction.Cascade);
                 });
 
+            migrationBuilder.CreateTable(
+                name: "receipt_linked_product",
+                columns: table => new
+                {
+                    product_id = table.Column<Guid>(type: "uuid", nullable: false),
+                    run_id = table.Column<Guid>(type: "uuid", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_receipt_linked_product", x => x.product_id);
+                    table.ForeignKey(
+                        name: "FK_receipt_linked_product_product_product_id",
+                        column: x => x.product_id,
+                        principalTable: "product",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_receipt_linked_product_receipt_link_run_run_id",
+                        column: x => x.run_id,
+                        principalTable: "receipt_link_run",
+                        principalColumn: "id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
             migrationBuilder.CreateIndex(
                 name: "IX_receipt_linked_line_product_id",
                 table: "receipt_linked_line",
@@ -66,6 +90,11 @@ namespace Basket.Api.Data.Migrations
                 name: "IX_receipt_linked_line_run_id",
                 table: "receipt_linked_line",
                 column: "run_id");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_receipt_linked_product_run_id",
+                table: "receipt_linked_product",
+                column: "run_id");
         }
 
         /// <inheritdoc />
@@ -73,6 +102,9 @@ namespace Basket.Api.Data.Migrations
         {
             migrationBuilder.DropTable(
                 name: "receipt_linked_line");
+
+            migrationBuilder.DropTable(
+                name: "receipt_linked_product");
 
             migrationBuilder.DropTable(
                 name: "receipt_link_run");

@@ -805,6 +805,23 @@ namespace Basket.Api.Data.Migrations
                     b.ToTable("receipt_linked_line", (string)null);
                 });
 
+            modelBuilder.Entity("Basket.Api.Data.ReceiptLinkedProduct", b =>
+                {
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.HasKey("ProductId");
+
+                    b.HasIndex("RunId");
+
+                    b.ToTable("receipt_linked_product", (string)null);
+                });
+
             modelBuilder.Entity("Basket.Api.Data.StoreListing", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1437,6 +1454,21 @@ namespace Basket.Api.Data.Migrations
                     b.HasOne("Basket.Api.Data.TripItem", null)
                         .WithMany()
                         .HasForeignKey("TripItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Basket.Api.Data.ReceiptLinkedProduct", b =>
+                {
+                    b.HasOne("Basket.Api.Data.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Basket.Api.Data.ReceiptLinkRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

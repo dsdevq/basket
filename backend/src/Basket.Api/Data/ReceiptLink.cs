@@ -28,3 +28,11 @@ public sealed class ReceiptLinkedLine
 
     public Guid ProductId { get; set; }
 }
+
+/// <summary>A product a <see cref="ReceiptLinkRun"/> made, so the undo can take it off the shelf again.</summary>
+public sealed class ReceiptLinkedProduct
+{
+    public Guid ProductId { get; set; }
+
+    public Guid RunId { get; set; }
+}

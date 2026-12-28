@@ -128,7 +128,7 @@ public sealed class ReceiptNamePromotionTests
     }
 
     [Fact]
-    public async Task Undo_sets_exactly_the_lines_the_pass_linked_back_to_plain_text_and_a_second_undo_does_nothing()
+    public async Task Undo_sets_exactly_the_lines_the_pass_linked_back_to_plain_text_takes_its_products_off_the_shelf_and_a_second_undo_does_nothing()
     {
         await using var factory = new BasketFactory();
         await ConnectedOwnerAsync(factory);
@@ -149,17 +149,19 @@ public sealed class ReceiptNamePromotionTests
 
         var reset = await InScopeAsync(factory, p => p.UndoAsync(run.RunId!.Value, CancellationToken.None));
 
-        reset.Should().Be(3);
+        reset.Should().Be(new ReceiptUndoResult(3, 2));
         await factory.WithDb(async db =>
         {
             (await db.TripItems.Where(i => i.ProductId != null).Select(i => i.Id).ToListAsync()).Should().Equal(repointed.Item1);
             (await db.TripItems.SingleAsync(i => i.Id == repointed.Item1)).ProductId.Should().Be(repointed.Item2);
             (await db.TripItems.CountAsync(i => i.Store != null)).Should().Be(1, "only the line the undo left alone keeps its shop");
+            (await db.Products.Select(p => p.Name).ToListAsync()).Should().Equal(["Chicken Thighs"], "the two products the pass made are gone, the one added afterwards stays");
+            (await db.ReceiptLinkedProducts.CountAsync()).Should().Be(0);
             (await db.ReceiptLinkedLines.CountAsync()).Should().Be(0);
             (await db.ReceiptLinkRuns.SingleAsync()).UndoneAt.Should().NotBeNull();
             return 0;
         });
-        (await InScopeAsync(factory, p => p.UndoAsync(run.RunId!.Value, CancellationToken.None))).Should().Be(0);
+        (await InScopeAsync(factory, p => p.UndoAsync(run.RunId!.Value, CancellationToken.None))).Should().Be(new ReceiptUndoResult(0, 0));
     }
 
     [Fact]
@@ -239,7 +241,7 @@ public sealed class ReceiptNamePromotionTests
         var bad = await ReceiptNamePromotion.RunUndoAsync(["not-an-id"], config, new StringWriter(), stderr);
 
         exit.Should().Be(0);
-        stdout.ToString().Trim().Should().Be("2 lines reset");
+        stdout.ToString().Trim().Should().Be("2 lines reset, 1 products deleted");
         bad.Should().Be(1);
         stderr.ToString().Should().Contain("undo-receipt-links: ArgumentException");
         (await factory.WithDb(db => db.TripItems.CountAsync(i => i.ProductId != null))).Should().Be(0);

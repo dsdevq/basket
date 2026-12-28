@@ -103,7 +103,7 @@ first push). The image build in CI also reads the `@lifekit-hq` packages with `G
 | Restart | `docker compose -p basket restart app` |
 | What the fleet sees of basket's queues (the match review queue, failed nightly jobs; read-only) | `docker exec basket-app dotnet Basket.Api.dll fleet-queue` (`docs/decisions.md` "The fleet reads basket's queues") |
 | Find the receipt-link passes (run ids, products made, lines linked, undone or not) | `docker exec basket-db psql -U basket basket -c "select id, ran_at, products_created, lines_linked, undone_at from receipt_link_run order by ran_at"` |
-| Undo one receipt-link pass (resets its lines to plain text, keeps its products; back up first) | `docker exec basket-app dotnet Basket.Api.dll undo-receipt-links <run id>` (`docs/decisions.md` "Lidl Plus receipts") |
+| Undo one receipt-link pass (resets its lines to plain text and deletes the products it made; back up first) | `docker exec basket-app dotnet Basket.Api.dll undo-receipt-links <run id>` (`docs/decisions.md` "Lidl Plus receipts") |
 | Back up the database | `docker exec basket-db pg_dump -U basket basket > basket-$(date +%F).sql` |
 | Stop (keeps data) | `docker compose -p basket -f docker/docker-compose.prod.yml down` |
 

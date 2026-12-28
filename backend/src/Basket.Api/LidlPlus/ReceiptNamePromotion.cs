@@ -12,13 +12,17 @@ public sealed record ReceiptLinkResult(Guid? RunId, int ProductsCreated, int Lin
     public static readonly ReceiptLinkResult None = new(null, 0, 0);
 }
 
+/// <param name="LinesReset">Trip lines set back to plain text.</param>
+/// <param name="ProductsDeleted">Products the pass made that were taken off the shelf.</param>
+public sealed record ReceiptUndoResult(int LinesReset, int ProductsDeleted);
+
 /// <summary>What one name cost on a receipt pulled tonight, so a product made from it starts with its last paid price.</summary>
 public readonly record struct PaidLine(DateTimeOffset At, decimal Price);
 
 /// <summary>
 /// Makes shelf products out of receipt names. A name that matches no product stays plain text on its trip until it has been on
 /// <see cref="TripsToBecomeProduct"/> trips; then it becomes a product and every earlier plain-text line of that name is linked to it.
-/// Each pass records the lines it linked (<see cref="ReceiptLinkedLine"/>), so <see cref="UndoAsync"/> sets exactly those back to null.
+/// Each pass records the lines it linked (<see cref="ReceiptLinkedLine"/>) and the products it made (<see cref="ReceiptLinkedProduct"/>), so <see cref="UndoAsync"/> sets exactly those lines back to null and removes exactly those products.
 /// </summary>
 public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
 {
@@ -74,6 +78,7 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
 
                 productId = Guid.NewGuid();
                 db.Products.Add(new Product { Id = productId, Name = name, AddedAt = now, AddedByUserId = owner });
+                db.ReceiptLinkedProducts.Add(new ReceiptLinkedProduct { ProductId = productId, RunId = run.Id });
                 products[name] = productId;
                 room--;
                 created++;
@@ -104,14 +109,16 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
 
     /// <summary>
     /// Sets the lines a pass linked back to plain text (no product, no shop), only where the line still points at the product the
-    /// pass gave it. The products the pass made stay on the shelf; the person deletes them there. Returns how many lines were reset.
+    /// pass gave it, and takes the products the pass made off the shelf. Deleting a product removes what hangs on it: its paid prices,
+    /// aliases and store pages go, and a list or trip line that used it turns back to text. Zero and zero when the run is unknown or
+    /// already undone.
     /// </summary>
-    public async Task<int> UndoAsync(Guid runId, CancellationToken ct)
+    public async Task<ReceiptUndoResult> UndoAsync(Guid runId, CancellationToken ct)
     {
         var run = await db.ReceiptLinkRuns.FirstOrDefaultAsync(r => r.Id == runId, ct);
         if (run is null || run.UndoneAt is not null)
         {
-            return 0;
+            return new ReceiptUndoResult(0, 0);
         }
 
         var links = await db.ReceiptLinkedLines.Where(l => l.RunId == runId).ToListAsync(ct);
@@ -129,15 +136,18 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
         }
 
         db.ReceiptLinkedLines.RemoveRange(links);
+        var madeIds = await db.ReceiptLinkedProducts.Where(m => m.RunId == runId).Select(m => m.ProductId).ToListAsync(ct);
+        var made = await db.Products.Where(p => madeIds.Contains(p.Id)).ToListAsync(ct);
+        db.Products.RemoveRange(made);
         run.UndoneAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
-        return reset;
+        return new ReceiptUndoResult(reset, made.Count);
     }
 
     /// <summary>
     /// <c>undo-receipt-links RUN-ID</c> (<c>dotnet Basket.Api.dll undo-receipt-links RUN-ID</c>): undoes one pass on the database in
-    /// the app's connection string and prints how many lines it reset. Starts no web host and no migration. Exit code 1 and one line on
-    /// stderr when the id is not a run id or the database cannot be reached; 0 and "0 lines" for a run already undone or not found.
+    /// the app's connection string and prints how many lines it reset and products it deleted. Starts no web host and no migration. Exit code 1 and one line on
+    /// stderr when the id is not a run id or the database cannot be reached; 0 and "0 lines reset, 0 products deleted" for a run already undone or not found.
     /// </summary>
     public static async Task<int> RunUndoAsync(string[] args, IConfiguration configuration, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
     {
@@ -156,7 +166,8 @@ public sealed class ReceiptNamePromotion(AppDbContext db, TimeProvider clock)
                 .BuildServiceProvider();
             await using var scope = services.CreateAsyncScope();
             var promotion = new ReceiptNamePromotion(scope.ServiceProvider.GetRequiredService<AppDbContext>(), TimeProvider.System);
-            await stdout.WriteLineAsync($"{await promotion.UndoAsync(runId, ct)} lines reset");
+            var undone = await promotion.UndoAsync(runId, ct);
+            await stdout.WriteLineAsync($"{undone.LinesReset} lines reset, {undone.ProductsDeleted} products deleted");
             return 0;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
