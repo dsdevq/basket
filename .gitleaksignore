@@ -5,3 +5,4 @@
 0ab6f1ce5af67f198eb45bc672d6f9fd0f2b92a7:backend/tests/Basket.Tests/LidlPlusTests.cs:generic-api-key:16
 d992158748cce755cb743518a88acadb7ad2997c:backend/tests/Basket.Tests/LidlReceiptTests.cs:generic-api-key:21
 5e59460b472266ea1098f28ae85f842aac6a4ee8:frontend/src/app/features/settings/price-token.sheet.spec.ts:generic-api-key:12
+01c02d9e272a38ce67dbcad1bbff4ffe49449d66:backend/tests/Basket.Tests/ReceiptNamePromotionTests.cs:generic-api-key:21
