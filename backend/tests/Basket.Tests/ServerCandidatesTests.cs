@@ -114,6 +114,7 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
             Reading(Store.Lidl, "254300013", "Whole Milk 6 x 2 L"),
             Reading(Store.Lidl, "254300014", "Skimmed Milk", "2 L"));
         await RecordAsync(Reading(Store.Aldi, "000000000000900101", "Whole Milk", "2 litres"));
+        await RecordAsync(Reading(Store.Tesco, "254300015", "Whole Milk", "2 L"));
 
         var product = await AddAsync(owner, Milk);
 
@@ -121,7 +122,7 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         lidl.Should().ContainSingle().Which.Should().Match<MatchCandidate>(c =>
             c.Url == Url(Store.Lidl, "254300011") && c.Basis == MatchBasis.NameAndSize && c.Title == "Fresh Whole Milk");
         (await ProposalsAsync(product, Store.Aldi)).Should().ContainSingle().Which.Score.Should().Be(90);
-        (await ProposalsAsync(product, Store.Tesco)).Should().BeEmpty("Tesco is left off the lists, so it is never searched");
+        (await ProposalsAsync(product, Store.Tesco)).Should().BeEmpty("Tesco is left off the lists, so its row is never proposed");
         (await ListingsAsync(product)).Should().BeEmpty("a name match is only ever a proposal");
     }
 
@@ -342,7 +343,7 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     public async Task Products_the_shops_no_longer_list_are_not_proposed()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300081", "Whole Milk", "2 L"));
+        await RecordAsync(Reading(Store.Lidl, "254300081", "Whole Milk", "2 L"));
         await _factory.WithDb(db => db.StoreProducts.ExecuteUpdateAsync(s => s.SetProperty(p => p.DiscontinuedAt, DateTimeOffset.UtcNow)));
 
         var product = await AddAsync(owner, Milk);

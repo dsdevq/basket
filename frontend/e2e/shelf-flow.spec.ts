@@ -48,11 +48,11 @@ test('pick Aldi, tap three products, and they are on the list with the Aldi chip
   await page.getByRole('radio', {name: 'Aldi'}).click();
 
   const cards = page.locator('bk-shelf-card');
-  await expect(cards).toHaveCount(4);
-  await expect(cards.first()).toContainText('€1.89');
-  await expect(cards.first()).toContainText('€2.35');
-  await expect(cards.first()).toContainText('Clubcard Price');
+  await expect(cards).toHaveCount(3);
+  await expect(cards.filter({hasText: 'Sliced pan'})).toHaveCount(0);
+  await expect(cards.first()).toContainText('€2.15');
 
+  await expect(cards.nth(1)).toContainText('Out of stock');
   for (let i = 0; i < 3; i++) {
     await cards.nth(i).locator('cmn-selectable-card button').click();
     await expect(cards.nth(i)).toContainText('On the list');
@@ -60,12 +60,12 @@ test('pick Aldi, tap three products, and they are on the list with the Aldi chip
   await cards.first().locator('cmn-selectable-card button').click({force: true});
   expect(posted).toEqual([
     {productId: 'p1', store: 'aldi'},
-    {productId: 'p2', store: 'aldi'},
     {productId: 'p3', store: 'aldi'},
+    {productId: 'p4', store: 'aldi'},
   ]);
 
   await tabs.getByRole('button', {name: 'List', exact: true}).click();
-  const rows = page.locator('cmn-list-item-row');
+  const rows = page.locator('cmn-list-item-row').filter({has: page.getByRole('checkbox')});
   await expect(rows).toHaveCount(3);
   for (const row of await rows.all()) {
     await expect(row).toContainText('Aldi');
@@ -127,7 +127,7 @@ test('the compare sheet shows the two shops with price, day and flags, and a tap
   await expect(rows.nth(1)).toContainText('Seen 5 Nov');
   await expect(rows.nth(1)).not.toContainText('Old price');
   await expect(rows.nth(2)).toContainText('Aldi');
-  await expect(rows.nth(2)).toContainText('€1.89');
+  await expect(rows.nth(2)).toContainText('€2.15');
 
   await rows.nth(2).locator('button').click();
   await expect(sheet).toHaveCount(0);
@@ -189,4 +189,26 @@ test('the compare sheet flags a price older than three days and leaving it to th
   await rows.nth(0).locator('button').click();
   await expect(page.locator('bk-compare-sheet')).toHaveCount(0);
   expect(posted).toEqual([{productId: 'p1', store: null}]);
+});
+
+test('the compare sheet says "No page there" for a shop that does not list the product', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-11-06T10:00:00Z'));
+  await signedIn(page);
+  await page.route('**/api/list', route => route.fulfill({json: {items: []}}));
+
+  await page.goto('/shelf');
+  await page
+    .locator('bk-shelf-card')
+    .filter({hasText: 'Brennans sliced pan'})
+    .getByRole('button', {name: /^Compare Brennans sliced pan/})
+    .click();
+
+  const rows = page.locator('bk-compare-sheet cmn-list-item-row');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1)).toContainText('Lidl');
+  await expect(rows.nth(1)).not.toContainText('No page there');
+  await expect(rows.nth(2)).toContainText('Aldi');
+  await expect(rows.nth(2)).toContainText('No page there');
 });

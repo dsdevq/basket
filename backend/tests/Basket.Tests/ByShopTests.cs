@@ -148,6 +148,23 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
+    public void A_cheaper_shop_that_is_out_of_stock_is_listed_with_the_reason_and_not_totalled()
+    {
+        var shelf = new Shelf();
+        var oats = shelf.Line(
+            "Oats",
+            (Store.Lidl, o => o.Price = 1.00m, "Oats 1kg", null),
+            (Store.Aldi, o => { o.Price = 0.90m; o.InStock = false; }, "Oats 1kg", null));
+
+        var response = shelf.Build();
+
+        At(response, "aldi").Missing.Should().ContainSingle().Which.Should().Be(new PlanBlocker(oats.Id, "Oats", PlanStoreStates.OutOfStock));
+        At(response, "aldi").Priced.Should().Be(0);
+        At(response, "aldi").Total.Should().Be(0m);
+        At(response, "lidl").Total.Should().Be(1.00m);
+    }
+
+    [Fact]
     public void Card_prices_and_promos_count_and_name_their_card()
     {
         var shelf = new Shelf();

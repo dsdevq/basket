@@ -162,6 +162,21 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         At(item, "aldi").ObservedOn.Should().Be(Today.AddDays(-(PromotionBuilder.StaleAfterDays + 1)));
     }
 
+    [Fact]
+    public void A_cheaper_out_of_stock_shop_is_shown_but_never_the_best()
+    {
+        var shelf = new Shelf();
+        var rice = shelf.Product("Basmati rice 1kg");
+        var line = shelf.Line(rice);
+        shelf.Read(rice, Store.Lidl, o => o.Price = 2.00m);
+        shelf.Read(rice, Store.Aldi, o => { o.Price = 0.40m; o.InStock = false; });
+
+        var item = Of(shelf.Build(), line);
+
+        item.BestStore.Should().Be("lidl");
+        At(item, "aldi").State.Should().Be(PlanStoreStates.OutOfStock);
+    }
+
     // ---- flagged lines ------------------------------------------------------------------------------------------
 
     [Fact]

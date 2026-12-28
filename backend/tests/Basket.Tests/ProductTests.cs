@@ -45,6 +45,7 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
 
         product.GetProperty("name").GetString().Should().Be("Whole milk 2L");
         product.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("lidl", "aldi");
+        Entry(product, "aldi").GetProperty("lastPaid").ValueKind.Should().Be(JsonValueKind.Null);
         foreach (var store in product.GetProperty("stores").EnumerateArray())
         {
             store.GetProperty("listing").ValueKind.Should().Be(JsonValueKind.Null);
@@ -219,7 +220,7 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
             var now = DateTimeOffset.UtcNow;
             db.PricePullRuns.AddRange(
                 new PricePullRun { Id = Guid.NewGuid(), Store = Store.Aldi, StartedAt = now.AddDays(-1), FinishedAt = now.AddDays(-1), Outcome = PullOutcome.Ok, Listings = 1, Read = 1 },
-                new PricePullRun { Id = Guid.NewGuid(), Store = Store.Aldi, StartedAt = now, FinishedAt = now, Outcome = PullOutcome.Blocked, Listings = 2, Read = 0, Message = "www.tesco.ie answered HTTP 403." });
+                new PricePullRun { Id = Guid.NewGuid(), Store = Store.Aldi, StartedAt = now, FinishedAt = now, Outcome = PullOutcome.Blocked, Listings = 2, Read = 0, Message = "www.aldi.ie answered HTTP 403." });
             await db.SaveChangesAsync();
             return 0;
         });

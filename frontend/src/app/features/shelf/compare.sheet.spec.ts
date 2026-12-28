@@ -59,13 +59,16 @@ function line(id: string, store: StoreId | null): ListItem {
   };
 }
 
-async function render(onList: ListItem[] = [], setProductStore = vi.fn().mockResolvedValue(true)) {
+async function render(
+  onList: ListItem[] = [],
+  setProductStore = vi.fn().mockResolvedValue(true),
+  stores: ProductStore[] = [entry('lidl', dublinToday()), entry('aldi', '2000-01-01')]
+) {
   const ref = {close: vi.fn()};
-  const today = dublinToday();
   const product: Product = {
     id: 'milk',
     name: 'Whole milk 2L',
-    stores: [entry('lidl', today), entry('aldi', '2000-01-01')],
+    stores,
   };
   TestBed.configureTestingModule({
     providers: [
@@ -106,7 +109,7 @@ describe('CompareSheetComponent', () => {
     expect(text[2]).toContain('Seen 1 Jan');
   });
 
-  it('fades the rows whose figure is old and the shop with no page, and no other', async () => {
+  it('fades the row whose figure is old, and no other', async () => {
     const {rows} = await render();
 
     const faded = rows().map(row =>
@@ -117,11 +120,15 @@ describe('CompareSheetComponent', () => {
   });
 
   it('makes every shop with something to choose a button and leaves the shop with no page inert', async () => {
-    const {rows} = await render();
+    const {rows} = await render([], undefined, [
+      entry('lidl', dublinToday()),
+      entry('aldi', null, false),
+    ]);
 
     const buttons = rows().map(row => row.querySelector('button') !== null);
 
-    expect(buttons).toEqual([true, true, true]);
+    expect(buttons).toEqual([true, true, false]);
+    expect(rows()[2]?.textContent).toContain('No page there');
   });
 
   it('puts the product on the list at the shop that was tapped and closes', async () => {

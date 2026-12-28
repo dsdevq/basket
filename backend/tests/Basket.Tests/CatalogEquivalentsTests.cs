@@ -105,7 +105,7 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Whole Milk 2 L", 2000, "ml", price: 2.00m);
         await AddAsync(Store.Aldi, "Whole Milk 2 L", 2000, "ml", price: 1.80m);
-        await AddAsync(Store.Aldi, "Whole Milk 2 L", 2000, "ml", price: 2.40m);
+        await AddAsync(Store.Tesco, "Whole Milk 2 L", 2000, "ml", price: 2.40m);
 
         var body = await GetAsync(owner, source.Id);
 
@@ -115,13 +115,13 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         product.GetProperty("basis").ValueKind.Should().Be(JsonValueKind.Null);
         product.GetProperty("comparison").GetProperty("unit").GetString().Should().Be("l");
         product.GetProperty("comparison").GetProperty("unitPrice").GetDecimal().Should().Be(1.00m);
-        body.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("aldi");
+        body.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal(new[] { "aldi" }, "a Tesco row is not offered: Tesco is no longer a listed shop");
 
-        var aldi = Shop(body, "aldi").GetProperty("items").EnumerateArray().ToList();
-        aldi.Select(i => i.GetProperty("comparison").GetProperty("unitPrice").GetDecimal()).Should().Equal(0.90m, 1.20m);
-        aldi.Select(i => i.GetProperty("comparison").GetProperty("difference").GetDecimal()).Should().Equal(-0.10m, 0.20m);
-        aldi[0].GetProperty("basis").GetString().Should().Be("name_size");
-        aldi[0].GetProperty("comparison").GetProperty("pack").GetString().Should().Be("2 l");
+        var aldi = Shop(body, "aldi").GetProperty("items").EnumerateArray().Should().ContainSingle().Subject;
+        aldi.GetProperty("basis").GetString().Should().Be("name_size");
+        aldi.GetProperty("comparison").GetProperty("unitPrice").GetDecimal().Should().Be(0.90m);
+        aldi.GetProperty("comparison").GetProperty("difference").GetDecimal().Should().Be(-0.10m);
+        aldi.GetProperty("comparison").GetProperty("pack").GetString().Should().Be("2 l");
     }
 
     [Fact]
@@ -245,15 +245,16 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
 
         var body = await GetAsync(owner, source.Id);
 
-        string[] Flags(string shop) =>
-            Shop(body, shop).GetProperty("items").EnumerateArray()
-                .SelectMany(i => i.GetProperty("comparison").GetProperty("flags").EnumerateArray()).Select(f => f.GetString()!).ToArray();
-        Flags("aldi").Should().Contain("stale");
-        Flags("aldi").Should().Contain("out_of_stock");
-        Flags("aldi").Should().Contain("no_price");
-        foreach (var item in Shop(body, "aldi").GetProperty("items").EnumerateArray())
+        JsonElement Item(Guid id) =>
+            Shop(body, "aldi").GetProperty("items").EnumerateArray().Single(i => i.GetProperty("item").GetProperty("id").GetGuid() == id);
+        string[] Flags(Guid id) =>
+            Item(id).GetProperty("comparison").GetProperty("flags").EnumerateArray().Select(f => f.GetString()!).ToArray();
+        Flags(old.Id).Should().Contain("stale");
+        Flags(gone.Id).Should().Contain("out_of_stock");
+        Flags(none.Id).Should().Contain("no_price");
+        foreach (var id in new[] { old.Id, gone.Id, none.Id })
         {
-            item.GetProperty("comparison").GetProperty("difference").ValueKind.Should().Be(JsonValueKind.Null);
+            Item(id).GetProperty("comparison").GetProperty("difference").ValueKind.Should().Be(JsonValueKind.Null);
         }
 
         (old.Id, gone.Id, none.Id).Should().NotBe((Guid.Empty, Guid.Empty, Guid.Empty));

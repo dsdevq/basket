@@ -155,26 +155,15 @@ export const PRODUCTS = {
             best: 0.99,
           }),
         }),
-        entry('aldi', {
-          imageUrl: PHOTO('#ffd9d9'),
-          price: price({
-            price: 2.15,
-            wasPrice: 2.35,
-            loyaltyPrice: 1.89,
-            loyaltyScheme: 'Clubcard',
-            promoText: 'Clubcard Price',
-            validUntil: '2026-11-15',
-            best: 1.89,
-          }),
-        }),
+        entry('aldi', {imageUrl: PHOTO('#ffd9d9'), price: price({price: 2.15, best: 2.15})}),
       ],
     },
     {
       id: 'p2',
       name: 'Brennans sliced pan 800g',
       stores: [
-        entry('lidl', null),
-        entry('aldi', {price: price({price: 1.85, best: 1.85})}),
+        entry('lidl', {}),
+        entry('aldi', null),
       ],
     },
     {
@@ -182,7 +171,7 @@ export const PRODUCTS = {
       name: 'Kerrygold butter 227g',
       stores: [
         entry('lidl', null),
-        entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({price: 2.99, best: 2.99})}),
+        entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({state: 'unavailable', inStock: false})}),
       ],
     },
     {

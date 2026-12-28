@@ -166,8 +166,8 @@ public sealed class CatalogHealthTests : IClassFixture<BasketFactory>
                 Run(Store.Lidl, RunKind.Sweep, 1, read: 100, listings: 100),
                 Run(Store.Lidl, RunKind.Sweep, 0.1, PullOutcome.Partial, read: 40, listings: 100),
                 Run(Store.Aldi, RunKind.Sweep, 5, read: 50, listings: 50),
-                Run(Store.Aldi, RunKind.Shelf, 0.1),
-                Run(Store.Lidl, null, 0.1));
+                Run(Store.Aldi, RunKind.Shelf, 0.2),
+                Run(Store.Aldi, null, 0.1, read: 10));
         });
 
         var stores = await StoresAsync();
@@ -184,7 +184,9 @@ public sealed class CatalogHealthTests : IClassFixture<BasketFactory>
 
         stores["aldi"].GetProperty("catalog").GetProperty("state").GetString().Should().Be("stale", "the shelf run is not a sweep, so the sweep five days ago still counts");
         stores["aldi"].GetProperty("catalog").GetProperty("live").GetInt32().Should().Be(1);
-        stores["lidl"].GetProperty("lastRun").ValueKind.Should().NotBe(JsonValueKind.Null, "the page's existing last-run line still sees every row");
+        stores["aldi"].GetProperty("catalog").GetProperty("lastSweep").GetProperty("seen").GetInt32().Should().Be(50, "a row from before the kind column has an unknown kind and is skipped");
+        stores["aldi"].GetProperty("lastRun").GetProperty("read").GetInt32().Should().Be(10, "the page's existing last-run line still sees every row");
+        stores["lidl"].GetProperty("lastRun").ValueKind.Should().NotBe(JsonValueKind.Null);
     }
 
     [Fact]
