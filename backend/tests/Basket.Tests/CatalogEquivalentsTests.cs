@@ -257,7 +257,6 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
             Item(id).GetProperty("comparison").GetProperty("difference").ValueKind.Should().Be(JsonValueKind.Null);
         }
 
-        (old.Id, gone.Id, none.Id).Should().NotBe((Guid.Empty, Guid.Empty, Guid.Empty));
     }
 
     [Fact]

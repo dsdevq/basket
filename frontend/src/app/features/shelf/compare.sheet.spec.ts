@@ -96,7 +96,7 @@ describe('CompareSheetComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('shows the two shops, each with its price or the reason it has none, and flags the old and missing ones', async () => {
+  it('shows the two shops with their prices and flags the old one', async () => {
     const {rows} = await render();
     const text = rows().map(row => (row.textContent ?? '').replace(/\s+/g, ' ').trim());
 
@@ -109,8 +109,11 @@ describe('CompareSheetComponent', () => {
     expect(text[2]).toContain('Seen 1 Jan');
   });
 
-  it('fades the row whose figure is old, and no other', async () => {
-    const {rows} = await render();
+  it('fades the shop with no page, and no other', async () => {
+    const {rows} = await render([], undefined, [
+      entry('lidl', dublinToday()),
+      entry('aldi', null, false),
+    ]);
 
     const faded = rows().map(row =>
       row.querySelector('.font-label')?.classList.contains('text-text-secondary')
