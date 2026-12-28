@@ -75,13 +75,13 @@ seeds the roles), so the first person to sign in creates a Member, and the owner
 
 1. Give the person the `basket` app role in the org Logto. Their first sign-in through the org account then creates their
    account as a Member, as long as every usable account already holds an org login (`docs/decisions.md` "Org sign-in").
-2. For the owner, grant the owner role once, with their address in capitals:
+2. For the owner, once the owner has signed in (which created their Member role), switch that role to Owner. Switching
+   rather than adding keeps one role per person, so People lists them once:
 
 ```sql
-INSERT INTO user_roles (user_id, role_id)
-SELECT u.id, r.id FROM users u, roles r
-WHERE u.normalized_email = upper('owner@example.org') AND r.normalized_name = 'OWNER'
-  AND NOT EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.role_id = r.id);
+UPDATE user_roles SET role_id = (SELECT id FROM roles WHERE normalized_name = 'OWNER')
+WHERE role_id = (SELECT id FROM roles WHERE normalized_name = 'MEMBER')
+  AND user_id = (SELECT id FROM users WHERE normalized_email = upper('owner@example.org'));
 ```
 
 Run it with `docker exec -i basket-db psql -U basket basket`. Every later household member needs only step 1.
