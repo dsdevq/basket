@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Basket.Api.Prices;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Basket.Api.LidlPlus;
@@ -49,9 +50,12 @@ public interface ILidlPlusCoupons
 /// <c>v1/promotions/{id}/activation</c>, the account's country in a <c>Country</c> header). The service is unofficial and has moved
 /// before, so every failure, a 404 included, is reduced to an outcome: nothing here logs a body, a header or an exception message.
 /// </summary>
-public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOptions> options) : ILidlPlusCoupons
+public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOptions> options, ILogger<LidlPlusCouponsClient> log) : ILidlPlusCoupons
 {
-    /// <summary>The coupon types that ask the shopper to choose a product; basket cannot know the choice, so it neither lists nor activates them.</summary>
+    /// <summary>
+    /// The coupon types that ask the shopper to choose a product; basket cannot know the choice, so it neither lists nor activates them.
+    /// Only the type decides: in Lidl's app <c>isSpecial</c> and <c>specialPromotion</c> (tag, color, fontColor) only draw a gold badge.
+    /// </summary>
     private static readonly string[] SelectionTypes = ["special", "assignablepromotion"];
 
     public async Task<LidlCouponList> ListAsync(string accessToken, CancellationToken ct)
@@ -76,6 +80,9 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
             var seen = new HashSet<string>(StringComparer.Ordinal);
             var readable = 0;
             var unreadable = 0;
+            var entries = 0;
+            var skippedByType = 0;
+            var skippedByApology = 0;
             foreach (var section in sections.EnumerateArray())
             {
                 if (section.ValueKind != JsonValueKind.Object
@@ -88,13 +95,25 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
                 readable++;
                 foreach (var promotion in promotions.EnumerateArray())
                 {
-                    if (Read(promotion, out var malformed) is { } coupon && seen.Add(coupon.Id))
+                    entries++;
+                    if (Read(promotion, out var skip) is { } coupon && seen.Add(coupon.Id))
                     {
                         coupons.Add(coupon);
                     }
 
-                    unreadable += malformed ? 1 : 0;
+                    unreadable += skip == Skip.Unreadable ? 1 : 0;
+                    skippedByType += skip == Skip.Type ? 1 : 0;
+                    skippedByApology += skip == Skip.Apology ? 1 : 0;
                 }
+            }
+
+            // Counts only: a coupon's text, id or the token never reaches the log.
+            log.LogInformation(
+                "Lidl coupons read: {Sections} sections, {Entries} entries, {Kept} kept, {SkippedByType} skipped by type, {SkippedByApology} skipped by apologizeStatus, {Unreadable} unreadable",
+                sections.GetArrayLength(), entries, coupons.Count, skippedByType, skippedByApology, unreadable);
+            if (entries > 0 && coupons.Count == 0)
+            {
+                log.LogWarning("Lidl listed {Entries} coupon entries and none was kept ({SkippedByType} by type, {SkippedByApology} by apologizeStatus, {Unreadable} unreadable)", entries, skippedByType, skippedByApology, unreadable);
             }
 
             if (coupons.Count == 0 && (unreadable > 0 || (readable == 0 && sections.GetArrayLength() > 0)))
@@ -121,10 +140,12 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
         };
     }
 
-    /// <summary>One coupon, or null when it is malformed (no id or title, reported in <paramref name="malformed"/>), is a "pick one" coupon, or Lidl marks it as not offered ("apologize").</summary>
-    private static LidlCouponInfo? Read(JsonElement promotion, out bool malformed)
+    private enum Skip { None, Unreadable, Type, Apology }
+
+    /// <summary>One coupon, or null when it is malformed (no id or title), is a "pick one" coupon, or Lidl marks it as not offered ("apologize"); <paramref name="skip"/> says which.</summary>
+    private static LidlCouponInfo? Read(JsonElement promotion, out Skip skip)
     {
-        malformed = true;
+        skip = Skip.Unreadable;
         if (promotion.ValueKind != JsonValueKind.Object)
         {
             return null;
@@ -138,11 +159,19 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
             return null;
         }
 
-        malformed = false;
-        if (IsSelection(promotion) || IsApology(promotion))
+        if (IsSelection(promotion))
         {
+            skip = Skip.Type;
             return null;
         }
+
+        if (IsApology(promotion))
+        {
+            skip = Skip.Apology;
+            return null;
+        }
+
+        skip = Skip.None;
 
         var validity = promotion.TryGetProperty("validity", out var window) ? window : default;
         var wording = Text(discount, "title") ?? Text(promotion, "discountTitle") ?? Text(promotion, "offerTitle");
@@ -158,9 +187,7 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
     }
 
     private static bool IsSelection(JsonElement promotion) =>
-        Flag(promotion, "isSpecial")
-        || (promotion.TryGetProperty("specialPromotion", out var special) && special.ValueKind == JsonValueKind.Object)
-        || (Text(promotion, "type") is { } type && SelectionTypes.Contains(type.ToLowerInvariant()));
+        Text(promotion, "type") is { } type && SelectionTypes.Contains(type.ToLowerInvariant());
 
     private static bool IsApology(JsonElement promotion) =>
         Flag(promotion, "apologizeStatus")
