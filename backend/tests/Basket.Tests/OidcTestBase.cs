@@ -16,7 +16,6 @@ public abstract class OidcTestBase(OidcBasketFactory factory)
 {
     protected const string AppRole = "basket";
     protected const string AccessDenied = BasketFactory.Origin + "/access-denied";
-    protected const string LinkRequired = BasketFactory.Origin + "/link-required";
     protected const string SignInPage = BasketFactory.Origin + "/sign-in";
 
     protected readonly OidcBasketFactory _factory = factory;
@@ -24,23 +23,9 @@ public abstract class OidcTestBase(OidcBasketFactory factory)
     protected FakeIdentityProvider Provider => _factory.IdentityProvider!;
 
     /// <summary>Start, "sign in at the provider", come back with its code, and land on the account step. Returns that step's answer.</summary>
-    protected async Task<HttpResponseMessage> SignInAtProviderAsync(
-        HttpClient browser, ProviderPerson person, string? returnUrl = "/list", string issuer = FakeIdentityProvider.Authority)
-    {
-        var start = await browser.GetAsync("/api/auth/oidc/start" + (returnUrl is null ? string.Empty : "?returnUrl=" + Uri.EscapeDataString(returnUrl)));
-        start.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        var query = QueryHelpers.ParseQuery(start.Headers.Location!.Query);
-
-        var code = Provider.IssueCode(person, query["nonce"]!, query["code_challenge"]!, issuer);
-        var signin = await browser.GetAsync($"/api/auth/oidc/signin?code={code}&state={Uri.EscapeDataString(query["state"]!)}");
-        signin.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        if (signin.Headers.Location!.ToString().Contains("/sign-in?error=", StringComparison.Ordinal))
-        {
-            return signin;
-        }
-
-        return await browser.GetAsync(signin.Headers.Location);
-    }
+    protected Task<HttpResponseMessage> SignInAtProviderAsync(
+        HttpClient browser, ProviderPerson person, string? returnUrl = "/list", string issuer = FakeIdentityProvider.Authority) =>
+        _factory.SignInAtProviderAsync(browser, person, returnUrl, issuer);
 
     protected static string Unique() => Guid.NewGuid().ToString("N")[..10];
 

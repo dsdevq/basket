@@ -33,7 +33,6 @@ async function serve(page: Page, route: string): Promise<void> {
   await page.route('**/api/session', r => r.fulfill({json: SESSION}));
   await page.route('**/api/list', r => r.fulfill({json: {items: ITEMS}}));
   await page.route('**/api/members', r => r.fulfill({json: []}));
-  await page.route('**/api/invites', r => r.fulfill({json: []}));
   await page.goto(route);
 }
 

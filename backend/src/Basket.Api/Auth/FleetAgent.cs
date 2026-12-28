@@ -12,7 +12,7 @@ namespace Basket.Api.Auth;
 
 /// <summary>
 /// The fleet's own machine identity (the <c>fleet-agent</c> application in the owner's Logto), bound from
-/// <c>FleetAgent</c>. People never use it: sign-in stays passkey-only. The whole path is off until
+/// <c>FleetAgent</c>. People never use it: they sign in through the org sign-in only. The whole path is off until
 /// <see cref="Authority"/> is set, and then it only opens the machine endpoints named in <see cref="FleetScopes"/>.
 /// </summary>
 public sealed class FleetAgentOptions

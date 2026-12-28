@@ -11,8 +11,8 @@ describe('pendingPage', () => {
     expect(pendingPage('/cards/tesco')).toMatchObject({title: 'Loyalty card'});
   });
 
-  it('draws no shell for sign-in, invite, unreachable or unknown addresses', () => {
-    for (const path of ['/sign-in', '/join', '/unreachable', '/nope', '/cards/tesco/extra']) {
+  it('draws no shell for sign-in, unreachable or unknown addresses', () => {
+    for (const path of ['/sign-in', '/unreachable', '/nope', '/cards/tesco/extra']) {
       expect(pendingPage(path)).toBeNull();
     }
   });

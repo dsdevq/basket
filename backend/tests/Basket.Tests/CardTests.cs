@@ -38,7 +38,7 @@ public sealed class CardTests : IClassFixture<BasketFactory>
     public async Task A_card_is_added_once_and_both_people_see_it()
     {
         var owner = await CleanOwnerAsync();
-        var (her, _) = await _factory.MemberAsync(owner, "Her");
+        var (her, _) = await _factory.MemberAsync("Her");
 
         var added = await her.PutAsJsonAsync("/api/cards/tesco", new { number = TescoNumber });
         added.StatusCode.Should().Be(HttpStatusCode.Created);

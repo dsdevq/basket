@@ -22,16 +22,16 @@ services:
     environment:
       ConnectionStrings__Default: "Host=db;Port=5432;Database=basket;Username=basket;Password=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in the env file};GSS Encryption Mode=Disable"
       Auth__Origins__0: "${PUBLIC_ORIGIN:?set PUBLIC_ORIGIN in the env file}"
-      Auth__BootstrapToken: "${BOOTSTRAP_TOKEN:?set BOOTSTRAP_TOKEN in the env file}"
       # The fleet's machine identity (docs/decisions.md "Fleet identity"). Empty = the path is off; neither is a secret.
       FleetAgent__Authority: "${FLEET_AGENT_AUTHORITY:-}"
       FleetAgent__BackchannelAuthority: "${FLEET_AGENT_BACKCHANNEL_AUTHORITY:-}"
-      # Sign-in through the org identity provider (Logto), like finance-sentry (docs/decisions.md "Org sign-in"). All empty =
-      # passkeys only, as before. The client secret is a secret: it comes from the env file, never from git.
-      Auth__Oidc__Authority: "${AUTH_OIDC_AUTHORITY:-}"
-      Auth__Oidc__ClientId: "${AUTH_OIDC_CLIENT_ID:-}"
-      Auth__Oidc__ClientSecret: "${AUTH_OIDC_CLIENT_SECRET:-}"
-      Auth__Oidc__PublicBaseUrl: "${AUTH_OIDC_PUBLIC_BASE_URL:-}"
+      # Sign-in through the org identity provider (Logto), like finance-sentry (docs/decisions.md "Org sign-in"). The four required
+      # values make the deploy refuse to start without them: with them missing nobody could sign in. The client secret is a secret:
+      # it comes from the env file, never from git.
+      Auth__Oidc__Authority: "${AUTH_OIDC_AUTHORITY:?set AUTH_OIDC_AUTHORITY in the env file}"
+      Auth__Oidc__ClientId: "${AUTH_OIDC_CLIENT_ID:?set AUTH_OIDC_CLIENT_ID in the env file}"
+      Auth__Oidc__ClientSecret: "${AUTH_OIDC_CLIENT_SECRET:?set AUTH_OIDC_CLIENT_SECRET in the env file}"
+      Auth__Oidc__PublicBaseUrl: "${AUTH_OIDC_PUBLIC_BASE_URL:?set AUTH_OIDC_PUBLIC_BASE_URL in the env file}"
       Auth__Oidc__BackchannelAuthority: "${AUTH_OIDC_BACKCHANNEL_AUTHORITY:-}"
       TZ: Europe/Dublin
     volumes:

@@ -1030,15 +1030,6 @@ const MEMBERS = [
   {id: 'u1', displayName: 'Anna', role: 'owner', createdAt: '2026-11-01T09:00:00Z'},
   {id: 'u2', displayName: 'Ben', role: 'member', createdAt: '2026-11-02T09:00:00Z'},
 ];
-const INVITES = [
-  {id: 'i1', label: 'Chris', createdAt: '2026-11-03T09:00:00Z', expiresAt: '2026-11-04T09:00:00Z'},
-];
-
-const PASSKEYS = [
-  {id: 'k1', name: 'Phone', createdAt: '2026-11-01T09:00:00Z', backedUp: true},
-  {id: 'k2', name: 'Laptop', createdAt: '2026-11-04T09:00:00Z', backedUp: false},
-];
-
 const CARDS = [
   {
     store: 'lidl',
@@ -1098,8 +1089,6 @@ export async function signedIn(page: Page): Promise<void> {
   await page.route('**/api/cards', r => r.fulfill({json: {cards: CARDS}}));
   await page.route('**/api/cards/tesco', r => r.fulfill({json: TESCO_CARD}));
   await page.route('**/api/members', r => r.fulfill({json: MEMBERS}));
-  await page.route('**/api/invites', r => r.fulfill({json: INVITES}));
-  await page.route('**/api/passkeys', r => r.fulfill({json: PASSKEYS}));
   await page.route('**/api/ingest-tokens', r => r.fulfill({json: INGEST_TOKENS}));
   await page.route('**/api/lidl-plus/connection', r => r.fulfill({json: LIDL_PLUS}));
   // No coupons listed: the coupons block renders nothing, as it does when Lidl cannot be asked.
@@ -1114,7 +1103,6 @@ export async function signedIn(page: Page): Promise<void> {
 
 export async function guest(page: Page): Promise<void> {
   await page.route('**/api/session', r => r.fulfill({json: GUEST}));
-  await page.route('**/api/auth/invite', r => r.fulfill({json: {role: 'member', label: null}}));
 }
 
 /** The lifekit account sign-in switched on: the server's start address answers with a redirect to the provider. */
@@ -1226,7 +1214,7 @@ export const ROUTES: readonly Route[] = [
   },
   {name: 'sign-in', path: '/sign-in', setup: guest},
   {
-    // The page a person lands on after signing out: held (no forward), the lifekit button first, the passkey second.
+    // The page a person lands on after signing out: held (no forward), with the lifekit button.
     name: 'sign-in-signed-out',
     path: '/sign-in?info=signed_out',
     setup: async page => {
@@ -1243,17 +1231,6 @@ export const ROUTES: readonly Route[] = [
     },
   },
   {name: 'access-denied', path: '/access-denied', setup: guest},
-  {name: 'link-required', path: '/link-required', setup: guest},
-  {name: 'join', path: '/join#invite-token', setup: guest},
-  {
-    // The same link in a browser that cannot make passkeys: the open-in-browser notice.
-    name: 'join-without-passkeys',
-    path: '/join#invite-token',
-    setup: async page => {
-      await guest(page);
-      await page.addInitScript(() => Reflect.deleteProperty(window, 'PublicKeyCredential'));
-    },
-  },
   {
     // On the configured address: the page without the moved notice.
     name: 'unreachable',

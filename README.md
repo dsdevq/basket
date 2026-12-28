@@ -23,7 +23,7 @@ dotnet run --project backend/src/Basket.Api             # API on http://localhos
 ( cd frontend && npm start )                            # Angular on http://localhost:4200, proxies /api
 ```
 
-On first start the API turns the development `Auth:BootstrapToken` (in `appsettings.Development.json`) into an owner invite; open `http://localhost:4200/join#<that token>` to register. Passkeys work on `localhost`.
+Sign-in is only through the org account (lifekit, OpenID Connect). Without the five `Auth:Oidc` values set (see `docker/.env.example`), nobody can sign in, so a local run needs them to reach the app.
 
 The code is in `backend/` (.NET 10 minimal API), `frontend/` (Angular on [lifekit-common](https://github.com/lifekit-hq/lifekit-common)), `pc-reader/` (the Node program that reads the shops the server cannot reach) and `docker/` (one image, the production compose project). The rules behind each behaviour are in [docs/decisions.md](docs/decisions.md), and the VPS runbook (secrets, first start, the tailnet address) in [docs/vps-setup.md](docs/vps-setup.md).
 
@@ -39,7 +39,6 @@ Tiers: production is in weekly use; experimental is built but not yet answering;
 | The Promotions view | frozen |
 | Loyalty cards as barcodes, numbers encrypted at rest | frozen |
 | Sign-in through the org identity provider | production |
-| Passkey sign-in and one-time invite links (being retired) | out of scope |
 | Your preferences (theme mode and seed colour) per account | production |
 | Lidl Plus receipts and coupons, once Lidl Plus is connected | experimental |
 | Tesco and Dunnes prices read from the owner's PC by `pc-reader` (being removed) | out of scope |

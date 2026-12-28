@@ -13,7 +13,6 @@ import {SessionStore} from '../../core/auth/session.store';
 import {ShellChromeService} from '../../core/shell/shell-chrome.service';
 import {APP_VERSION} from '../../core/version';
 import {LidlPlusSectionComponent} from './lidl-plus.section';
-import {PasskeysSectionComponent} from './passkeys.section';
 import {PriceRelaySectionComponent} from './price-relay.section';
 
 /**
@@ -27,7 +26,6 @@ import {PriceRelaySectionComponent} from './price-relay.section';
     ButtonComponent,
     LidlPlusSectionComponent,
     PageComponent,
-    PasskeysSectionComponent,
     PriceRelaySectionComponent,
     SettingsSectionComponent,
   ],
@@ -80,14 +78,11 @@ import {PriceRelaySectionComponent} from './price-relay.section';
       }
 
       <cmn-settings-section heading="Security" caption="Sign-in is handled by your lifekit account">
-        <p class="mb-cmn-3 text-cmn-sm text-text-secondary">
-          Sign-in is handled by your lifekit account.
-        </p>
-        <bk-passkeys-section />
+        <p class="text-cmn-sm text-text-secondary">Sign-in is handled by your lifekit account.</p>
       </cmn-settings-section>
 
       @if (session.isOwner()) {
-        <cmn-settings-section heading="People" caption="Who can use this basket">
+        <cmn-settings-section heading="People" caption="Who is in this basket">
           <cmn-button (clicked)="openPeople()" variant="secondary" icon="Users">
             Open People
           </cmn-button>

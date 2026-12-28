@@ -8,7 +8,7 @@ planning record so this repo carries its own reasons; the M1 section holds the c
 | # | Call | Effect on the code |
 |---|---|---|
 | Q1 | **Superseded 2026-11-12 (see "Org sign-in").** Her phone reaches basket over a **public Tailscale Funnel**, and the app does its own sign-in. | The app is on the open internet: sign-in, invite and write routes are hardened and rate limited (see M1 below). Funnel served HTTPS on port **10000** (443 stays with xui); *retired 2026-11-15, the address is now the tailnet `:3310`*. |
-| Q2 | **Superseded 2026-11-12 (see "Org sign-in"): basket signs in through the org Logto.** Sign-in is a **one-time invite link, then a passkey** (ASP.NET Core Identity, .NET 10). | No passwords anywhere. Invites last 24 hours, work once and are stored hashed. |
+| Q2 | **Superseded 2026-11-12 (see "Org sign-in"), and its passkeys and invites retired 2026-12-27 (see "Org sign-in only"): basket signs in through the org Logto.** Sign-in is a **one-time invite link, then a passkey** (ASP.NET Core Identity, .NET 10). | No passwords anywhere. Invites last 24 hours, work once and are stored hashed. |
 | Q3 | **One shared list.** Plan-a-shop is later a view of it, not a second list. | A single `list_item` table, no per-user lists. |
 | Q4 | A Lidl price is **this week's offer plus the last price paid**, shown with its date. | M3-M4. Lidl publishes no everyday prices online. |
 | Q5 | The **Lidl refresh token lives encrypted in basket's database**, seeded by one paste in Settings - **not in SOPS**. | M4. The token rotates, so a static SOPS file would go stale; ASP.NET Data Protection (keys already persisted for the cookie) is the intended encryption. SOPS still holds the deploy secrets. |
@@ -24,6 +24,7 @@ planning record so this repo carries its own reasons; the M1 section holds the c
   `Infrastructure`). M1 has no domain logic worth a separate assembly; split when M2 brings matching.
 - **Tables in M1:** the Identity tables (`users`, `roles`, `user_roles`, `user_claims`, `user_logins`, `user_tokens`,
   `role_claims`, `user_passkeys`), `list_item` and `invite`. Snake-case names. Nothing for prices yet.
+- **Retired 2026-12-27 (see "Org sign-in only"): passkey sign-in and invites are gone.** The bullets on passkey-only sign-in, the owner bootstrap and the invite tokens below are history.
 - **Passkey-only, no recovery in M1.** Identity's built-in passkey support (`MakePasskeyCreationOptionsAsync`,
   `PasskeySignInAsync`) does the WebAuthn work. A lost device is handled by the owner issuing a new invite; there is no
   "add another passkey" screen in M1. Synced passkeys (iCloud Keychain, Google Password Manager) cover the usual case.
@@ -68,7 +69,7 @@ planning record so this repo carries its own reasons; the M1 section holds the c
   succeeds and pulls that SHA, so the box builds nothing and needs no `NODE_AUTH_TOKEN`; a rollback is a deploy of an
   older SHA. The prod compose file has no `build:` block; `IMAGE_TAG` is required.
 - **Memory budget:** app container 256 MB, Postgres 192 MB (`shared_buffers=48MB`, 30 connections). Hangfire runs 2
-  workers; its only M1 job purges dead invites nightly at 04:30 Europe/Dublin.
+  workers.
 - **Polling, not SignalR or push.** The list must show the other person's changes, so it polls every 15 seconds while the
   page is visible (two people do not need SignalR); push belongs with a later milestone. M1 had no service worker; the
   shell-only one is "Offline shell and update prompt" below.
@@ -153,7 +154,31 @@ passkey accounts; the family sign-in pages (step A4, below) have landed, while t
   an account is unlinked (a locked-out one not counting), `linkRequired` on the session, a forged or foreign-issuer callback, the cookie names, the
   back channel, the logout URL with the hint, and the path off.
 
-## Several passkeys per person
+## Org sign-in only: passkeys and invites retired (2026-12-27, issues #224 and #225)
+
+Owner's call on the audit plan: basket signs in through the org account and nothing else, so the passkey and invite
+code went. Both accounts already sign in through the org Logto (two `user_logins` rows, provider `lifekit`), so no one
+was left using the passkeys or the invites.
+
+- **Every page and endpoint sits behind the org sign-in.** Removed: the passkey sign-in and registration endpoints,
+  `/api/passkeys`, `/api/invites`, `/api/auth/invite`, the passkey failure report, Settings > Passkeys, the People page's
+  invite controls, the `/join` page, the `/link-required` page and the `Auth:BootstrapToken` setting. The fleet's machine
+  identity (`FleetAgent:*`) is unchanged.
+- **Nobody can sign in without the provider.** The four `AUTH_OIDC_*` values that define it (authority, client id,
+  client secret, public base URL) are required in the compose file, so a deploy without them is refused rather than
+  starting an app nobody can reach. The backchannel stays optional.
+- **Existing accounts stay.** The same person signs in to the same account through the org login; lists, cards and
+  preferences are untouched. Linking works as in "Org sign-in" above: an email match links an account on its first org
+  sign-in, a linked account takes no second login, and a locked-out account never blocks creating a member. On
+  2026-12-28 the production database held two usable accounts, both with an org login (a read-only count).
+- **Tables stay, no migration.** `user_passkeys` and `invite` keep their mappings and rows. Dropping them waits for the
+  owner.
+- **Startup creates no account.** `FirstRunSetup` only migrates the database and seeds the roles. A fresh install's first
+  org sign-in creates a Member, and the owner role is granted once in the database; the steps are in `docs/vps-setup.md`
+  section 4, which also covers adding a household member.
+- **Scheduled cleanup removed.** The nightly invite cleanup job is gone; its stored schedule is removed at start-up.
+
+## Several passkeys per person (retired 2026-12-27, see "Org sign-in only")
 
 - **Settings > Passkeys** lists the signed-in person's passkeys (name, date added), adds another through the browser's
   passkey prompt (a new phone, a laptop) and removes one. It uses the existing `user_passkeys` table and Identity's
@@ -1214,8 +1239,7 @@ day. Builds on `LidlPlusConnectionService.AccessAsync`; the Lidl Plus offers (#1
   only on its own; since 2026-12-28 it can stand in for Lidl's price (see "Plan: Lidl's last paid price" below, which replaces the earlier
   rule that it never decides the best shop or the coverage). The Plan tab
   draws it from the section below (issue #14).
-- **It pulls on its own, nightly.** A recurring job runs at 05:00 Europe/Dublin (after the 03:00 price read and the 04:30 invite
-  cleanup) and does nothing until Lidl Plus is connected. There is no endpoint or Settings button to pull on demand: Settings is
+- **It pulls on its own, nightly.** A recurring job runs at 05:00 Europe/Dublin (after the 03:00 price read) and does nothing until Lidl Plus is connected. There is no endpoint or Settings button to pull on demand: Settings is
   already drawn connected in the screen baselines, and a button there would change them for a route nobody needs once the nightly job
   has run; add one if the first pull wants watching.
 - **A pull is idempotent and polite.** It reads every page of the list (a page of known receipts says nothing about older ones, which
@@ -2750,7 +2774,7 @@ one combined catalog API). This is the PC half of it that did not exist: the wal
 
 Two things waited on a person or on the next night and nothing outside the app could see them: proposals nobody has confirmed or rejected on
 the match sheet, and a nightly job that failed (the price pull and the Lidl catalog sweep are `[AutomaticRetry(Attempts = 0)]`, so a failure is
-one log line and a quiet wait for the next night; invite cleanup, Lidl receipts and Lidl coupons keep Hangfire's default of 10 retries, so a
+one log line and a quiet wait for the next night; Lidl receipts and Lidl coupons keep Hangfire's default of 10 retries, so a
 failing run sits in Scheduled between attempts for some hours before it lands in Failed). Per-shop catalog staleness (`CatalogHealth`) is also in-app only; it is not part of this change.
 
 - **One read-only command.** `dotnet Basket.Api.dll fleet-queue [--review-hours N] [--failed-hours N]` prints one JSON line,

@@ -12,7 +12,6 @@ async function open(page: Page): Promise<() => number> {
     return r.fulfill({json: {items: []}});
   });
   await page.route('**/api/members', r => r.fulfill({json: []}));
-  await page.route('**/api/invites', r => r.fulfill({json: []}));
   await page.goto('/list');
   await expect(page.locator('html')).toHaveAttribute('data-bk-mounted', '');
   await expect.poll(() => listCalls).toBe(1);

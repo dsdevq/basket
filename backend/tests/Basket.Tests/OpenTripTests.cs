@@ -105,7 +105,7 @@ public sealed class OpenTripTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var (her, _) = await factory.MemberAsync(owner, "Her");
+        var (her, _) = await factory.MemberAsync("Her");
         var milk = await SeedMilkAtLidlAsync(factory);
         var line = await PickAsync(owner, milk, null);
         await TickAsync(owner, line);
@@ -164,7 +164,7 @@ public sealed class OpenTripTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var (her, _) = await factory.MemberAsync(owner, "Her");
+        var (her, _) = await factory.MemberAsync("Her");
         var lines = new List<Guid>();
         foreach (var text in new[] { "a", "b", "c", "d", "e", "f" })
         {

@@ -15,7 +15,7 @@ const REGISTRATION_DELAY_MS = 30_000;
  * Angular's service worker for the app shell only (`ngsw-config.json` has no data groups). Registers in the
  * production build once the app is stable, so first paint is never delayed; `ng serve` has no worker.
  * `AppUpdateService` is created at start-up so a "new version ready" event is not missed on a page that has
- * no update prompt (sign-in, join).
+ * no update prompt (sign-in).
  */
 export function provideAppServiceWorker(): EnvironmentProviders {
   return makeEnvironmentProviders([

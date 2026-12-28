@@ -28,7 +28,7 @@ function childFor(path: string): Route | undefined {
     : children.find(route => route.path === child.redirectTo);
 }
 
-/** The page to hold while the first navigation resolves; null for sign-in, invite and the like (not signed-in pages). */
+/** The page to hold while the first navigation resolves; null for sign-in and the like (not signed-in pages). */
 export function pendingPage(path: string): PendingPage | null {
   const clean = path.split(/[?#]/)[0].replace(/^\/+|\/+$/g, '');
   const title = childFor(clean)?.title;

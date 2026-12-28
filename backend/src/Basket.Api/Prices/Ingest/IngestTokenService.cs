@@ -10,9 +10,9 @@ public static class IngestTokens
     public const int MaxLength = 128;
 
     /// <summary>256 random bits, base64url, behind a fixed prefix so a leaked one is recognisable.</summary>
-    public static string Generate() => Prefix + InviteTokens.Generate();
+    public static string Generate() => Prefix + OpaqueTokens.Generate();
 
-    public static string Hash(string token) => InviteTokens.Hash(token);
+    public static string Hash(string token) => OpaqueTokens.Hash(token);
 
     /// <summary>The token in an <c>Authorization: Bearer</c> header, or null when there is none.</summary>
     public static string? FromHeader(string? header)

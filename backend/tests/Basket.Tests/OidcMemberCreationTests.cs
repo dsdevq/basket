@@ -11,7 +11,7 @@ namespace Basket.Tests;
 
 /// <summary>
 /// Sign-in by a provider person who has no account yet. Creating a Member is only allowed while every account already has a provider
-/// login, so this class's app never holds a passkey-only account (the linking class is the one that does).
+/// login, so this class's app never holds an account without one (OidcUnlinkableAccountTests holds one).
 /// </summary>
 public sealed class OidcMemberCreationTests(OidcBasketFactory factory) : OidcTestBase(factory), IClassFixture<OidcBasketFactory>
 {

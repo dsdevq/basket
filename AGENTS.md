@@ -49,7 +49,7 @@ basket is public and meant for other people too. Design features and architectur
 Their merge waits for the owner's click, whatever the checks say:
 
 - `docker/.env.sops`, `.sops.yaml`, `docker/deploy.sh`: secrets and the deploy that decrypts them.
-- `backend/src/Basket.Api/Auth/`: sign-in, passkeys and invites.
+- `backend/src/Basket.Api/Auth/`: sign-in through the org account (OIDC), and the fleet's machine identity.
 - `backend/src/Basket.Api/Data/Migrations/`: a destructive migration (the migrations themselves are additive, see Gotchas).
 - `frontend/e2e/screens.spec.ts-snapshots/*-linux.png`: the look of a screen; CODEOWNERS asks the owner's review.
 

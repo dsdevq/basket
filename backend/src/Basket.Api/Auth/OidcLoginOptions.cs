@@ -1,10 +1,10 @@
 namespace Basket.Api.Auth;
 
 /// <summary>
-/// Sign-in through the org identity provider (Logto), bound from <c>Auth:Oidc</c> and shaped like finance-sentry's. The
-/// whole path is off until <see cref="Authority"/>, <see cref="ClientId"/>, <see cref="ClientSecret"/> and
-/// <see cref="PublicBaseUrl"/> are all set (see <see cref="IsConfigured"/>): nothing is registered, the endpoints answer
-/// 404 and sign-in stays passkey-only, exactly as before.
+/// Sign-in through the org identity provider (Logto), bound from <c>Auth:Oidc</c> and shaped like finance-sentry's. It is the
+/// only way in: the whole path is off until <see cref="Authority"/>, <see cref="ClientId"/>, <see cref="ClientSecret"/> and
+/// <see cref="PublicBaseUrl"/> are all set (see <see cref="IsConfigured"/>), and until then the endpoints answer 404 and nobody
+/// can sign in.
 /// </summary>
 public sealed class OidcLoginOptions
 {
@@ -24,12 +24,6 @@ public sealed class OidcLoginOptions
 
     /// <summary>The SPA page a refused sign-in lands on.</summary>
     public const string AccessDeniedPath = "/access-denied";
-
-    /// <summary>
-    /// The SPA page a sign-in lands on when the person holds the app role but some basket account has no provider login yet: it asks
-    /// them to open basket on the phone they already use, or sign in with their passkey, first.
-    /// </summary>
-    public const string LinkRequiredPath = "/link-required";
 
     /// <summary>The SPA page a failed sign-in, and a finished sign-out, land on.</summary>
     public const string SignInPath = "/sign-in";
@@ -86,9 +80,6 @@ public sealed class OidcLoginOptions
 
     /// <summary>Where a sign-in the app refuses (no account and no app role, or an unverified email) sends the browser.</summary>
     public string AccessDeniedUrl => PublicBaseUrl.TrimEnd('/') + AccessDeniedPath;
-
-    /// <summary>Where a sign-in that must link an existing account first sends the browser.</summary>
-    public string LinkRequiredUrl => PublicBaseUrl.TrimEnd('/') + LinkRequiredPath;
 
     /// <summary>Whether the provider's role claims grant this app (<see cref="RequiredRole"/>).</summary>
     public bool GrantsApp(IEnumerable<string> roles) =>
