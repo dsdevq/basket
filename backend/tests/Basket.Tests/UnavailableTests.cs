@@ -34,7 +34,7 @@ public sealed class UnavailableTests
     /// <summary>Whole milk on the Shelf, priced at Lidl only today, so the plan names Lidl as its shop.</summary>
     private static async Task<Guid> PickMilkAsync(BasketFactory factory, HttpClient client)
     {
-        var today = PriceRecorder.DublinDay(factory.Clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(factory.Clock.GetUtcNow());
         var milk = await factory.WithDb(async db =>
         {
             var by = await db.Users.Select(u => u.Id).FirstAsync();

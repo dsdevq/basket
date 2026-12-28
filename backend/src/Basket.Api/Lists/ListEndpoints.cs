@@ -474,7 +474,7 @@ public static class ListEndpoints
         Store? chosen = null;
         if (request?.Store is not null)
         {
-            if (!Stores.TryParse(request.Store, out var parsed))
+            if (!Stores.TryParseListed(request.Store, out var parsed))
             {
                 return Results.Json(new { error = "store_unknown", message = "basket does not know that shop." }, statusCode: 400);
             }
