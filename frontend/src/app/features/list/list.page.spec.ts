@@ -7,7 +7,7 @@ import {SessionStore} from '../../core/auth/session.store';
 import {HabitsApi} from '../habits/habits.api';
 import type {Habit} from '../habits/habits.model';
 import {PricesApi} from '../prices/prices.api';
-import type {Product, ProductStore} from '../prices/prices.model';
+import type {AliasProposal, Product, ProductStore} from '../prices/prices.model';
 import {ListApi} from './list.api';
 import type {ListItem} from './list.model';
 import {ListPage} from './list.page';
@@ -62,7 +62,11 @@ interface Harness {
     addProduct: ReturnType<typeof vi.fn>;
     markUnavailable: ReturnType<typeof vi.fn>;
     clearUnavailable: ReturnType<typeof vi.fn>;
+    linkProduct: ReturnType<typeof vi.fn>;
+    rejectSuggestion: ReturnType<typeof vi.fn>;
+    read: ReturnType<typeof vi.fn>;
   };
+  readonly pricesApi: {rejectAliasProposal: ReturnType<typeof vi.fn>};
   readonly habitsApi: {all: ReturnType<typeof vi.fn>};
   readonly toast: {info: ReturnType<typeof vi.fn>};
   readonly dialog: {confirm: ReturnType<typeof vi.fn>};
@@ -77,7 +81,8 @@ function habit(productId: string, name: string, boughtIn: number, usual = true):
 async function render(
   items: ListItem[],
   habits: Habit[] = [],
-  products: Product[] = []
+  products: Product[] = [],
+  proposals: AliasProposal[] = []
 ): Promise<Harness> {
   const api = {
     items: vi.fn().mockResolvedValue(items),
@@ -92,6 +97,18 @@ async function render(
       ),
     markUnavailable: vi.fn(),
     clearUnavailable: vi.fn(),
+    linkProduct: vi
+      .fn()
+      .mockImplementation((id: string, productId: string) =>
+        Promise.resolve(item(id, 'linked', {productId}))
+      ),
+    rejectSuggestion: vi.fn().mockResolvedValue(undefined),
+    read: vi.fn().mockResolvedValue({text: '', quantity: null, note: null, matches: []}),
+  };
+  const pricesApi = {
+    all: vi.fn().mockResolvedValue({products, stores: []}),
+    aliasProposals: vi.fn().mockResolvedValue({proposals}),
+    rejectAliasProposal: vi.fn().mockResolvedValue(undefined),
   };
   const habitsApi = {all: vi.fn().mockResolvedValue(habits)};
   const toast = {error: vi.fn(), info: vi.fn(), success: vi.fn()};
@@ -103,7 +120,7 @@ async function render(
       {provide: HabitsApi, useValue: habitsApi},
       {provide: CmnDrawerService, useValue: drawer},
       {provide: CmnDialogService, useValue: dialog},
-      {provide: PricesApi, useValue: {all: vi.fn().mockResolvedValue({products, stores: []})}},
+      {provide: PricesApi, useValue: pricesApi},
       {provide: ToastService, useValue: toast},
       {
         provide: SessionStore,
@@ -119,6 +136,7 @@ async function render(
     fixture,
     api,
     habitsApi,
+    pricesApi,
     toast,
     dialog,
     drawer,
@@ -609,6 +627,109 @@ describe('ListPage', () => {
       await settle(h.fixture);
 
       expect(h.toast.info).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('Is this a Shelf product?', () => {
+    const milk = product('milk', 'Whole Milk');
+    const typedMilk = item('t1', 'молоко', {suggestion: {productId: 'milk', name: 'Whole Milk'}});
+
+    function ask(h: Harness): HTMLElement | null {
+      return h.host.querySelector<HTMLElement>('[data-testid="is-this"]');
+    }
+
+    function press(h: Harness, name: string): void {
+      [...(ask(h)?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+        .find(button => button.textContent?.trim() === name)
+        ?.click();
+    }
+
+    it('asks on a typed line the server reads as a product, and Yes links it and keeps the words', async () => {
+      const h = await render([typedMilk], [], [milk]);
+
+      expect(ask(h)?.textContent).toContain('Is this Whole Milk?');
+      press(h, 'Yes');
+      await settle(h.fixture);
+
+      expect(h.api.linkProduct).toHaveBeenCalledWith('t1', 'milk', true);
+      expect(ask(h)).toBeNull();
+    });
+
+    it('keeps the line as typed on No and does not ask again', async () => {
+      const h = await render([typedMilk], [], [milk]);
+
+      press(h, 'No');
+      await settle(h.fixture);
+
+      expect(h.api.rejectSuggestion).toHaveBeenCalledWith('молоко', 'milk');
+      expect(h.api.linkProduct).not.toHaveBeenCalled();
+      expect(ask(h)).toBeNull();
+      expect(h.host.textContent).toContain('молоко');
+    });
+
+    it('asks the same way about a receipt pair on a line the server has no reading for', async () => {
+      const pair: AliasProposal = {
+        text: 'Молоко',
+        productId: 'milk',
+        productName: 'Whole Milk',
+        trips: 2,
+        lastSeen: '2026-12-20',
+      };
+      const h = await render([item('t2', 'молоко')], [], [milk], [pair]);
+
+      expect(ask(h)?.textContent).toContain('Is this Whole Milk?');
+      press(h, 'No');
+      await settle(h.fixture);
+
+      expect(h.pricesApi.rejectAliasProposal).toHaveBeenCalledWith(pair);
+    });
+
+    it('does not ask about a line already linked or ticked', async () => {
+      const h = await render(
+        [
+          item('t3', 'milk', {
+            productId: 'milk',
+            suggestion: {productId: 'milk', name: 'Whole Milk'},
+          }),
+          item('t4', 'bread', {checked: true, suggestion: {productId: 'milk', name: 'Whole Milk'}}),
+        ],
+        [],
+        [milk]
+      );
+
+      expect(ask(h)).toBeNull();
+    });
+
+    it('repeats the question in the line sheet, where Yes links', async () => {
+      const h = await render([typedMilk], [], [milk]);
+      h.drawer.open.mockReturnValueOnce({afterClosed: () => of('yes')});
+
+      h.host.querySelector<HTMLElement>('button[aria-label="More for молоко"]')?.click();
+      await settle(h.fixture);
+
+      const [, options] = h.drawer.open.mock.calls[0] as [unknown, {data: {question: string}}];
+      expect(options.data.question).toBe('Whole Milk');
+      expect(h.api.linkProduct).toHaveBeenCalledWith('t1', 'milk', true);
+    });
+
+    it('shows what basket reads while typing: the quantity, the note and the product that fits', async () => {
+      const h = await render([], [], [milk]);
+      h.api.read.mockResolvedValue({
+        text: 'молоко',
+        quantity: 2,
+        note: '1 л',
+        matches: [{productId: 'milk', name: 'Whole Milk', kind: 'likely'}],
+      });
+
+      await typeText(h, 'молоко 2 шт 1 л');
+
+      await vi.waitFor(() => {
+        h.fixture.detectChanges();
+        const read = h.host.querySelector('[data-testid="reading"]');
+        expect(read?.textContent).toContain('Quantity 2');
+        expect(read?.textContent).toContain('Note: 1 л');
+      });
+      expect(h.host.textContent).toContain('Whole Milk');
     });
   });
 

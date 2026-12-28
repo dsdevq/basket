@@ -5,6 +5,7 @@ import {CmnWhatsNewService} from '@lifekit-hq/ui';
 import {AuthApi} from '../../core/auth/auth.api';
 import {SessionStore} from '../../core/auth/session.store';
 import {ShellChromeService} from '../../core/shell/shell-chrome.service';
+import {HouseholdApi} from './household.api';
 import {LidlCouponsApi} from './lidl-coupons.api';
 import {LidlPlusApi} from './lidl-plus.api';
 import {SettingsPage} from './settings.page';
@@ -21,6 +22,7 @@ function render(role: 'owner' | 'member') {
     providers: [
       provideRouter([]),
       {provide: AuthApi, useValue: {}},
+      {provide: HouseholdApi, useValue: {read: pending}},
       {provide: LidlPlusApi, useValue: {status: pending}},
       {provide: LidlCouponsApi, useValue: {list: pending}},
       {provide: SessionStore, useValue: sessionStub(role)},

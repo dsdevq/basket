@@ -2985,7 +2985,7 @@ currency, time zone or shop is written into the core.
   one core.
 - **Where it is written.** `AGENTS.md` (Generic core) states the rule for contributors. `VISION.md` now says basket serves one
   household today and is built so any household can run its own copy, and no longer resists other households.
-- **Not yet.** The folder where a language pack plugs in is named here once that part has merged. The region's folder is below.
+- **Where they plug in.** A language pack is a folder under `backend/src/Basket.Api/Language/Packs/`; the region's folder is below.
 
 ## Region: one plugin for the time zone, currency, culture and shops (2026-12-28, part of the generic core)
 
@@ -3052,3 +3052,42 @@ both the line and the fact that the shop did not have it. It is now marked unava
   unavailable where; the records are kept for that.
 - **Screens.** The List and History mocks gain an unavailable line, so the `list` and `history` baselines change; the Linux images
   are re-rendered by the Update screen baselines workflow on the branch. `e2e/unavailable-flow.spec.ts` covers the flow on a phone.
+
+## Typed list words, in any language, become Shelf products (2026-12-28, BASK-52 part adding)
+
+The household types list lines in its own language while every Shelf product is named in English. basket reads those words without a
+model inside the app (Q6: a person confirms every match) and without a language built into its core, since the repository is public
+and meant for other households too. The BASK-52 answers: adding is "suggest" (keep the free-text composer, suggest while typing, ask
+on the line); the matcher is the household's own words plus a language pack, and "Guess" is another part. Pick (a Shelf search sheet)
+and message (a paste box) were not chosen and are not built.
+
+- **The core names no language, shop or region.** `Language/TextFold` folds letter case, accents, apostrophes and Unicode forms
+  (compatibility forms composed first), for any script: Latin and Greek lose accents, Cyrillic keeps its letters (Ukrainian й and ї
+  are not accented и and і) and loses only the stress mark, and the marks of other scripts (Devanagari vowel signs) stay because they
+  change a word. `ProductAliases.Normalize` is this fold, so a confirmed name compares the same way the matcher reads words.
+- **A language pack is a folder.** `Language/Packs/<id>/pack.json`, embedded by a wildcard in `Basket.Api.csproj`, holds the
+  language's grocery words mapped to English words of a product name (`words`), its weight and volume words (`amounts`), its count
+  words (`counts`) and its inflection `endings`. A pack holds public grocery words only, never a household's own lines. Adding a
+  language is adding a folder; no code changes (`LanguageTests` builds a French pack from a `PackFile` to show it). Shipped: `en`
+  (unit and count words) and `uk` (Ukrainian, the first language pack).
+- **Packs are on by a household setting.** One row in the new table `household_setting` (migration `20261228100000_HouseholdSetting`,
+  additive) holds the enabled pack ids; a household that never chose has `en` only. `GET` and `PUT /api/household-settings` read and
+  set them; the response also names the region (Ireland until the region setting exists). Settings, under More, lists the region and
+  the packs with a tick each.
+- **An amount goes to the note, a count to the quantity.** A number then a unit word ("2 kg", "2 кг") is an amount and becomes the
+  note; a number then a count word ("2 pcs", "2 шт", "2 пачки") becomes the quantity (1 to 99). A line with nothing taken out stays
+  exactly as typed. Words that name nothing of the product go to the note once a product fits.
+- **Matching.** Each typed word is the English words the enabled packs give it, or itself; typed words and product names (and
+  confirmed names) are cut to a stem with the packs' endings and compared. A product fits when at least half the typed words are in
+  one of its names. A confirmed name that equals the whole line is **known**: the line links on Add, with Undo, as before. One
+  product fitting clearly better than the rest is **likely**: the line is added as typed and asks "Is this <product>?". Products
+  fitting equally are **possible**: offered while typing, never asked about. A product's own name alone is likely, not known, so
+  two products that read alike are never linked unasked.
+- **Yes and No.** Yes is `PUT /api/list/items/{id}/product` with `remember`: it links and saves the words as an alias (at most 20 a
+  product, as before). No is `POST /api/alias-proposals/reject` for the words and product: the line stays as typed and the pair is
+  never asked again. The question shows on the line and in its "more" sheet. A receipt pair from `GET /api/alias-proposals` is asked
+  the same way on a line whose words equal the pair's.
+- **While typing**, `GET /api/list/interpret?text=` returns what basket reads (text, quantity, note and up to three products); the
+  composer shows it under "basket reads".
+- **Aliases saved before this change** keep the lowercase-only key they were saved with, which equals the new fold for any name with
+  no accent or apostrophe; production held none when this was written.
