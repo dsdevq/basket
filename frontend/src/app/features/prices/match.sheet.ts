@@ -13,10 +13,15 @@ import {PricesStore} from './prices.store';
 export interface MatchSheetData {
   readonly product: Product;
   readonly entry: ProductStore;
+  /** Close the sheet once the product has no suggestions left, so a caller can move on to the next question. */
+  readonly closeWhenDone?: boolean;
 }
 
-/** `paste`: the person would rather paste the page's address than answer the suggestions. */
-export type MatchSheetResult = 'paste';
+/**
+ * `paste`: the person would rather paste the page's address than answer the suggestions.
+ * `answered`: a yes, or a no on the last suggestion when the sheet was opened with `closeWhenDone`.
+ */
+export type MatchSheetResult = 'paste' | 'answered';
 
 function basisText(basis: MatchBasis): string {
   switch (basis) {
@@ -167,9 +172,14 @@ export class MatchSheetComponent implements OnInit {
     }
     if (yes) {
       // The page is the product's equivalent now and the shop's other suggestions are settled.
-      this.ref.close();
+      this.ref.close('answered');
       return;
     }
-    this.candidates.update(list => (list ?? []).filter(other => other.id !== candidate.id));
+    const left = (this.candidates() ?? []).filter(other => other.id !== candidate.id);
+    if (!left.length && this.data.closeWhenDone) {
+      this.ref.close('answered');
+      return;
+    }
+    this.candidates.set(left);
   }
 }

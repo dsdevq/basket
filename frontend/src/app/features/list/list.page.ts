@@ -30,9 +30,16 @@ import {firstValueFrom, fromEvent, interval} from 'rxjs';
 
 import {ComposerBarComponent} from '../../core/shell/composer-bar.component';
 import {HabitsStore} from '../habits/habits.store';
+import {
+  MatchSheetComponent,
+  type MatchSheetData,
+  type MatchSheetResult,
+} from '../prices/match.sheet';
 import {STORE_NAMES} from '../prices/price-format';
-import type {Product, StoreId} from '../prices/prices.model';
+import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 import {PricesStore} from '../prices/prices.store';
+import {StoreLinkSheetComponent} from '../prices/store-link.sheet';
+import {toCheckRows} from '../prices/to-check';
 import {shelfTiles} from '../shelf/shelf-format';
 import {type ItemAction, ItemActionsSheetComponent} from './item-actions.sheet';
 import {exactAlias, matchedAlias, productMatches} from './link-format';
@@ -99,6 +106,16 @@ const SUGGESTIONS_SHOWN = 4;
             icon="ShoppingBasket"
             message="Nothing on the list"
           />
+        }
+        @if (aldiQuestions().length; as waiting) {
+          <cmn-list-section heading="To check" card data-testid="to-check">
+            <cmn-list-item-row
+              [label]="aldiQuestions()[0].product.name"
+              [sublabel]="'Same product at Aldi? · ' + waitingText(waiting)"
+              [action]="true"
+              (activated)="answerAldi()"
+            />
+          </cmn-list-section>
         }
         @if (store.toBuy().length) {
           <cmn-list-section [heading]="'To buy · ' + store.toBuy().length" card>
@@ -245,6 +262,13 @@ export class ListPage implements OnInit {
       .slice(0, USUAL_SHOWN);
   });
 
+  /** Aldi's suggested pages nobody has answered, the most-bought product first: the questions the To check row asks. */
+  protected readonly aldiQuestions = computed(() =>
+    toCheckRows(this.prices.products(), this.habits.byProduct()).filter(
+      row => row.entry.store === 'aldi'
+    )
+  );
+
   protected readonly emptyBody = 'Add the first thing you need. Everyone on the list sees it.';
 
   /** The store's load state in the words `cmn-async-state` takes. */
@@ -346,6 +370,40 @@ export class ListPage implements OnInit {
       this.toast.info(`Added as ${product.name}`, {
         action: {label: 'Undo', run: () => this.remove(line)},
       });
+    }
+  }
+
+  protected waitingText(count: number): string {
+    return count === 1 ? '1 product waits' : `${count} products wait`;
+  }
+
+  /**
+   * Opens the match sheet for the most-bought product with Aldi proposals. After a yes, or a no on its last proposal, the sheet
+   * moves on to the next such product; closing it any other way returns to the list.
+   */
+  protected async answerAldi(): Promise<void> {
+    for (let row = this.aldiQuestions()[0]; row; row = this.aldiQuestions()[0]) {
+      const {product, entry} = row;
+      const ref = this.drawer.open<MatchSheetResult, MatchSheetData>(MatchSheetComponent, {
+        title: `${product.name} at ${entry.name}`,
+        data: {product, entry, closeWhenDone: true},
+        mode: 'sheet',
+      });
+      const result = await firstValueFrom(ref.afterClosed(), {defaultValue: undefined});
+      if (result === 'paste') {
+        this.drawer.open<boolean, {product: Product; entry: ProductStore}>(
+          StoreLinkSheetComponent,
+          {
+            title: `${product.name} at ${entry.name}`,
+            data: {product, entry},
+            mode: 'sheet',
+          }
+        );
+        return;
+      }
+      if (result !== 'answered') {
+        return;
+      }
     }
   }
 

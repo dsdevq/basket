@@ -7,7 +7,7 @@ import {SessionStore} from '../../core/auth/session.store';
 import {HabitsApi} from '../habits/habits.api';
 import type {Habit} from '../habits/habits.model';
 import {PricesApi} from '../prices/prices.api';
-import type {Product} from '../prices/prices.model';
+import type {Product, ProductStore} from '../prices/prices.model';
 import {ListApi} from './list.api';
 import type {ListItem} from './list.model';
 import {ListPage} from './list.page';
@@ -518,6 +518,60 @@ describe('ListPage', () => {
       await settle(h.fixture);
 
       expect(h.toast.info).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('To check', () => {
+    function shop(store: 'aldi' | 'lidl', candidates: number): ProductStore {
+      return {
+        store,
+        name: store === 'aldi' ? 'Aldi' : 'Lidl',
+        readBy: 'nightly',
+        listing: null,
+        price: null,
+        lastPaid: null,
+        candidates,
+      };
+    }
+    const milk: Product = {id: 'milk', name: 'Whole milk 2L', stores: [shop('aldi', 2)]};
+    const eggs: Product = {id: 'eggs', name: 'Free range eggs', stores: [shop('aldi', 1)]};
+    const bread: Product = {id: 'bread', name: 'Sliced bread', stores: [shop('lidl', 3)]};
+    const habits = [
+      habit('milk', 'Whole milk 2L', 9, false),
+      habit('eggs', 'Free range eggs', 4, false),
+    ];
+
+    it('asks for the most-bought product with Aldi proposals, with how many products wait', async () => {
+      const h = await render([], habits, [eggs, bread, milk]);
+
+      const section = h.host.querySelector('[data-testid="to-check"]');
+      expect(section?.textContent).toContain('Whole milk 2L');
+      expect(section?.textContent).toContain('Same product at Aldi?');
+      expect(section?.textContent).toContain('2 products wait');
+      expect(section?.textContent).not.toContain('Sliced bread');
+    });
+
+    it('is absent when no product has open Aldi proposals', async () => {
+      const h = await render([], habits, [bread]);
+
+      expect(h.host.querySelector('[data-testid="to-check"]')).toBeNull();
+    });
+
+    it('opens the match sheet for Aldi and moves to the next product after an answer, then stops on close', async () => {
+      const h = await render([], habits, [eggs, milk]);
+      h.drawer.open
+        .mockReturnValueOnce({afterClosed: () => of('answered')})
+        .mockReturnValueOnce({afterClosed: () => of(undefined)});
+
+      h.host.querySelector<HTMLElement>('[data-testid="to-check"] button')?.click();
+      await settle(h.fixture);
+
+      expect(h.drawer.open).toHaveBeenCalledTimes(2);
+      const [, first] = h.drawer.open.mock.calls[0] as [
+        unknown,
+        {data: {product: Product; entry: ProductStore}},
+      ];
+      expect([first.data.product.id, first.data.entry.store]).toEqual(['milk', 'aldi']);
     });
   });
 });
