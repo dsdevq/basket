@@ -254,7 +254,7 @@ public sealed class ReceiptNamePromotionTests
         await ConnectedOwnerAsync(factory);
         factory.Receipts
             .Add(Receipt("R-1", Monday, 1.03m, Weighed("Bananas", 0.612m, 1.69m)))
-            .Add(Receipt("R-2", Monday.AddDays(3), 1.52m, Weighed("Bananas", 0.9m, 1.69m)));
+            .Add(Receipt("R-2", Monday.AddHours(2), 1.52m, Weighed("Bananas", 0.9m, 1.69m)));
 
         await PullAsync(factory);
 
