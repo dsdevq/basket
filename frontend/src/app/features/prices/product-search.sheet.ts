@@ -14,11 +14,11 @@ import {
   TagComponent,
 } from '@lifekit-hq/ui';
 
+import {shopName, shownShops} from '../../core/region/region';
 import {CatalogApi} from '../catalog/catalog.api';
 import type {CatalogItem, CatalogSearchResponse} from '../catalog/catalog.model';
 import {catalogDetail, catalogPrice} from '../catalog/catalog-format';
 import {ListPhotoComponent} from '../list/list-photo.component';
-import {SHOWN_STORES, STORE_NAMES} from './price-format';
 import type {StoreId} from './prices.model';
 import {PricesStore} from './prices.store';
 
@@ -26,11 +26,6 @@ import {PricesStore} from './prices.store';
 const MIN_QUERY = 2;
 
 type ShopFilter = 'all' | StoreId;
-
-const SHOP_OPTIONS: readonly SegmentedOption[] = [
-  {value: 'all', label: 'All'},
-  ...SHOWN_STORES.map(value => ({value, label: STORE_NAMES[value]})),
-];
 
 export interface ProductSearchData {
   /** What was already typed in the add box; it becomes the first search. */
@@ -121,7 +116,10 @@ export class ProductSearchSheetComponent {
   protected readonly ref = inject<CmnDrawerRef<boolean>>(CmnDrawerRef);
   protected readonly store = inject(PricesStore);
 
-  protected readonly shops: SegmentedOption[] = [...SHOP_OPTIONS];
+  protected readonly shops: SegmentedOption[] = [
+    {value: 'all', label: 'All'},
+    ...shownShops().map(value => ({value, label: shopName(value)})),
+  ];
   protected readonly query = new FormControl(this.data.query, {nonNullable: true});
   protected readonly form = new FormGroup({query: this.query});
   protected readonly shop = signal<ShopFilter>('all');
@@ -138,7 +136,7 @@ export class ProductSearchSheetComponent {
   }
 
   protected selectShop(value: string): void {
-    this.shop.set(value as ShopFilter);
+    this.shop.set(value);
     if (this.response() || this.query.value.trim().length >= MIN_QUERY) {
       void this.search();
     }

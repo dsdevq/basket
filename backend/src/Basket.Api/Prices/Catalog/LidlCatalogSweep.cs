@@ -300,8 +300,6 @@ public sealed class LidlCatalogJob(IServiceScopeFactory scopes, TimeProvider clo
 {
     public const string Id = "lidl-catalog-sweep";
 
-    private static readonly TimeZoneInfo Dublin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin");
-
     [AutomaticRetry(Attempts = 0)]
     [DisableConcurrentExecution(timeoutInSeconds: 3600)]
     public async Task RunAsync(CancellationToken ct)
@@ -353,5 +351,5 @@ public sealed class LidlCatalogJob(IServiceScopeFactory scopes, TimeProvider clo
             Id,
             job => job.RunAsync(CancellationToken.None),
             "30 3 * * *",
-            new RecurringJobOptions { TimeZone = Dublin });
+            new RecurringJobOptions { TimeZone = RegionRegistry.Active.TimeZone });
 }

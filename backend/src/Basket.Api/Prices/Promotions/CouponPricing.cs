@@ -101,7 +101,7 @@ public static partial class CouponPricing
             return $"{percent.ToString("0.##", CultureInfo.InvariantCulture)}% off";
         }
 
-        return PromoText.ParseAmountOff(text) is { } amount ? $"{OfferCalculator.Euro(amount)} off" : "off";
+        return PromoText.ParseAmountOff(text) is { } amount ? $"{OfferCalculator.Money(amount)} off" : "off";
     }
 
     /// <summary>The lower-case words of a text that say something: no sizes or other numbers, no short words, no filler.</summary>

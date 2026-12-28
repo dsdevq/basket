@@ -6,7 +6,7 @@ import type {ListItem} from '../list/list.model';
 import {ListStore} from '../list/list.store';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 import {CompareSheetComponent} from './compare.sheet';
-import {dublinToday} from './compare-format';
+import {regionToday} from './compare-format';
 
 function entry(store: StoreId, observedOn: string | null, linked = true): ProductStore {
   return {
@@ -62,7 +62,7 @@ function line(id: string, store: StoreId | null): ListItem {
 async function render(
   onList: ListItem[] = [],
   setProductStore = vi.fn().mockResolvedValue(true),
-  stores: ProductStore[] = [entry('lidl', dublinToday()), entry('aldi', '2000-01-01')]
+  stores: ProductStore[] = [entry('lidl', regionToday()), entry('aldi', '2000-01-01')]
 ) {
   const ref = {close: vi.fn()};
   const product: Product = {
@@ -121,7 +121,7 @@ describe('CompareSheetComponent', () => {
 
   it('fades the shop with no page, and no other', async () => {
     const {rows} = await render([], undefined, [
-      entry('lidl', dublinToday()),
+      entry('lidl', regionToday()),
       entry('aldi', null, false),
     ]);
 
@@ -134,7 +134,7 @@ describe('CompareSheetComponent', () => {
 
   it('makes every shop with something to choose a button and leaves the shop with no page inert', async () => {
     const {rows} = await render([], undefined, [
-      entry('lidl', dublinToday()),
+      entry('lidl', regionToday()),
       entry('aldi', null, false),
     ]);
 

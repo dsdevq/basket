@@ -13,18 +13,17 @@ public static class ScorecardEndpoints
 
     private static async Task<ScorecardResponse> Load(AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        var today = PriceRecorder.DublinDay(clock.GetUtcNow());
-        // Trips are cut at Dublin midnight of the window's first day, the day prices are filed on.
+        var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
+        // Trips are cut at local midnight of the window's first day, the day prices are filed on.
         var from = ScorecardBuilder.WindowStart(today);
-        var dublin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin");
-        var cutoff = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(from.ToDateTime(TimeOnly.MinValue), dublin), TimeSpan.Zero);
+        var cutoff = RegionRegistry.Active.StartOfDay(from);
         var rows = await db.Trips.AsNoTracking().Closed().Where(t => t.ClosedAt >= cutoff).ToListAsync(ct);
         var tripIds = rows.Select(t => t.Id).ToList();
         var items = (await db.TripItems.AsNoTracking().Where(i => tripIds.Contains(i.TripId)).Select(i => new { i.TripId, i.ProductId }).ToListAsync(ct))
             .ToLookup(i => i.TripId);
         var trips = rows
             .Select(t => new ScorecardTrip(
-                PriceRecorder.DublinDay(t.ClosedAt!.Value),
+                RegionRegistry.Active.DayOf(t.ClosedAt!.Value),
                 items[t.Id].Count(),
                 items[t.Id].Where(i => i.ProductId != null).Select(i => i.ProductId!.Value).ToList()))
             .ToList();

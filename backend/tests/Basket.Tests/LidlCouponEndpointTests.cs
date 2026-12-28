@@ -25,7 +25,7 @@ public sealed class LidlCouponEndpointTests
         return owner;
     }
 
-    private static DateOnly Today(BasketFactory factory) => PriceRecorder.DublinDay(factory.Clock.GetUtcNow());
+    private static DateOnly Today(BasketFactory factory) => RegionRegistry.Active.DayOf(factory.Clock.GetUtcNow());
 
     private static JsonElement[] Coupons(JsonElement body) => body.GetProperty("coupons").EnumerateArray().ToArray();
 

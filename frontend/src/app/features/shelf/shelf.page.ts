@@ -19,17 +19,17 @@ import {
 } from '@lifekit-hq/ui';
 import {fromEvent} from 'rxjs';
 
+import {shopName} from '../../core/region/region';
 import {HabitsStore} from '../habits/habits.store';
 import {ListStore} from '../list/list.store';
-import {STORE_NAMES} from '../prices/price-format';
 import {PricesStore} from '../prices/prices.store';
 import {CompareSheetComponent, type CompareSheetData} from './compare.sheet';
 import {ShelfCardComponent} from './shelf-card.component';
 import {
   pickStore,
-  SHELF_OPTIONS,
   SHELF_VIEWS,
   type ShelfFilter,
+  shelfOptions,
   type ShelfTile,
   shelfTiles,
   type ShelfView,
@@ -128,7 +128,7 @@ export class ShelfPage implements OnInit {
 
   protected readonly prices = inject(PricesStore);
   protected readonly habits = inject(HabitsStore);
-  protected readonly options: SegmentedOption[] = [...SHELF_OPTIONS];
+  protected readonly options: SegmentedOption[] = [...shelfOptions()];
   protected readonly viewOptions: SegmentedOption[] = [...SHELF_VIEWS];
   protected readonly filter = signal<ShelfFilter>('all');
   protected readonly view = signal<ShelfView>('all');
@@ -149,7 +149,7 @@ export class ShelfPage implements OnInit {
     if (this.view() === 'usual') {
       return {
         message:
-          filter === 'all' ? 'Nothing usual yet' : `Nothing usual at ${STORE_NAMES[filter]} yet`,
+          filter === 'all' ? 'Nothing usual yet' : `Nothing usual at ${shopName(filter)} yet`,
         detail:
           'Products you buy on two or more trips show up here. Tap Done shopping on the list to count a trip.',
       };
@@ -160,7 +160,7 @@ export class ShelfPage implements OnInit {
         detail: 'Products appear here once they are added on the Prices tab.',
       };
     }
-    const name = STORE_NAMES[filter];
+    const name = shopName(filter);
     return {
       message: `Nothing at ${name} yet`,
       detail: `No product has a ${name} page linked. Link one on the Prices tab.`,
@@ -179,7 +179,7 @@ export class ShelfPage implements OnInit {
   }
 
   protected select(value: string): void {
-    this.filter.set(SHELF_OPTIONS.find(option => option.value === value)?.value ?? 'all');
+    this.filter.set(shelfOptions().find(option => option.value === value)?.value ?? 'all');
   }
 
   protected selectView(value: string): void {

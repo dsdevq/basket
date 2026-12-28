@@ -43,7 +43,7 @@ public static class PlanEndpoints
 
     private static async Task<PlanResponse> Load(AppDbContext db, TimeProvider clock, IReadOnlyList<ListItem> lines, CancellationToken ct, WalkOrders? walk)
     {
-        var today = PriceRecorder.DublinDay(clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
         var productIds = lines.Where(i => i.ProductId != null).Select(i => i.ProductId!.Value).Distinct().ToList();
         var products = await db.Products.AsNoTracking().Where(p => productIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         var listingRows = await db.StoreListings.AsNoTracking().Where(l => productIds.Contains(l.ProductId)).ToListAsync(ct);

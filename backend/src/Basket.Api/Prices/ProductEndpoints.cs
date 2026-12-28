@@ -67,8 +67,6 @@ public static class ProductEndpoints
     /// <summary>A guard against a runaway client, and the room for receipt names that become products. Only products with a store page cost the nightly pull a request.</summary>
     public const int MaxProducts = 600;
 
-    private static readonly TimeZoneInfo Dublin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin");
-
     public static void MapProductEndpoints(this IEndpointRouteBuilder api)
     {
         var products = api.MapGroup("/products");
@@ -472,5 +470,5 @@ public static class ProductEndpoints
     }
 
     private static DateOnly Today(TimeProvider clock) =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Dublin).DateTime);
+        RegionRegistry.Active.DayOf(clock.GetUtcNow());
 }

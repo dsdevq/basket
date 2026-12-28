@@ -113,7 +113,7 @@ export class CatalogEquivalentsSheetComponent implements OnInit {
   }
 
   protected catalogLive(store: string): boolean {
-    return (this.live().get(store as never) ?? 0) > 0;
+    return (this.live().get(store) ?? 0) > 0;
   }
 
   protected emptyWords(store: string): string {

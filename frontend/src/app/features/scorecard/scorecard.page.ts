@@ -19,7 +19,7 @@ import {
 } from '@lifekit-hq/ui';
 import {fromEvent} from 'rxjs';
 
-import {euro, shortDate} from '../prices/price-format';
+import {money, shortDate} from '../prices/price-format';
 import {ScorecardStore} from './scorecard.store';
 import {
   monthDetail,
@@ -152,7 +152,7 @@ export class ScorecardPage implements OnInit {
   });
   protected readonly asOf = computed(() => shortDate(this.store.card()?.asOf ?? null));
 
-  protected readonly price = euro;
+  protected readonly price = money;
   protected readonly label = monthLabel;
   protected readonly storeText = storeDetail;
   protected readonly monthText = monthDetail;

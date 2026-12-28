@@ -1,6 +1,6 @@
 import type {VerdictPill, VerdictStatus} from '@lifekit-hq/ui';
 
-import {euro} from '../prices/price-format';
+import {money} from '../prices/price-format';
 import type {ScorecardMonth, ScorecardResponse, ScorecardStore} from './scorecard.model';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -60,7 +60,7 @@ export function verdict(card: ScorecardResponse): ScorecardVerdict {
   return {
     status: {tone: 'success', label: `${top.storeName} wins most`},
     pills: [
-      {label: `${euro(card.saved)} saved`, tone: 'success'},
+      {label: `${money(card.saved)} saved`, tone: 'success'},
       {label: plural(card.compared, 'line', 'lines')},
     ],
     caveat: `${top.storeName} was cheapest on ${top.wins} of ${card.compared} lines.${skipped}`,

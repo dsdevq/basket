@@ -1,13 +1,7 @@
 import type {TagVariant} from '@lifekit-hq/ui';
 
-import {
-  detailLines,
-  euro,
-  headline,
-  SHOWN_STORES,
-  STORE_NAMES,
-  suggestionLine,
-} from '../prices/price-format';
+import {activeRegion, shopName, shownShops} from '../../core/region/region';
+import {detailLines, headline, money, suggestionLine} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 
 /**
@@ -85,10 +79,10 @@ function tagFor(state: Exclude<CompareState, 'priced'>): string {
   }
 }
 
-/** Today in Dublin as a plain day ("2026-11-14"), the form every reading date arrives in. */
-export function dublinToday(now: Date = new Date()): string {
+/** Today in the region's time zone as a plain day ("2026-11-14"), the form every reading date arrives in. */
+export function regionToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Dublin',
+    timeZone: activeRegion().timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -185,11 +179,11 @@ function rowOf(entry: ProductStore, today: string): CompareRow {
   const price = entry.price;
   return {
     store: entry.store,
-    name: STORE_NAMES[entry.store],
+    name: shopName(entry.store),
     state,
     imageUrl: entry.listing?.imageUrl ?? null,
     price: state === 'paid_only' ? '—' : headline(entry),
-    was: state === 'priced' && price && price.wasPrice !== null ? euro(price.wasPrice) : null,
+    was: state === 'priced' && price && price.wasPrice !== null ? money(price.wasPrice) : null,
     tag: state === 'priced' ? null : tagFor(state),
     tagVariant: variantOf(state),
     lines: linesOf(entry, state).join('\n'),
@@ -199,17 +193,17 @@ function rowOf(entry: ProductStore, today: string): CompareRow {
 }
 
 /**
- * The product's equivalent at each shop the app shows (SHOWN_STORES), in its fixed shop order. A shop the product has no entry for still
+ * The product's equivalent at each shop the app shows, in its fixed shop order. A shop the product has no entry for still
  * gets its row ("No page there"), so the sheet always answers for every shop shown. Nothing is ranked or called cheapest here: the
  * product endpoint carries no unit price, and a 2 L next to a 1 L is not a comparison; the Plan owns that call.
  */
 export function compareRows(product: Product, today: string): CompareRow[] {
-  return SHOWN_STORES.map(store => {
+  return shownShops().map(store => {
     const entry = product.stores.find(candidate => candidate.store === store);
     return rowOf(
       entry ?? {
         store,
-        name: STORE_NAMES[store],
+        name: shopName(store),
         listing: null,
         price: null,
         lastPaid: null,

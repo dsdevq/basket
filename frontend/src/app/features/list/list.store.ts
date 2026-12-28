@@ -5,6 +5,7 @@ import {patchState, signalStore, withComputed, withMethods, withState} from '@ng
 import {SessionStore} from '../../core/auth/session.store';
 import {HttpStatus, statusOf} from '../../core/http-status';
 import {offlineCache} from '../../core/offline/offline-cache';
+import {culture} from '../../core/region/region';
 import type {StoreId} from '../prices/prices.model';
 import {ListApi} from './list.api';
 import type {ListItem} from './list.model';
@@ -28,7 +29,7 @@ const MESSAGES = {
   details: 'Could not save the quantity and note. They are back as they were.',
   remove: 'Could not delete that item.',
   offline: (savedAt: string) =>
-    `No signal. Showing the list as it was on ${new Date(savedAt).toLocaleString('en-IE', {
+    `No signal. Showing the list as it was on ${new Date(savedAt).toLocaleString(culture(), {
       weekday: 'short',
       hour: '2-digit',
       minute: '2-digit',

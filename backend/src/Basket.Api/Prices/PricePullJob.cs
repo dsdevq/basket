@@ -17,13 +17,11 @@ public sealed class PricePullJob(
 {
     public const string Id = "price-pull";
 
-    private static readonly TimeZoneInfo Dublin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin");
-
     [AutomaticRetry(Attempts = 0)]
     [DisableConcurrentExecution(timeoutInSeconds: 3600)]
     public async Task RunAsync(CancellationToken ct)
     {
-        foreach (var source in sources)
+        foreach (var source in sources.Where(s => s.Regions.Contains(RegionRegistry.Active.Id)))
         {
             try
             {
@@ -128,5 +126,5 @@ public sealed class PricePullJob(
             Id,
             job => job.RunAsync(CancellationToken.None),
             "0 3 * * *",
-            new RecurringJobOptions { TimeZone = Dublin });
+            new RecurringJobOptions { TimeZone = RegionRegistry.Active.TimeZone });
 }

@@ -1,8 +1,11 @@
-using System.Text.RegularExpressions;
+using Basket.Api.Regions;
 
 namespace Basket.Api.Prices;
 
-/// <summary>The shops basket reads prices from. SuperValu is a later milestone.</summary>
+/// <summary>
+/// The key a shop is stored under, for every shop any region has offered (the catalog and price history rows name it). A region's
+/// definition (<see cref="Region"/>) says which of them it offers and everything else about each; a new shop adds a member here.
+/// </summary>
 public enum Store
 {
     Lidl,
@@ -14,15 +17,16 @@ public enum Store
     Centra,
 }
 
-public static partial class Stores
+public static class Stores
 {
-    public static IReadOnlyList<Store> All { get; } = [Store.Lidl, Store.Aldi, Store.Tesco, Store.Dunnes];
+    /// <summary>Every shop with stored rows in the active region, retired ones included.</summary>
+    public static IReadOnlyList<Store> All => RegionRegistry.Active.AllShops.Select(s => s.Store).ToList();
 
     /// <summary>
-    /// The shops the lists, the Plan, By shop and the comparison show. Tesco and Dunnes are left out since the owner's
-    /// PC stopped reading them (the Lidl-first vision): their rows stay in the database and in <see cref="All"/>, unshown.
+    /// The shops the lists, the Plan, By shop and the comparison show: the active region's shops, the main shop first. A retired
+    /// shop's rows stay in the database and in <see cref="All"/>, unshown.
     /// </summary>
-    public static IReadOnlyList<Store> Listed { get; } = [Store.Lidl, Store.Aldi];
+    public static IReadOnlyList<Store> Listed => RegionRegistry.Active.Shops.Select(s => s.Store).ToList();
 
     /// <summary>The shop named by <paramref name="value"/> (any case), as it appears in an address or a posted batch.</summary>
     public static bool TryParse(string? value, out Store store)
@@ -42,54 +46,28 @@ public static partial class Stores
 
     /// <summary>
     /// <see cref="TryParse"/> for a door that takes a shop from a new request: a shop left off <see cref="Listed"/> is refused,
-    /// so Tesco and Dunnes can be read back from old rows but never added, linked or proposed.
+    /// so a retired shop can be read back from old rows but never added, linked or proposed.
     /// </summary>
     public static bool TryParseListed(string? value, out Store store) =>
         TryParse(value, out store) && Listed.Contains(store);
 
-    /// <summary>The lower-case name a shop goes by in addresses and in the API (<c>tesco</c>).</summary>
+    /// <summary>The lower-case name a shop goes by in addresses and in the API (<c>lidl</c>).</summary>
     public static string Slug(this Store store) => store.ToString().ToLowerInvariant();
 
-    public static string DisplayName(this Store store) => store switch
-    {
-        Store.Lidl => "Lidl",
-        Store.Aldi => "Aldi",
-        Store.Tesco => "Tesco",
-        Store.Dunnes => "Dunnes",
-        _ => throw new ArgumentOutOfRangeException(nameof(store)),
-    };
+    public static string DisplayName(this Store store) => Definition(store).DisplayName;
 
-    public static string Host(this Store store) => store switch
-    {
-        Store.Lidl => "www.lidl.ie",
-        Store.Aldi => "www.aldi.ie",
-        Store.Tesco => "www.tesco.ie",
-        Store.Dunnes => "www.dunnesstoresgrocery.com",
-        _ => throw new ArgumentOutOfRangeException(nameof(store)),
-    };
+    public static string Host(this Store store) => Definition(store).Host;
 
     /// <summary>The card whose price counts for this shop (Q7 of the plan).</summary>
-    public static string LoyaltyScheme(this Store store) => store switch
-    {
-        Store.Lidl => "Lidl Plus",
-        Store.Tesco => "Clubcard",
-        _ => string.Empty,
-    };
+    public static string LoyaltyScheme(this Store store) => RegionRegistry.Active.Shop(store)?.LoyaltyScheme ?? string.Empty;
 
     /// <summary>What a pasted address has to look like, for the message that explains a refusal.</summary>
-    public static string UrlExample(this Store store) => store switch
-    {
-        Store.Lidl => "https://www.lidl.ie/p/aubergine/p11214436",
-        Store.Aldi => "https://www.aldi.ie/product/clonbawn-protein-milk-000000000000422541",
-        Store.Tesco => "https://www.tesco.ie/groceries/en-IE/products/254317390",
-        Store.Dunnes => "https://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581",
-        _ => throw new ArgumentOutOfRangeException(nameof(store)),
-    };
+    public static string UrlExample(this Store store) => Definition(store).UrlExample;
 
     /// <summary>
     /// Accepts only an https product page on the shop's own host and returns it without query or fragment. The
-    /// fetchers only ever call addresses that passed here, so a pasted link cannot aim them elsewhere. Tesco's /shop
-    /// and /groceries forms both come back as the /groceries form.
+    /// fetchers only ever call addresses that passed here, so a pasted link cannot aim them elsewhere. A shop whose site has more
+    /// than one address form for a product comes back as its canonical form.
     /// </summary>
     public static bool TryNormalizeProductUrl(Store store, string? raw, out Uri url)
     {
@@ -99,31 +77,27 @@ public static partial class Stores
             return false;
         }
 
-        var host = store.Host();
+        if (RegionRegistry.Active.Shop(store) is not { } shop)
+        {
+            return false;
+        }
+
+        var host = shop.Host;
         if (parsed.Scheme != Uri.UriSchemeHttps || !(parsed.Host == host || host == "www." + parsed.Host) || !parsed.IsDefaultPort)
         {
             return false;
         }
 
         var path = parsed.AbsolutePath.TrimEnd('/');
-        var matches = store switch
-        {
-            Store.Lidl => LidlPath().IsMatch(path),
-            Store.Aldi => AldiPath().IsMatch(path),
-            Store.Tesco => TescoPath().IsMatch(path),
-            Store.Dunnes => DunnesPath().IsMatch(path),
-            _ => false,
-        };
-        if (!matches)
+        var match = shop.ProductPath.Match(path);
+        if (!match.Success)
         {
             return false;
         }
 
-        if (store == Store.Tesco)
+        if (shop.CanonicalPath is { } canonical)
         {
-            // tesco.ie's canonical address is /shop/..., the older /groceries/... redirects to it. Both are one key, the
-            // /groceries form the stored listings already use, so a /shop address finds an existing listing.
-            path = "/groceries/en-IE/products/" + TescoPath().Match(path).Groups["id"].Value;
+            path = canonical(match.Groups["id"].Value);
         }
 
         url = new Uri($"https://{host}{path}");
@@ -131,45 +105,24 @@ public static partial class Stores
     }
 
     /// <summary>
-    /// The shop's own product id off a normalized product address: Aldi's and Dunnes' trailing number, Lidl's <c>p&lt;number&gt;</c>,
-    /// Tesco's <c>/products/&lt;id&gt;</c>. It is the <c>external_id</c> the catalog keys the product under, so it is how a
-    /// listing finds its catalog row. Null for an address that is not a product page of that shop.
+    /// The shop's own product id off a normalized product address (Aldi's trailing number, Lidl's <c>p&lt;number&gt;</c>). It is the
+    /// <c>external_id</c> the catalog keys the product under, so it is how a listing finds its catalog row. Null for an address
+    /// that is not a product page of that shop.
     /// </summary>
     public static string? ProductId(Store store, string? url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed))
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || RegionRegistry.Active.Shop(store) is not { } shop)
         {
             return null;
         }
 
-        var path = parsed.AbsolutePath.TrimEnd('/');
-        var match = store switch
-        {
-            Store.Lidl => LidlPath().Match(path),
-            Store.Aldi => AldiPath().Match(path),
-            Store.Tesco => TescoPath().Match(path),
-            Store.Dunnes => DunnesPath().Match(path),
-            _ => Match.Empty,
-        };
+        var match = shop.ProductPath.Match(parsed.AbsolutePath.TrimEnd('/'));
         return match.Success ? match.Groups["id"].Value : null;
     }
 
     /// <summary>Lidl's own product number, the key the offer pages list a product under (the "p11214436" in its address).</summary>
-    public static string? LidlProductId(Uri url)
-    {
-        var match = LidlPath().Match(url.AbsolutePath);
-        return match.Success ? match.Groups["id"].Value : null;
-    }
+    public static string? LidlProductId(Uri url) => ProductId(Store.Lidl, url.AbsoluteUri);
 
-    [GeneratedRegex(@"^/p/[a-z0-9-]+/p(?<id>\d{4,12})$", RegexOptions.IgnoreCase)]
-    private static partial Regex LidlPath();
-
-    [GeneratedRegex(@"^/product/[a-z0-9-]+-(?<id>\d{6,})$", RegexOptions.IgnoreCase)]
-    private static partial Regex AldiPath();
-
-    [GeneratedRegex(@"^/product/[a-z0-9-]+-(?<id>\d{6,12})$", RegexOptions.IgnoreCase)]
-    private static partial Regex DunnesPath();
-
-    [GeneratedRegex(@"^/(?:groceries|shop)/en-IE/products/(?<id>\d{4,12})$", RegexOptions.IgnoreCase)]
-    private static partial Regex TescoPath();
+    private static ShopDefinition Definition(Store store) =>
+        RegionRegistry.Active.Shop(store) ?? throw new ArgumentOutOfRangeException(nameof(store));
 }

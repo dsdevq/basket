@@ -22,7 +22,7 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
 
     public CatalogEquivalentsTests(BasketFactory factory) => _factory = factory;
 
-    private DateOnly Today => PriceRecorder.DublinDay(_factory.Clock.GetUtcNow());
+    private DateOnly Today => RegionRegistry.Active.DayOf(_factory.Clock.GetUtcNow());
 
     private async Task<HttpClient> SeedAsync()
     {

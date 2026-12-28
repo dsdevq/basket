@@ -27,4 +27,8 @@
     <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Basket.Api.Regions" />
+  </ItemGroup>
+
 </Project>

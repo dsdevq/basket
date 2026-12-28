@@ -1,14 +1,18 @@
+import {shopName, shownShops} from '../../core/region/region';
 import type {Habit} from '../habits/habits.model';
-import {euro, headline, shortDate, SHOWN_STORES, STORE_NAMES} from '../prices/price-format';
+import {headline, money, shortDate} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 
 /** What the Shelf is showing: every product, or the ones one shop sells. */
 export type ShelfFilter = 'all' | StoreId;
 
-export const SHELF_OPTIONS: readonly {readonly value: ShelfFilter; readonly label: string}[] = [
-  {value: 'all', label: 'All'},
-  ...SHOWN_STORES.map(value => ({value, label: STORE_NAMES[value]})),
-];
+/** The shops come from the region, which is read before the app renders, so this is built when it is asked for. */
+export function shelfOptions(): readonly {readonly value: ShelfFilter; readonly label: string}[] {
+  return [
+    {value: 'all', label: 'All'},
+    ...shownShops().map(value => ({value, label: shopName(value)})),
+  ];
+}
 
 /**
  * How the Shelf is ordered and narrowed by what closed trips say: every product as listed, the ones bought most first, or
@@ -123,7 +127,7 @@ export function cardPrice(entry: ProductStore, filter: ShelfFilter): CardPrice {
   if (!price && !entry.listing && entry.lastPaid?.state === 'known') {
     // Seeded from a receipt: no page to read, so the card shows what was paid and when.
     return {
-      main: euro(entry.lastPaid.price),
+      main: money(entry.lastPaid.price),
       was: null,
       promo: null,
       loyalty: null,
@@ -146,14 +150,14 @@ export function cardPrice(entry: ProductStore, filter: ShelfFilter): CardPrice {
   const current = price.state === 'current';
   return {
     main: headline(entry),
-    was: current && price.wasPrice !== null ? euro(price.wasPrice) : null,
+    was: current && price.wasPrice !== null ? money(price.wasPrice) : null,
     promo: current ? price.promoText : null,
     // The big figure already is the card price when it is the lowest, so the line only says whose card it is.
     loyalty:
       current && price.loyaltyPrice !== null && price.loyaltyScheme
         ? price.loyaltyPrice === price.best
           ? `with ${price.loyaltyScheme}`
-          : `${price.loyaltyScheme} ${euro(price.loyaltyPrice)}`
+          : `${price.loyaltyScheme} ${money(price.loyaltyPrice)}`
         : null,
     until: current && price.validUntil ? `until ${shortDate(price.validUntil)}` : null,
     seen: seen(`seen ${shortDate(price.observedOn)}`),

@@ -10,7 +10,7 @@ import {
   SkeletonComponent,
 } from '@lifekit-hq/ui';
 
-import {euro} from '../prices/price-format';
+import {money} from '../prices/price-format';
 import type {Trip, TripItem} from './history.model';
 import {HistoryStore} from './history.store';
 
@@ -132,7 +132,7 @@ export class HistoryPage implements OnInit {
   /** " · Lidl Plus €12.34" for a trip made from a receipt, nothing for one closed on the list. */
   protected receipt(trip: Trip): string {
     return trip.source === 'lidl_plus'
-      ? ` · Lidl Plus${trip.total === null ? '' : ' ' + euro(trip.total)}`
+      ? ` · Lidl Plus${trip.total === null ? '' : ' ' + money(trip.total)}`
       : '';
   }
 

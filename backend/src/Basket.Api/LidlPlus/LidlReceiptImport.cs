@@ -234,7 +234,7 @@ public sealed partial class LidlReceiptImport(
         trip.Source = TripSources.LidlPlus;
         trip.ExternalId = externalId;
         trip.Total = total;
-        var paidOn = PriceRecorder.DublinDay(receipt.Date);
+        var paidOn = RegionRegistry.Active.DayOf(receipt.Date);
         var unmatched = new Dictionary<string, List<PaidLine>>(StringComparer.OrdinalIgnoreCase);
         var bought = new Dictionary<Guid, (decimal Price, bool IsWeight)>();
         var items = new List<TripItem>();
@@ -321,11 +321,11 @@ public sealed partial class LidlReceiptImport(
     /// </summary>
     private async Task<(Trip? Trip, List<TripItem> Ticked)> FoldTickOffTripsAsync(LidlReceipt receipt, CancellationToken ct)
     {
-        var day = PriceRecorder.DublinDay(receipt.Date);
+        var day = RegionRegistry.Active.DayOf(receipt.Date);
         var candidates = (await db.Trips
                 .Where(t => t.Source == null && t.ClosedAt != null && t.ClosedAt > receipt.Date.AddDays(-2) && t.ClosedAt < receipt.Date.AddDays(2))
                 .ToListAsync(ct))
-            .Where(t => PriceRecorder.DublinDay(t.ClosedAt!.Value) == day)
+            .Where(t => RegionRegistry.Active.DayOf(t.ClosedAt!.Value) == day)
             .OrderBy(t => t.ClosedAt)
             .ThenBy(t => t.Id)
             .ToList();
@@ -393,5 +393,5 @@ public sealed class LidlReceiptsJob(LidlReceiptImport import, ILogger<LidlReceip
             Id,
             job => job.RunAsync(CancellationToken.None),
             "0 5 * * *",
-            new RecurringJobOptions { TimeZone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin") });
+            new RecurringJobOptions { TimeZone = RegionRegistry.Active.TimeZone });
 }

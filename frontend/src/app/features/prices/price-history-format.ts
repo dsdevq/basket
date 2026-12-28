@@ -1,4 +1,4 @@
-import {euro, shortDate} from './price-format';
+import {money, shortDate} from './price-format';
 import type {HistoryPoint, PriceHistory} from './price-history.model';
 
 export const LOWEST_TAG = 'Lowest in 90 days';
@@ -65,12 +65,12 @@ export function summary(history: PriceHistory): string {
     return 'No price has been read for this product in this shop in the last 90 days.';
   }
   if (history.lowestIn90Days) {
-    return `${euro(current)} is the lowest in 90 days (it was ${euro(highest.price)} on ${shortDate(highest.on)}).`;
+    return `${money(current)} is the lowest in 90 days (it was ${money(highest.price)} on ${shortDate(highest.on)}).`;
   }
   if (lowest.price === highest.price) {
-    return `${euro(current)}, unchanged for as long as it has been read.`;
+    return `${money(current)}, unchanged for as long as it has been read.`;
   }
-  return `${euro(current)} now. Lowest ${euro(lowest.price)} on ${shortDate(lowest.on)}, highest ${euro(highest.price)} on ${shortDate(highest.on)}.`;
+  return `${money(current)} now. Lowest ${money(lowest.price)} on ${shortDate(lowest.on)}, highest ${money(highest.price)} on ${shortDate(highest.on)}.`;
 }
 
 export interface ChangeRow {
@@ -93,7 +93,7 @@ export function changes(history: PriceHistory): readonly ChangeRow[] {
         .join(' · ');
       rows.push({
         day: shortDate(point.observedOn),
-        price: point.effective === null ? 'No price' : euro(point.effective),
+        price: point.effective === null ? 'No price' : money(point.effective),
         note,
       });
       previous = point.effective;

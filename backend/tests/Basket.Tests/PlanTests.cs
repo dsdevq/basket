@@ -635,7 +635,7 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
     public async Task The_endpoint_plans_only_the_open_lines_for_a_signed_in_person()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var today = PriceRecorder.DublinDay(_factory.Clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(_factory.Clock.GetUtcNow());
         var (open, ticked) = await _factory.WithDb(async db =>
         {
             await db.ListItems.ExecuteDeleteAsync();
@@ -678,7 +678,7 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
     public async Task The_endpoint_proposes_the_cheapest_two_shop_split_when_no_one_shop_covers_the_list()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var today = PriceRecorder.DublinDay(_factory.Clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(_factory.Clock.GetUtcNow());
         await _factory.WithDb(async db =>
         {
             await db.ListItems.ExecuteDeleteAsync();

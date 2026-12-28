@@ -1,6 +1,6 @@
 import type {VerdictPill, VerdictStatus} from '@lifekit-hq/ui';
 
-import {euro, shortDate} from '../prices/price-format';
+import {money, shortDate} from '../prices/price-format';
 import type {ByShopLine, ByShopResponse, ByShopStore} from './by-shop.model';
 
 const UNIT_SUFFIX = {kg: '/kg', l: '/l', each: ' each'} as const;
@@ -26,12 +26,12 @@ function splitSentence(basket: ByShopResponse): string {
   if (split.versusCheapest === null) {
     return '';
   }
-  const splitCost = `Splitting the list across shops costs ${euro(split.total)}`;
+  const splitCost = `Splitting the list across shops costs ${money(split.total)}`;
   if (split.versusCheapest < 0) {
-    return ` ${splitCost}, ${euro(-split.versusCheapest)} less.`;
+    return ` ${splitCost}, ${money(-split.versusCheapest)} less.`;
   }
   return split.versusCheapest > 0
-    ? ` ${splitCost}, ${euro(split.versusCheapest)} more, because it buys the better value pack, not the cheaper one.`
+    ? ` ${splitCost}, ${money(split.versusCheapest)} more, because it buys the better value pack, not the cheaper one.`
     : ` ${splitCost}, the same.`;
 }
 
@@ -47,10 +47,10 @@ export function verdict(basket: ByShopResponse): ByShopVerdict {
     return {
       status: {tone: 'success', label: `${cheapest.storeName} is cheapest`},
       pills: [
-        {label: euro(cheapest.total), tone: 'success'},
-        ...(saving !== null && saving < 0 ? [{label: `Split saves ${euro(-saving)}`}] : []),
+        {label: money(cheapest.total), tone: 'success'},
+        ...(saving !== null && saving < 0 ? [{label: `Split saves ${money(-saving)}`}] : []),
       ],
-      caveat: `${cheapest.storeName} has a fresh price for every line, ${euro(cheapest.total)} in all.${splitSentence(basket)}`,
+      caveat: `${cheapest.storeName} has a fresh price for every line, ${money(cheapest.total)} in all.${splitSentence(basket)}`,
     };
   }
   const closest = closestStore(basket);
@@ -69,9 +69,9 @@ export function verdict(basket: ByShopResponse): ByShopVerdict {
       {label: `${plural(closest.missing.length, 'line', 'lines')} missing`, tone: 'warning'},
     ],
     caveat:
-      `${closest.storeName} has a fresh price for ${closest.priced} of ${plural(basket.lineCount, 'line', 'lines')}, ${euro(closest.total)} so far.` +
+      `${closest.storeName} has a fresh price for ${closest.priced} of ${plural(basket.lineCount, 'line', 'lines')}, ${money(closest.total)} so far.` +
       (basket.split.groups.length
-        ? ` Splitting the list across shops places ${placed} of ${basket.lineCount} for ${euro(basket.split.total)}.`
+        ? ` Splitting the list across shops places ${placed} of ${basket.lineCount} for ${money(basket.split.total)}.`
         : ''),
   };
 }
@@ -98,7 +98,7 @@ export function storeDetail(store: ByShopStore, lineCount: number): string {
 export function lineDetail(line: ByShopLine): string {
   const parts = [`Seen ${shortDate(line.observedOn)}`];
   if (line.quantity > 1) {
-    parts.push(`${line.quantity} × ${euro(line.price)}`);
+    parts.push(`${line.quantity} × ${money(line.price)}`);
   }
   if (line.isPromo) {
     parts.push(line.deal);
@@ -107,7 +107,7 @@ export function lineDetail(line: ByShopLine): string {
     parts.push(`needs ${line.card}`);
   }
   if (line.unitPrice !== null && line.unit !== null) {
-    parts.push(`${euro(line.unitPrice)}${UNIT_SUFFIX[line.unit]}`);
+    parts.push(`${money(line.unitPrice)}${UNIT_SUFFIX[line.unit]}`);
   }
   return joined(parts);
 }

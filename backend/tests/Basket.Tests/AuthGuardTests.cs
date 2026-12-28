@@ -34,6 +34,7 @@ public sealed class AuthGuardTests : IClassFixture<BasketFactory>
     [InlineData("GET", "/api/catalog/00000000-0000-0000-0000-000000000001")]
     [InlineData("GET", "/api/catalog/00000000-0000-0000-0000-000000000001/equivalents")]
     [InlineData("GET", "/api/walk/seeded")]
+    [InlineData("GET", "/api/region")]
     [InlineData("GET", "/api/cards")]
     [InlineData("GET", "/api/cards/lidl")]
     [InlineData("PUT", "/api/cards/lidl")]

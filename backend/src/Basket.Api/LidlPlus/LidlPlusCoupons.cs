@@ -181,8 +181,8 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
             Clip(title, Data.LidlCoupon.MaxTitleLength)!,
             Clip(wording, Data.LidlCoupon.MaxTextLength),
             Clip(description, Data.LidlCoupon.MaxTextLength),
-            Moment(Text(validity, "start") ?? Text(promotion, "startValidityDate")) is { } start ? PriceRecorder.DublinDay(start) : null,
-            Moment(Text(validity, "end") ?? Text(promotion, "endValidityDate")) is { } end ? PriceRecorder.LastDublinDayOver(end) : null,
+            Moment(Text(validity, "start") ?? Text(promotion, "startValidityDate")) is { } start ? RegionRegistry.Active.DayOf(start) : null,
+            Moment(Text(validity, "end") ?? Text(promotion, "endValidityDate")) is { } end ? RegionRegistry.Active.LastDayOver(end) : null,
             Flag(promotion, "isActivated") || Flag(promotion, "activated"));
     }
 

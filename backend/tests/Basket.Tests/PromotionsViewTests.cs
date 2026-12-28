@@ -242,7 +242,7 @@ public sealed class PromotionsViewTests : IClassFixture<BasketFactory>
             {
                 Id = Guid.NewGuid(),
                 ListingId = listing.Id,
-                ObservedOn = PriceRecorder.DublinDay(_factory.Clock.GetUtcNow()),
+                ObservedOn = RegionRegistry.Active.DayOf(_factory.Clock.GetUtcNow()),
                 ObservedAt = _factory.Clock.GetUtcNow(),
                 Price = 1.29m,
                 LoyaltyPrice = 0.99m,

@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Basket.Api.Regions" />
   </ItemGroup>
 
 </Project>

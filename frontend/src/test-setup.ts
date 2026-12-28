@@ -1,3 +1,6 @@
+import {setRegion} from './app/core/region/region';
+import {IRELAND} from './app/core/region/region.fixture';
+
 // jsdom has no `matchMedia`. The shared `lk-install-hint` asks it whether the app is already installed, and
 // the CDK breakpoint observer subscribes to it, so every spec that renders the app shell needs an answer.
 // This one answers "no match" to every query.
@@ -36,3 +39,6 @@ if (!('DOMMatrixReadOnly' in globalThis)) {
 // The offline cache keeps the list and the waiting edits in `localStorage`, and a worker can run several spec files in
 // one jsdom window. Each test starts with an empty device, so what one spec leaves there is never read by the next.
 beforeEach(() => localStorage.clear());
+
+// Every spec runs in the default region, Ireland; a spec of another region sets its own.
+beforeEach(() => setRegion(IRELAND));

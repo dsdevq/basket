@@ -229,7 +229,7 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
 
         var observations = await ObservationsAsync(listing);
         var seen = observations.Should().ContainSingle().Subject;
-        seen.ObservedOn.Should().Be(PriceRecorder.DublinDay(Day1));
+        seen.ObservedOn.Should().Be(RegionRegistry.Active.DayOf(Day1));
         (seen.Price, seen.WasPrice, seen.PromoText, seen.InStock).Should().Be((1.49m, 1.59m, "Special Buy", true));
         var row = await ListingAsync(listing);
         row.StoreProductId.Should().Be(catalogId);
@@ -258,8 +258,8 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
         await RecordAsync(Day1.AddDays(1), Reading(Store.Aldi, "000000000000900101", AldiUrl, price: 1.39m));
 
         (await ObservationsAsync(listing)).Select(o => (o.ObservedOn, o.Price)).Should().Equal(
-            (PriceRecorder.DublinDay(Day1), 1.39m),
-            (PriceRecorder.DublinDay(Day1.AddDays(1)), 1.39m));
+            (RegionRegistry.Active.DayOf(Day1), 1.39m),
+            (RegionRegistry.Active.DayOf(Day1.AddDays(1)), 1.39m));
     }
 
     [Fact]

@@ -15,7 +15,7 @@ namespace Basket.Tests;
 /// </summary>
 public sealed class UsualOffersTests
 {
-    private static DateOnly Today(BasketFactory factory) => PriceRecorder.DublinDay(factory.Clock.GetUtcNow());
+    private static DateOnly Today(BasketFactory factory) => RegionRegistry.Active.DayOf(factory.Clock.GetUtcNow());
 
     private static async Task<Guid> ProductAsync(BasketFactory factory, string name) =>
         await factory.WithDb(async db =>

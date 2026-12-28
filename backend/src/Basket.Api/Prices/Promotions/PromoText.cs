@@ -24,7 +24,7 @@ public static partial class PromoText
 
     /// <summary>
     /// "2 for €4" and "Mix 'n' Match 2 for 4.50" (money), "3 for 2" (pay for two of three), "Buy 1 get 1 free", "BOGOF".
-    /// Without a € sign a whole number after "for" is read as a count of items to pay for when it is smaller than the
+    /// Without the currency sign a whole number after "for" is read as a count of items to pay for when it is smaller than the
     /// quantity ("3 for 2") and as euros when it is larger ("2 for 3" is €3); "2 for 2" says nothing and is refused.
     /// </summary>
     public static MultiBuy? ParseMultiBuy(string? text)
@@ -124,12 +124,19 @@ public static partial class PromoText
     [GeneratedRegex(@"\bbogof\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Bogof();
 
-    [GeneratedRegex($@"(?<![\w.,€])(?<n>\d{{1,2}})\s+for\s+(?<eur>€\s*)?(?<m>{Number})(?![\d%])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex ForPattern();
+    // Built on first use, after the region is chosen at start, from its currency symbol.
+    private static readonly Lazy<Regex> ForRegex = new(() => new Regex(
+        $@"(?<![\w.,{Symbol}])(?<n>\d{{1,2}})\s+for\s+(?<eur>{Symbol}\s*)?(?<m>{Number})(?![\d%])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+
+    private static readonly Lazy<Regex> AmountOffRegex = new(() => new Regex(
+        $@"(?<![\w.,]){Symbol}\s*(?<a>{Number})\s*(?:off|discount)\b|(?<![\w.,])(?<a>{Number})\s*{Symbol}\s*(?:off|discount)\b|\bsave\s+{Symbol}\s*(?<b>{Number})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant));
+
+    private static string Symbol => Regex.Escape(RegionRegistry.Active.CurrencySymbol);
+
+    private static Regex ForPattern() => ForRegex.Value;
 
     [GeneratedRegex($@"(?<a>{Number})\s*%\s*(?:off|discount)|\bsave\s+(?<b>{Number})\s*%", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex PercentOff();
 
-    [GeneratedRegex($@"(?<![\w.,])€\s*(?<a>{Number})\s*(?:off|discount)\b|(?<![\w.,])(?<a>{Number})\s*€\s*(?:off|discount)\b|\bsave\s+€\s*(?<b>{Number})", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex AmountOff();
+    private static Regex AmountOff() => AmountOffRegex.Value;
 }

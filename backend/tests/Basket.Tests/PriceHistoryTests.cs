@@ -131,7 +131,7 @@ public sealed class PriceHistoryTests : IClassFixture<BasketFactory>
     public async Task The_history_route_serves_a_signed_in_person_and_refuses_others()
     {
         var (owner, _) = await _factory.OwnerAsync();
-        var today = PriceRecorder.DublinDay(_factory.Clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(_factory.Clock.GetUtcNow());
         var (productId, _) = await _factory.WithDb(async db =>
         {
             await db.Products.ExecuteDeleteAsync();

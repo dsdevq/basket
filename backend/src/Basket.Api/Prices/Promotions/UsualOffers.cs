@@ -85,7 +85,7 @@ public static class UsualOffers
             var offers = new List<UsualOffer>();
             foreach (var (id, row) in rows)
             {
-                var seen = PriceRecorder.DublinDay(row.LastSeenAt);
+                var seen = RegionRegistry.Active.DayOf(row.LastSeenAt);
                 if (!prices.TryGetValue(id, out var price) || today.DayNumber - seen.DayNumber > PromotionBuilder.StaleAfterDays)
                 {
                     continue;

@@ -24,7 +24,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
 
     private static readonly DateTimeOffset Seen = DateTimeOffset.Parse("2026-11-14T03:00:00Z");
 
-    private DateOnly Today => PriceRecorder.DublinDay(_factory.Clock.GetUtcNow());
+    private DateOnly Today => RegionRegistry.Active.DayOf(_factory.Clock.GetUtcNow());
 
     private async Task<HttpClient> SeedAsync()
     {

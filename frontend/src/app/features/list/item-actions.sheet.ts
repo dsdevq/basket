@@ -13,12 +13,10 @@ import {
   TagComponent,
 } from '@lifekit-hq/ui';
 
-import {SHOWN_STORES, STORE_NAMES} from '../prices/price-format';
+import {shopName, shownShops} from '../../core/region/region';
 import type {StoreId} from '../prices/prices.model';
 import {type ListItem, MAX_NOTE_LENGTH, MAX_QUANTITY} from './list.model';
 import {ListStore} from './list.store';
-
-const SHOPS = SHOWN_STORES.map(id => ({id, name: STORE_NAMES[id]}));
 
 /** A blank quantity (one pack) or a whole number from 1 to 99. */
 const QUANTITY = /^([1-9]\d?)?$/;
@@ -165,7 +163,7 @@ export class ItemActionsSheetComponent {
   });
   protected readonly noteTooLong = computed(() => this.noteText().trim().length > MAX_NOTE_LENGTH);
 
-  protected readonly shops = SHOPS;
+  protected readonly shops = shownShops().map(id => ({id, name: shopName(id)}));
   protected readonly busy = signal(false);
 
   /** The shop on record now, read from the list so a change shows before the sheet closes. */

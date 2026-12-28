@@ -39,7 +39,7 @@ public sealed class CatalogRecorder(AppDbContext db, PriceRecorder prices)
                 .ToListAsync(ct))
             .ToDictionary(x => x.StoreProductId);
 
-        var day = PriceRecorder.DublinDay(now);
+        var day = RegionRegistry.Active.DayOf(now);
         int created = 0, updated = 0, priceRows = 0;
         foreach (var reading in readings)
         {

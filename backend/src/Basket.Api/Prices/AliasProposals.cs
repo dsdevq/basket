@@ -44,7 +44,7 @@ public static class AliasProposals
                 .Where(t => t.Source == TripSources.LidlPlus && t.ClosedAt != null)
                 .Select(t => new { t.Id, ClosedAt = t.ClosedAt!.Value })
                 .ToListAsync(ct))
-            .ToDictionary(t => t.Id, t => PriceRecorder.DublinDay(t.ClosedAt));
+            .ToDictionary(t => t.Id, t => RegionRegistry.Active.DayOf(t.ClosedAt));
         if (receiptTrips.Count == 0)
         {
             return [];

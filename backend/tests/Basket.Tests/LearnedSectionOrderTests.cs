@@ -150,7 +150,7 @@ public sealed class LearnedSectionOrderTests
     {
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
-        var today = PriceRecorder.DublinDay(factory.Clock.GetUtcNow());
+        var today = RegionRegistry.Active.DayOf(factory.Clock.GetUtcNow());
         var now = factory.Clock.GetUtcNow();
         (string Name, string Category)[] shelf =
         [

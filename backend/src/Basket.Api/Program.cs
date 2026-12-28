@@ -42,6 +42,7 @@ if (args is [ReceiptNamePromotion.UndoCommand, .. var undoArgs])
 }
 
 var builder = WebApplication.CreateBuilder(args);
+RegionRegistry.Select(builder.Configuration["Region:Id"]);
 
 builder.Host.UseSerilog((context, services, logger) => logger
     .ReadFrom.Configuration(context.Configuration)
@@ -65,7 +66,7 @@ builder.Services.AddHttpClient<IPageFetcher, PoliteFetcher>((services, client) =
     client.MaxResponseContentBufferSize = 4 * 1024 * 1024;
     // Honest and ordinary: who is asking, why, and how little. Nothing here pretends to be a browser.
     client.DefaultRequestHeaders.UserAgent.ParseAdd("basket-price-check/1.0 (a household app reading its own products' prices once a night)");
-    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("en-IE,en;q=0.8");
+    client.DefaultRequestHeaders.AcceptLanguage.ParseAdd($"{RegionRegistry.Active.Culture},en;q=0.8");
     client.DefaultRequestHeaders.Accept.ParseAdd("text/html,application/xhtml+xml;q=0.9,*/*;q=0.5");
 }).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
 {
@@ -231,6 +232,7 @@ api.MapPromotionEndpoints();
 api.MapPlanEndpoints();
 api.MapScorecardEndpoints();
 api.MapWalkEndpoints();
+api.MapRegionEndpoints();
 api.MapCardEndpoints();
 api.MapPreferencesEndpoints();
 api.MapLidlPlusEndpoints();

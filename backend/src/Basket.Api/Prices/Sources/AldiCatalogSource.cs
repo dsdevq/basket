@@ -42,6 +42,8 @@ public sealed partial class AldiCatalogSource(
 
     public Store Store => Store.Aldi;
 
+    public IReadOnlyCollection<string> Regions { get; } = [Ireland.Id];
+
     public bool SweepsCatalog => true;
 
     public async Task<StorePull> PullAsync(IReadOnlyList<ListingToCheck> listings, CancellationToken ct)
@@ -90,7 +92,7 @@ public sealed partial class AldiCatalogSource(
             }
 
             var page = await fetcher.GetAsync(
-                new Uri($"{ApiBase}/v3/product-search?currency=EUR&serviceType=walk-in&limit={PageSize}&offset={offset}&sort=relevance&servicePoint=D105"),
+                new Uri($"{ApiBase}/v3/product-search?currency={RegionRegistry.Active.CurrencyCode}&serviceType=walk-in&limit={PageSize}&offset={offset}&sort=relevance&servicePoint=D105"),
                 ct);
             pages++;
             if (page.Status == FetchStatus.Blocked)

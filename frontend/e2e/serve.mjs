@@ -37,8 +37,40 @@ function fileFor(pathname) {
   }
 }
 
+// What GET /api/region answers for Ireland, the default region: the app reads its currency, zone and shop names from it.
+const region = {
+  id: 'ie',
+  name: 'Ireland',
+  timeZone: 'Europe/Dublin',
+  culture: 'en-IE',
+  currencyCode: 'EUR',
+  currencySymbol: '€',
+  mainShop: 'lidl',
+  secondShop: 'aldi',
+  shops: [
+    {
+      slug: 'lidl',
+      name: 'Lidl',
+      loyaltyScheme: 'Lidl Plus',
+      urlExample: 'https://www.lidl.ie/p/aubergine/p11214436',
+    },
+    {
+      slug: 'aldi',
+      name: 'Aldi',
+      loyaltyScheme: '',
+      urlExample: 'https://www.aldi.ie/product/clonbawn-protein-milk-000000000000422541',
+    },
+  ],
+};
+
 createServer((req, res) => {
-  const file = fileFor(new URL(req.url, 'http://x').pathname);
+  const pathname = new URL(req.url, 'http://x').pathname;
+  if (pathname === '/api/region') {
+    res.writeHead(200, {'content-type': 'application/json'});
+    res.end(JSON.stringify(region));
+    return;
+  }
+  const file = fileFor(pathname);
   res.writeHead(200, {
     'content-type': types[extname(file)] ?? 'application/octet-stream',
     'content-security-policy': csp,

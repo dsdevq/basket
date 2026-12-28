@@ -19,7 +19,7 @@ import {
 } from '@lifekit-hq/ui';
 import {fromEvent} from 'rxjs';
 
-import {euro, shortDate} from '../prices/price-format';
+import {money, shortDate} from '../prices/price-format';
 import {ByShopStore} from './by-shop.store';
 import {lineDetail, orderedShops, storeDetail, verdict, walkSections} from './by-shop-format';
 import {flagText, missingTag} from './plan-format';
@@ -177,7 +177,7 @@ export class ByShopPage implements OnInit {
   });
   protected readonly asOf = computed(() => shortDate(this.store.basket()?.asOf ?? null));
 
-  protected readonly price = euro;
+  protected readonly price = money;
   protected readonly detail = storeDetail;
   protected readonly lineText = lineDetail;
   protected readonly sections = walkSections;

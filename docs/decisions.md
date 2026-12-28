@@ -2985,4 +2985,32 @@ currency, time zone or shop is written into the core.
   one core.
 - **Where it is written.** `AGENTS.md` (Generic core) states the rule for contributors. `VISION.md` now says basket serves one
   household today and is built so any household can run its own copy, and no longer resists other households.
-- **Not yet.** The folders where a language pack and a region plug in are named here once those parts have merged.
+- **Not yet.** The folder where a language pack plugs in is named here once that part has merged. The region's folder is below.
+
+## Region: one plugin for the time zone, currency, culture and shops (2026-12-28, part of the generic core)
+
+Ireland's time zone, currency, culture and shops were written into about ten files. They are now one plugin, a region, in
+`backend/src/Basket.Api/Regions/`, and nothing else in basket names a country, a currency or a shop's site.
+
+- **What a region says.** `Region` holds an id, a name, the country code, the IANA time zone, the currency code and sign, the
+  culture, the shops it offers (the main shop first, the second shop next) and its retired shops, whose stored rows still load but
+  that no list, plan or door offers. Each `ShopDefinition` holds the shop's display name, host, loyalty card, an example address and the
+  page rule that tells a product page from any other address. `Ireland` is the first region and `RegionRegistry.Default`: Europe/Dublin, EUR,
+  `en-IE`, Lidl as the main shop and Aldi as the second, Tesco and Dunnes retired. An install with no setting runs as Ireland, so
+  nothing changes for people.
+- **Choosing one.** `Region:Id` in configuration picks a region by id; an id nobody defined stops the start rather than falling back.
+  A new region is a new definition in `Regions/` added to `RegionRegistry.All`.
+- **What reads it.** Everything dated by the shop's day (the price pull and recorder, the product, promotion and scorecard endpoints, the
+  Lidl catalog sweep, Lidl Plus receipts and coupons) uses `RegionRegistry.Active.DayOf` and `.TimeZone`; the nightly jobs run on its zone.
+  The HTTP client's language header, the Aldi product API's currency, the promotion wording reader and the money text read its culture,
+  currency code and sign. `Stores` keeps the stored key of every shop (the `Store` enum, which only grows, since rows name it) but its
+  names, hosts, cards and page rules come from the region.
+- **Readers declare their regions.** `IStorePriceSource.Regions` lists the region ids a shop reader serves; the nightly pull runs a
+  reader only in a region it names. `LidlPriceSource` and `AldiCatalogSource` serve `ie`.
+- **The frontend.** `GET /api/region` (signed in) returns the zone, culture, currency, main and second shop and the shops with their names,
+  cards and example addresses. The app applies the region the device last read at once and reads the server's without holding the first paint (`core/region/region.ts`, a signal, so screens redraw when it arrives)
+  and every price, shop name, shop list, "today" and date format reads it, so no literal remains in the app.
+- **Tests.** `RegionTests` and the frontend `region.spec.ts` pin Ireland's values from its own definition (`Ireland.Region`,
+  `region.fixture.ts`), never retyped.
+- **Not done.** Only Ireland exists. Other regions, the promotion wording of other languages and the Lidl Plus language setting
+  are added with the region that needs them.
