@@ -164,15 +164,18 @@ was left using the passkeys or the invites.
   `/api/passkeys`, `/api/invites`, `/api/auth/invite`, the passkey failure report, Settings > Passkeys, the People page's
   invite controls, the `/join` page, the `/link-required` page and the `Auth:BootstrapToken` setting. The fleet's machine
   identity (`FleetAgent:*`) is unchanged.
-- **Off means nobody can sign in.** With the five `AUTH_OIDC_*` values empty, `/api/auth/oidc/*` answers 404 and no
-  account can be reached. Production sets them.
+- **Nobody can sign in without the provider.** The four `AUTH_OIDC_*` values that define it (authority, client id,
+  client secret, public base URL) are required in the compose file, so a deploy without them is refused rather than
+  starting an app nobody can reach. The backchannel stays optional.
 - **Existing accounts stay.** The same person signs in to the same account through the org login; lists, cards and
   preferences are untouched. Linking works as in "Org sign-in" above: an email match links an account on its first org
-  sign-in, a linked account takes no second login, and a locked-out account never blocks creating a member.
+  sign-in, a linked account takes no second login, and a locked-out account never blocks creating a member. On
+  2026-12-28 the production database held two usable accounts, both with an org login (a read-only count).
 - **Tables stay, no migration.** `user_passkeys` and `invite` keep their mappings and rows. Dropping them waits for the
   owner.
-- **Startup creates no account.** `FirstRunSetup` only migrates the database and seeds the roles. A fresh install has no
-  owner until one is made in the database with a lifekit login linked; the runbook says how (`docs/vps-setup.md`).
+- **Startup creates no account.** `FirstRunSetup` only migrates the database and seeds the roles. A fresh install's first
+  org sign-in creates a Member, and the owner role is granted once in the database; the steps are in `docs/vps-setup.md`
+  section 4, which also covers adding a household member.
 - **Scheduled cleanup removed.** The nightly invite cleanup job is gone; its stored schedule is removed at start-up.
 
 ## Several passkeys per person (retired 2026-12-27, see "Org sign-in only")

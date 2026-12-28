@@ -136,8 +136,13 @@ public sealed class AuthGuardTests : IClassFixture<BasketFactory>
             Content = method is "GET" or "DELETE" ? null : JsonContent.Create(new { }),
         };
 
-        (await _factory.NewBrowser().SendAsync(request())).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await owner.SendAsync(request())).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        foreach (var client in new[] { _factory.NewBrowser(), owner })
+        {
+            var response = await client.SendAsync(request());
+            response.StatusCode.Should().Be(HttpStatusCode.NotFound);
+            // A route that does not exist gets the API's fallback, which has no body; any body means a route answered.
+            (await response.Content.ReadAsStringAsync()).Should().BeEmpty();
+        }
     }
 
     [Fact]

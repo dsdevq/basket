@@ -4,21 +4,29 @@ import {BrowserNavigation} from './browser-navigation';
 
 const START_PATH = '/api/auth/oidc/start';
 
+/**
+ * `available`: the server redirects to the provider. `not-set-up`: the server answers 404, so the provider is off here.
+ * `unknown`: anything else (no network, a rate limit, a server error), which says nothing about the provider.
+ */
+export type OidcState = 'available' | 'not-set-up' | 'unknown';
+
 /** Sign-in through the lifekit account, the only way in: the server starts it and redirects to Logto, so the SPA only navigates. */
 @Injectable({providedIn: 'root'})
 export class OidcSignIn {
   private readonly navigation = inject(BrowserNavigation);
 
   /**
-   * Whether the lifekit account sign-in is on here. The server answers the start address with a redirect when it is
-   * and with 404 when it is not configured; the redirect is not followed, so nothing leaves the page.
+   * Asks the start address what the provider is. The redirect is not followed, so nothing leaves the page.
    */
-  public async isAvailable(): Promise<boolean> {
+  public async probe(): Promise<OidcState> {
     try {
       const response = await fetch(START_PATH, {redirect: 'manual', credentials: 'same-origin'});
-      return response.type === 'opaqueredirect';
+      if (response.type === 'opaqueredirect') {
+        return 'available';
+      }
+      return response.status === 404 ? 'not-set-up' : 'unknown';
     } catch {
-      return false;
+      return 'unknown';
     }
   }
 

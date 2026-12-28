@@ -25,20 +25,28 @@ describe('OidcSignIn', () => {
     const fetchMock = vi.fn().mockResolvedValue({type: 'opaqueredirect', status: 0});
     vi.stubGlobal('fetch', fetchMock);
 
-    expect(await service().isAvailable()).toBe(true);
+    expect(await service().probe()).toBe('available');
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/oidc/start',
       expect.objectContaining({redirect: 'manual'})
     );
   });
 
-  it('is not available when the server answers 404 or cannot be reached', async () => {
-    const oidc = service();
+  it('is not set up only when the start address answers 404', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({type: 'basic', status: 404}));
-    expect(await oidc.isAvailable()).toBe(false);
+
+    expect(await service().probe()).toBe('not-set-up');
+  });
+
+  it('is unknown, not off, when the probe is refused or fails: a rate limit, an outage or no network', async () => {
+    const oidc = service();
+    for (const status of [429, 500, 503]) {
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue({type: 'basic', status}));
+      expect(await oidc.probe()).toBe('unknown');
+    }
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
-    expect(await oidc.isAvailable()).toBe(false);
+    expect(await oidc.probe()).toBe('unknown');
   });
 
   it('starts at the server, carrying only a local return address', () => {

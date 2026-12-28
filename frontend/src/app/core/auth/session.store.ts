@@ -13,7 +13,7 @@ interface SessionState {
   readonly loadFailure: string | null;
 }
 
-/** Who is signed in. Loaded once from `/api/session`; the lifekit sign-in sets it through a refresh. */
+/** Who is signed in. Loaded from `/api/session` on the first call; the lifekit sign-in returns through a full page load, which loads it again. */
 export const SessionStore = signalStore(
   {providedIn: 'root'},
   withState<SessionState>({loaded: false, user: null, loadFailure: null}),
@@ -53,11 +53,6 @@ export const SessionStore = signalStore(
           }
           patchState(store, {loaded: false, user: null, loadFailure: describeFailure(error)});
         }
-      },
-      async refresh(): Promise<void> {
-        const session = await api.session();
-        remember(session.user);
-        patchState(store, {loaded: true, user: session.user, loadFailure: null});
       },
       setUser(user: SessionUser | null): void {
         remember(user);

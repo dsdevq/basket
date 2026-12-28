@@ -67,10 +67,11 @@ export class SignInPage implements OnInit {
   }
 
   private async decide(): Promise<void> {
-    const on = await this.oidc.isAvailable();
-    this.oidcOn.set(on);
+    const state = await this.oidc.probe();
+    this.oidcOn.set(state !== 'not-set-up');
     // A page reached with a message (signed out, a failed attempt) stays put; forwarding again would hide it and can loop.
-    if (on && this.banner() === null) {
+    // Only a confirmed redirect forwards; an unknown answer keeps the button, so a rate limit or an outage does not strand the page.
+    if (state === 'available' && this.banner() === null) {
       this.forwarding.set(true);
       this.oidc.start();
     }

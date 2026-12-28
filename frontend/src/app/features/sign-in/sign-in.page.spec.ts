@@ -1,11 +1,14 @@
 import {TestBed} from '@angular/core/testing';
 import {ActivatedRoute, convertToParamMap, provideRouter} from '@angular/router';
 
-import {OidcSignIn} from '../../core/auth/oidc-sign-in';
+import {type OidcState, OidcSignIn} from '../../core/auth/oidc-sign-in';
 import {SignInPage} from './sign-in.page';
 
-async function setup(options: {oidc?: boolean; query?: Record<string, string>} = {}) {
-  const oidc = {isAvailable: vi.fn().mockResolvedValue(options.oidc ?? false), start: vi.fn()};
+async function setup(
+  options: {probe?: OidcState; oidc?: boolean; query?: Record<string, string>} = {}
+) {
+  const probe: OidcState = options.probe ?? (options.oidc ? 'available' : 'not-set-up');
+  const oidc = {probe: vi.fn().mockResolvedValue(probe), start: vi.fn()};
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -54,6 +57,13 @@ describe('SignInPage', () => {
 
     expect(oidc.start).not.toHaveBeenCalled();
     expect(host.textContent).toContain('did not finish');
+  });
+
+  it('keeps the lifekit button and does not forward when the probe cannot tell, so an outage cannot strand the page', async () => {
+    const {oidc, lifekitButton} = await setup({probe: 'unknown'});
+
+    expect(oidc.start).not.toHaveBeenCalled();
+    expect(lifekitButton()).toBeDefined();
   });
 
   it('says sign-in is not set up, with no button, when the lifekit sign-in is off', async () => {

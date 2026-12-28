@@ -47,7 +47,7 @@ secrets; `docker/.env.example` and `docs/decisions.md` "Fleet identity" say what
 The app joins the external Docker networks `identity-oidc` and `lifekit-shared` (the box Prometheus scrapes
 `/metrics` over the latter). lifekit-stack's deploy creates both; `deploy.sh` does not, and `up` fails if either is missing.
 
-Sign-in is only through the org Logto account. The five `AUTH_OIDC_*` values in `docker/.env.example` (the client secret is a
+Sign-in is only through the org Logto account. The four required `AUTH_OIDC_*` values in `docker/.env.example` (the client secret is a
 secret) must be set, or nobody can sign in (`docs/decisions.md` "Org sign-in only").
 
 ### 2. Start the stack
@@ -68,11 +68,23 @@ Check: `curl -s http://127.0.0.1:3310/api/health/ready` returns `Healthy`, and
 
 The public Funnel on port 10000 was switched off in the 2026-11-15 tailnet cutover; there is nothing to turn on here. basket answers on the tailnet address `https://lifekit-vps.tail1cb676.ts.net:3310`.
 
-### 4. Owner account
+### 4. Owner account and household members
 
-The owner signs in through the org account, and the existing owner account already holds that login. The app creates
-no account on start (its first-run step only migrates the database and seeds the roles), so a fresh install needs its
-owner account and its lifekit login made in the database before the first sign-in (`docs/decisions.md` "Org sign-in only").
+A fresh install starts with no account. The app creates none on start (its first-run step only migrates the database and
+seeds the roles), so the first person to sign in creates a Member, and the owner role is granted once in the database.
+
+1. Give the person the `basket` app role in the org Logto. Their first sign-in through the org account then creates their
+   account as a Member, as long as every usable account already holds an org login (`docs/decisions.md` "Org sign-in").
+2. For the owner, grant the owner role once, with their address in capitals:
+
+```sql
+INSERT INTO user_roles (user_id, role_id)
+SELECT u.id, r.id FROM users u, roles r
+WHERE u.normalized_email = upper('owner@example.org') AND r.normalized_name = 'OWNER'
+  AND NOT EXISTS (SELECT 1 FROM user_roles x WHERE x.user_id = u.id AND x.role_id = r.id);
+```
+
+Run it with `docker exec -i basket-db psql -U basket basket`. Every later household member needs only step 1.
 
 ## Self-hosted runner
 
