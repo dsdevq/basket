@@ -69,7 +69,7 @@ planning record so this repo carries its own reasons; the M1 section holds the c
   succeeds and pulls that SHA, so the box builds nothing and needs no `NODE_AUTH_TOKEN`; a rollback is a deploy of an
   older SHA. The prod compose file has no `build:` block; `IMAGE_TAG` is required.
 - **Memory budget:** app container 256 MB, Postgres 192 MB (`shared_buffers=48MB`, 30 connections). Hangfire runs 2
-  workers; its only M1 job purges dead invites nightly at 04:30 Europe/Dublin.
+  workers.
 - **Polling, not SignalR or push.** The list must show the other person's changes, so it polls every 15 seconds while the
   page is visible (two people do not need SignalR); push belongs with a later milestone. M1 had no service worker; the
   shell-only one is "Offline shell and update prompt" below.
@@ -1230,8 +1230,7 @@ day. Builds on `LidlPlusConnectionService.AccessAsync`; the Lidl Plus offers (#1
   only on its own; since 2026-12-28 it can stand in for Lidl's price (see "Plan: Lidl's last paid price" below, which replaces the earlier
   rule that it never decides the best shop or the coverage). The Plan tab
   draws it from the section below (issue #14).
-- **It pulls on its own, nightly.** A recurring job runs at 05:00 Europe/Dublin (after the 03:00 price read and the 04:30 invite
-  cleanup) and does nothing until Lidl Plus is connected. There is no endpoint or Settings button to pull on demand: Settings is
+- **It pulls on its own, nightly.** A recurring job runs at 05:00 Europe/Dublin (after the 03:00 price read) and does nothing until Lidl Plus is connected. There is no endpoint or Settings button to pull on demand: Settings is
   already drawn connected in the screen baselines, and a button there would change them for a route nobody needs once the nightly job
   has run; add one if the first pull wants watching.
 - **A pull is idempotent and polite.** It reads every page of the list (a page of known receipts says nothing about older ones, which
@@ -2766,7 +2765,7 @@ one combined catalog API). This is the PC half of it that did not exist: the wal
 
 Two things waited on a person or on the next night and nothing outside the app could see them: proposals nobody has confirmed or rejected on
 the match sheet, and a nightly job that failed (the price pull and the Lidl catalog sweep are `[AutomaticRetry(Attempts = 0)]`, so a failure is
-one log line and a quiet wait for the next night; invite cleanup, Lidl receipts and Lidl coupons keep Hangfire's default of 10 retries, so a
+one log line and a quiet wait for the next night; Lidl receipts and Lidl coupons keep Hangfire's default of 10 retries, so a
 failing run sits in Scheduled between attempts for some hours before it lands in Failed). Per-shop catalog staleness (`CatalogHealth`) is also in-app only; it is not part of this change.
 
 - **One read-only command.** `dotnet Basket.Api.dll fleet-queue [--review-hours N] [--failed-hours N]` prints one JSON line,
