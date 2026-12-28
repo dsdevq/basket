@@ -10,7 +10,6 @@ function entry(
   return {
     store,
     name,
-    readBy: 'nightly',
     price: null,
     lastPaid: null,
     listing: catalogId

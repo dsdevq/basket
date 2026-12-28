@@ -31,7 +31,7 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
       checkedAt: null,
       checkedBy: null,
       productId: 'p1',
-      store: 'tesco',
+      store: 'aldi',
     });
     await route.fulfill({json: {added: 1, alreadyOnList: 0}});
   });
@@ -45,7 +45,7 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
     .getByRole('navigation', {name: 'Primary'})
     .getByRole('button', {name: 'Shelf'})
     .click();
-  await page.getByRole('radio', {name: 'Tesco'}).click();
+  await page.getByRole('radio', {name: 'Centra'}).click();
   const milk = page.locator('bk-shelf-card').filter({hasText: 'Whole milk 2L'});
   await expect(milk).toContainText('On the list');
 

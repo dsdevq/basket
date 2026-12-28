@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs what .github/workflows/ci.yml runs, in its order, and stops at the first red step:
-#   backend (restore, Release build, test) -> pc-reader (npm ci, typecheck, test)
-#   -> frontend (npm ci, lint, format:check, build:prod, test:ci, playwright chromium, e2e) -> image build.
+#   backend (restore, Release build, test) -> frontend (npm ci, lint, format:check, build:prod, test:ci, playwright chromium, e2e)
+#   -> image build.
 # Two modes, chosen by `docker info`:
 #   Docker available: the backend's Postgres is a throwaway postgres:17-alpine container, removed on exit; dotnet runs
 #     in the SDK image when it is not on PATH; the last step builds the CI image. Its containers are removed however the
@@ -97,12 +97,6 @@ step dotnet build backend/Basket.sln --configuration Release --no-restore
 step dotnet test backend/Basket.sln --configuration Release --no-build --verbosity normal
 cleanup
 exec 8>&-
-
-# pc-reader
-( cd pc-reader
-  step npm ci
-  step npm run typecheck
-  step npm test )
 
 # frontend (system packages are the host's: CI's --with-deps apt install is left out)
 ( cd frontend

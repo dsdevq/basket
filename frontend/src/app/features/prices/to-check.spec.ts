@@ -6,7 +6,6 @@ function shop(store: ProductStore['store'], candidates?: number, linked = false)
   return {
     store,
     name: store,
-    readBy: 'nightly',
     listing: linked
       ? {url: 'https://x.ie/p', title: null, checkedAt: null, error: null, imageUrl: null}
       : null,

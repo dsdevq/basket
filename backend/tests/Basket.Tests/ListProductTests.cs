@@ -16,7 +16,7 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
 
     public ListProductTests(BasketFactory factory) => _factory = factory;
 
-    /// <summary>An empty list and catalog, then Milk linked at Tesco and Aldi and Bread at Lidl only.</summary>
+    /// <summary>An empty list and catalog, then Milk linked at Lidl and Aldi and Bread at Lidl only.</summary>
     private async Task<(HttpClient Owner, Guid Milk, Guid Bread)> SeedAsync()
     {
         var (owner, _) = await _factory.OwnerAsync();
@@ -29,7 +29,7 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
             var bread = new Product { Id = Guid.NewGuid(), Name = "Sliced pan", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by };
             db.Products.AddRange(milk, bread);
             db.StoreListings.AddRange(
-                new StoreListing { Id = Guid.NewGuid(), ProductId = milk.Id, Store = Store.Tesco, Url = "https://www.tesco.ie/groceries/en-IE/products/254317390", AddedAt = DateTimeOffset.UtcNow },
+                new StoreListing { Id = Guid.NewGuid(), ProductId = milk.Id, Store = Store.Lidl, Url = "https://www.lidl.ie/p/item/p254317390", AddedAt = DateTimeOffset.UtcNow },
                 new StoreListing { Id = Guid.NewGuid(), ProductId = milk.Id, Store = Store.Aldi, Url = "https://www.aldi.ie/product/clonbawn-protein-milk-000000000000422541", AddedAt = DateTimeOffset.UtcNow },
                 new StoreListing { Id = Guid.NewGuid(), ProductId = bread.Id, Store = Store.Lidl, Url = "https://www.lidl.ie/p/sliced-pan/p11000001", AddedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
@@ -45,14 +45,14 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
     {
         var (owner, milk, _) = await SeedAsync();
 
-        var response = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "Tesco", text = "ignored" });
+        var response = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "Lidl", text = "ignored" });
 
         response.StatusCode.Should().Be(HttpStatusCode.Created);
         var item = await response.Content.ReadFromJsonAsync<JsonElement>();
         item.GetProperty("text").GetString().Should().Be("Whole milk 2L");
         item.GetProperty("productId").GetGuid().Should().Be(milk);
-        item.GetProperty("store").GetString().Should().Be("tesco");
-        (await ItemsAsync(owner)).Single().GetProperty("store").GetString().Should().Be("tesco");
+        item.GetProperty("store").GetString().Should().Be("lidl");
+        (await ItemsAsync(owner)).Single().GetProperty("store").GetString().Should().Be("lidl");
     }
 
     [Fact]
@@ -72,10 +72,10 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
     public async Task Picking_the_same_product_and_shop_again_returns_the_open_line_instead_of_a_second_one()
     {
         var (owner, milk, _) = await SeedAsync();
-        var first = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" });
+        var first = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "lidl" });
         var firstId = (await first.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
-        var again = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" });
+        var again = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "lidl" });
 
         again.StatusCode.Should().Be(HttpStatusCode.OK);
         (await again.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid().Should().Be(firstId);
@@ -87,7 +87,7 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
     {
         var (owner, milk, _) = await SeedAsync();
 
-        (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" })).StatusCode.Should().Be(HttpStatusCode.Created);
+        (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "lidl" })).StatusCode.Should().Be(HttpStatusCode.Created);
         (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "aldi" })).StatusCode.Should().Be(HttpStatusCode.Created);
         (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk })).StatusCode.Should().Be(HttpStatusCode.Created);
         (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk })).StatusCode.Should().Be(HttpStatusCode.OK, "a null shop is one value too");
@@ -99,11 +99,11 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
     public async Task A_ticked_line_does_not_block_buying_the_product_again_and_unticking_into_a_duplicate_is_refused()
     {
         var (owner, milk, _) = await SeedAsync();
-        var first = await (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" })).Content.ReadFromJsonAsync<JsonElement>();
+        var first = await (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "lidl" })).Content.ReadFromJsonAsync<JsonElement>();
         var firstId = first.GetProperty("id").GetGuid();
         (await owner.PatchAsJsonAsync($"/api/list/items/{firstId}", new { @checked = true })).EnsureSuccessStatusCode();
 
-        var second = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" });
+        var second = await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "lidl" });
         second.StatusCode.Should().Be(HttpStatusCode.Created);
 
         var untick = await owner.PatchAsJsonAsync($"/api/list/items/{firstId}", new { @checked = false });
@@ -137,8 +137,8 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
 
         (await TryAsync(new { productId = Guid.NewGuid() })).Should().Be((HttpStatusCode.BadRequest, "product_unknown"));
         (await TryAsync(new { productId = milk, store = "waitrose" })).Should().Be((HttpStatusCode.BadRequest, "store_unknown"));
-        (await TryAsync(new { productId = bread, store = "tesco" })).Should().Be((HttpStatusCode.BadRequest, "not_sold_there"));
-        (await TryAsync(new { text = "candles", store = "tesco" })).Should().Be((HttpStatusCode.BadRequest, "store_needs_product"));
+        (await TryAsync(new { productId = bread, store = "aldi" })).Should().Be((HttpStatusCode.BadRequest, "not_sold_there"));
+        (await TryAsync(new { text = "candles", store = "aldi" })).Should().Be((HttpStatusCode.BadRequest, "store_needs_product"));
         (await ItemsAsync(owner)).Should().BeEmpty();
     }
 
@@ -146,7 +146,7 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
     public async Task Deleting_a_product_keeps_its_list_line_as_plain_text()
     {
         var (owner, milk, _) = await SeedAsync();
-        (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" })).EnsureSuccessStatusCode();
+        (await owner.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "lidl" })).EnsureSuccessStatusCode();
 
         (await owner.DeleteAsync($"/api/products/{milk}")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
@@ -161,8 +161,8 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
         var (owner, milk, bread) = await SeedAsync();
         await _factory.WithDb(async db =>
         {
-            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = milk, Store = Store.Lidl, Url = "https://www.lidl.ie/p/milk/p11000002", ImageUrl = "https://img.lidl.ie/milk.jpg", AddedAt = DateTimeOffset.UtcNow });
-            await db.SaveChangesAsync();
+            await db.StoreListings.Where(l => l.ProductId == milk && l.Store == Store.Lidl)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.ImageUrl, "https://img.lidl.ie/milk.jpg"));
             await db.StoreListings.Where(l => l.ProductId == milk && l.Store == Store.Aldi)
                 .ExecuteUpdateAsync(s => s.SetProperty(l => l.ImageUrl, "https://img.aldi.ie/milk.jpg"));
             return 0;
@@ -187,7 +187,7 @@ public sealed class ListProductTests : IClassFixture<BasketFactory>
         var (owner, milk, _) = await SeedAsync();
         var (her, _) = await _factory.MemberAsync("Her");
 
-        var added = await her.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "tesco" });
+        var added = await her.PostAsJsonAsync("/api/list/items", new { productId = milk, store = "lidl" });
 
         added.StatusCode.Should().Be(HttpStatusCode.Created);
         var item = (await ItemsAsync(owner)).Single();

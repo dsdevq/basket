@@ -17,7 +17,7 @@ namespace Basket.Tests;
 /// </summary>
 public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
 {
-    private const string TescoUrl = "https://www.tesco.ie/groceries/en-IE/products/254300001";
+    private const string LidlUrl = "https://www.lidl.ie/p/item/p254300001";
     private const string AldiUrl = "https://www.aldi.ie/product/greenfield-grated-mozzarella-000000000000900101";
 
     private static readonly DateTimeOffset Day1 = DateTimeOffset.Parse("2026-11-14T10:00:00Z");
@@ -108,13 +108,13 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
     public async Task Pasting_a_page_the_catalog_has_links_the_listing_to_it_and_confirms_it_as_before()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Day1, Reading(Store.Tesco, "254300001", TescoUrl));
+        await RecordAsync(Day1, Reading(Store.Lidl, "254300001", LidlUrl));
         var product = await ProductAsync(owner, "Mozzarella");
 
-        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/tesco", new { url = TescoUrl })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/lidl", new { url = LidlUrl })).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var listing = await _factory.WithDb(db => db.StoreListings.SingleAsync(l => l.ProductId == product));
-        listing.StoreProductId.Should().Be(await CatalogIdAsync(Store.Tesco, "254300001"));
+        listing.StoreProductId.Should().Be(await CatalogIdAsync(Store.Lidl, "254300001"));
         listing.ConfirmedAt.Should().NotBeNull("a person pasting a page still confirms it");
     }
 
@@ -124,7 +124,7 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
         var owner = await CleanAsync();
         var product = await ProductAsync(owner, "Mozzarella");
 
-        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/tesco", new { url = TescoUrl })).EnsureSuccessStatusCode();
+        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/lidl", new { url = LidlUrl })).EnsureSuccessStatusCode();
 
         (await _factory.WithDb(db => db.StoreListings.SingleAsync(l => l.ProductId == product))).StoreProductId.Should().BeNull();
     }
@@ -133,16 +133,16 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
     public async Task Relinking_to_another_page_moves_the_catalog_link_and_a_page_with_no_catalog_row_clears_it()
     {
         var owner = await CleanAsync();
-        const string otherUrl = "https://www.tesco.ie/groceries/en-IE/products/254300002";
-        await RecordAsync(Day1, Reading(Store.Tesco, "254300001", TescoUrl), Reading(Store.Tesco, "254300002", otherUrl));
+        const string otherUrl = "https://www.lidl.ie/p/item/p254300002";
+        await RecordAsync(Day1, Reading(Store.Lidl, "254300001", LidlUrl), Reading(Store.Lidl, "254300002", otherUrl));
         var product = await ProductAsync(owner, "Mozzarella");
 
-        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/tesco", new { url = TescoUrl })).EnsureSuccessStatusCode();
-        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/tesco", new { url = otherUrl })).EnsureSuccessStatusCode();
+        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/lidl", new { url = LidlUrl })).EnsureSuccessStatusCode();
+        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/lidl", new { url = otherUrl })).EnsureSuccessStatusCode();
         (await _factory.WithDb(db => db.StoreListings.SingleAsync(l => l.ProductId == product))).StoreProductId
-            .Should().Be(await CatalogIdAsync(Store.Tesco, "254300002"));
+            .Should().Be(await CatalogIdAsync(Store.Lidl, "254300002"));
 
-        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/tesco", new { url = "https://www.tesco.ie/groceries/en-IE/products/254399999" })).EnsureSuccessStatusCode();
+        (await owner.PutAsJsonAsync($"/api/products/{product}/stores/lidl", new { url = "https://www.lidl.ie/p/item/p254399999" })).EnsureSuccessStatusCode();
         (await _factory.WithDb(db => db.StoreListings.SingleAsync(l => l.ProductId == product))).StoreProductId.Should().BeNull();
     }
 
@@ -150,15 +150,15 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
     public async Task A_page_the_fleet_links_is_linked_to_the_catalog_and_stays_unconfirmed()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Day1, Reading(Store.Tesco, "254300001", TescoUrl));
+        await RecordAsync(Day1, Reading(Store.Lidl, "254300001", LidlUrl));
         var product = await ProductAsync(owner, "Mozzarella");
         var fleet = _factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { BaseAddress = new Uri(BasketFactory.Origin), HandleCookies = false, AllowAutoRedirect = false });
         fleet.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _factory.Fleet.Mint("fleet:read basket:catalog-add"));
 
-        (await fleet.PutAsJsonAsync($"/api/products/{product}/stores/tesco", new { url = TescoUrl })).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await fleet.PutAsJsonAsync($"/api/products/{product}/stores/lidl", new { url = LidlUrl })).StatusCode.Should().Be(HttpStatusCode.OK);
 
         var listing = await _factory.WithDb(db => db.StoreListings.SingleAsync(l => l.ProductId == product));
-        listing.StoreProductId.Should().Be(await CatalogIdAsync(Store.Tesco, "254300001"));
+        listing.StoreProductId.Should().Be(await CatalogIdAsync(Store.Lidl, "254300001"));
         listing.ConfirmedAt.Should().BeNull();
     }
 
@@ -168,28 +168,28 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
     public async Task The_migration_fill_links_existing_listings_by_the_id_in_their_address_and_leaves_the_rest()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Day1, Reading(Store.Tesco, "254300001", TescoUrl));
+        await RecordAsync(Day1, Reading(Store.Lidl, "254300001", LidlUrl));
         await RecordAsync(Day1, Reading(Store.Aldi, "000000000000900101", AldiUrl));
         await RecordAsync(Day1, Reading(Store.Lidl, "11214436", "https://www.lidl.ie/p/aubergine/p11214436"));
-        await RecordAsync(Day1, Reading(Store.Dunnes, "100317581", "https://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581"));
+        await RecordAsync(Day1, Reading(Store.Aldi, "000000000000100317", "https://www.aldi.ie/product/dunnes-stores-swede-000000000000100317"));
         var product = await ProductAsync(owner, "Mozzarella");
         var other = await ProductAsync(owner, "Swede");
         var third = await ProductAsync(owner, "Aubergine");
         var fourth = await ProductAsync(owner, "Milk");
-        var tesco = await AddListingAsync(product, Store.Tesco, TescoUrl);
+        var tesco = await AddListingAsync(product, Store.Lidl, LidlUrl);
         var aldi = await AddListingAsync(other, Store.Aldi, AldiUrl);
         var lidl = await AddListingAsync(third, Store.Lidl, "https://www.lidl.ie/p/aubergine/p11214436");
-        var dunnes = await AddListingAsync(fourth, Store.Dunnes, "https://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581", confirmedAt: Day1);
-        var unknown = await AddListingAsync(await ProductAsync(owner, "Rice"), Store.Tesco, "https://www.tesco.ie/groceries/en-IE/products/254399999");
-        var odd = await AddListingAsync(await ProductAsync(owner, "Flour"), Store.Tesco, "https://example.test/not-a-shop-page");
+        var dunnes = await AddListingAsync(fourth, Store.Aldi, "https://www.aldi.ie/product/dunnes-stores-swede-000000000000100317", confirmedAt: Day1);
+        var unknown = await AddListingAsync(await ProductAsync(owner, "Rice"), Store.Aldi, "https://www.lidl.ie/p/item/p254399999");
+        var odd = await AddListingAsync(await ProductAsync(owner, "Flour"), Store.Aldi, "https://example.test/not-a-shop-page");
 
         await _factory.WithDb(db => db.Database.ExecuteSqlRawAsync(StoreListingCatalogLink.LinkSql));
 
-        (await ListingAsync(tesco)).StoreProductId.Should().Be(await CatalogIdAsync(Store.Tesco, "254300001"));
+        (await ListingAsync(tesco)).StoreProductId.Should().Be(await CatalogIdAsync(Store.Lidl, "254300001"));
         (await ListingAsync(aldi)).StoreProductId.Should().Be(await CatalogIdAsync(Store.Aldi, "000000000000900101"));
         (await ListingAsync(lidl)).StoreProductId.Should().Be(await CatalogIdAsync(Store.Lidl, "11214436"));
         var linkedDunnes = await ListingAsync(dunnes);
-        linkedDunnes.StoreProductId.Should().Be(await CatalogIdAsync(Store.Dunnes, "100317581"));
+        linkedDunnes.StoreProductId.Should().Be(await CatalogIdAsync(Store.Aldi, "000000000000100317"));
         linkedDunnes.ConfirmedAt.Should().Be(Day1, "the fill never changes confirmed_at");
         (await ListingAsync(unknown)).StoreProductId.Should().BeNull();
         (await ListingAsync(odd)).StoreProductId.Should().BeNull();
@@ -199,12 +199,12 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
     public async Task The_migration_fill_is_safe_with_an_empty_catalog_and_when_run_again()
     {
         var owner = await CleanAsync();
-        var listing = await AddListingAsync(await ProductAsync(owner, "Mozzarella"), Store.Tesco, TescoUrl);
+        var listing = await AddListingAsync(await ProductAsync(owner, "Mozzarella"), Store.Lidl, LidlUrl);
 
         await _factory.WithDb(db => db.Database.ExecuteSqlRawAsync(StoreListingCatalogLink.LinkSql));
         (await ListingAsync(listing)).StoreProductId.Should().BeNull("no catalog row, nothing to link");
 
-        await RecordAsync(Day1, Reading(Store.Tesco, "254300001", TescoUrl));
+        await RecordAsync(Day1, Reading(Store.Lidl, "254300001", LidlUrl));
         await _factory.WithDb(db => db.Database.ExecuteSqlRawAsync(StoreListingCatalogLink.LinkSql));
         var first = (await ListingAsync(listing)).StoreProductId;
         await _factory.WithDb(db => db.Database.ExecuteSqlRawAsync(StoreListingCatalogLink.LinkSql));
@@ -282,7 +282,7 @@ public sealed class CatalogLinkTests : IClassFixture<BasketFactory>
         var first = await AddListingAsync(await ProductAsync(owner, "Mozzarella"), Store.Aldi, AldiUrl);
         var second = await AddListingAsync(await ProductAsync(owner, "Mozzarella block"), Store.Aldi, AldiUrl);
         var elsewhere = await AddListingAsync(await ProductAsync(owner, "Cheese slices"), Store.Aldi, "https://www.aldi.ie/product/greenfield-cheese-slices-000000000000900102");
-        var otherShop = await AddListingAsync(await ProductAsync(owner, "Mozzarella at Dunnes"), Store.Dunnes, "https://www.dunnesstoresgrocery.com/product/mozzarella-000000000000900101");
+        var otherShop = await AddListingAsync(await ProductAsync(owner, "Mozzarella at Dunnes"), Store.Lidl, "https://www.lidl.ie/p/item/p254300009");
 
         await RecordAsync(Day1, Reading(Store.Aldi, "000000000000900101", AldiUrl));
 

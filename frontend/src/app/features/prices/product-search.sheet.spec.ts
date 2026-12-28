@@ -105,13 +105,13 @@ describe('ProductSearchSheetComponent', () => {
     const search = vi.fn().mockResolvedValue(RESPONSE);
     const {fixture, host} = await render('oat', search);
 
-    const tesco = Array.from(host.querySelectorAll<HTMLElement>('cmn-segmented button')).find(
-      button => button.textContent?.trim() === 'Tesco'
+    const aldi = Array.from(host.querySelectorAll<HTMLElement>('cmn-segmented button')).find(
+      button => button.textContent?.trim() === 'Aldi'
     );
-    tesco?.click();
+    aldi?.click();
     await settle(fixture);
 
-    expect(search).toHaveBeenLastCalledWith('oat', 'tesco');
+    expect(search).toHaveBeenLastCalledWith('oat', 'aldi');
   });
 
   it('adds the tapped row and closes', async () => {

@@ -10,7 +10,7 @@ namespace Basket.Api.Prices.Catalog;
 /// <summary>
 /// The nightly Lidl catalog sweep. lidl.ie lists its whole range but shows an everyday price on only part of it, so this is a
 /// range reader: the food listing pages found in the page sitemap are walked with <c>?offset=</c> in steps of 12, each tile is
-/// stored as a catalog product through <see cref="CatalogRecorder"/> (the path the PC reader's endpoint also ends in). A sweep that
+/// stored as a catalog product through <see cref="CatalogRecorder"/> (the path every catalog sweep ends in). A sweep that
 /// read every category to its end is closed through <see cref="CatalogIngest.CompleteAsync"/>, so the discontinued guard and the
 /// run row are the ones every shop has; a sweep that missed any page is recorded as it was, delists nothing and still hands the shop to matching. Then the product
 /// pages of at most <see cref="PricesOptions.LidlBarcodePagesPerNight"/> products with no stored barcode are opened to read the

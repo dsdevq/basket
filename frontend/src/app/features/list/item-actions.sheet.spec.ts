@@ -136,16 +136,11 @@ describe('ItemActionsSheetComponent', () => {
     expect(buttons(linked.host)).not.toContain('Link to a product');
   });
 
-  it('lists the four shops for a ticked item and marks the one it was bought at', async () => {
+  it('lists the two shops shown for a ticked item and marks the one it was bought at', async () => {
     const {rows} = await render(item({checked: true, boughtStore: 'aldi'}));
     const text = rows().map(row => (row.textContent ?? '').replace(/\s+/g, ' ').trim());
 
-    expect(text.map(t => t.replace(' Bought here', ''))).toEqual([
-      'Lidl',
-      'Aldi',
-      'Tesco',
-      'Dunnes',
-    ]);
+    expect(text.map(t => t.replace(' Bought here', ''))).toEqual(['Lidl', 'Aldi']);
     expect(text[1]).toContain('Bought here');
     expect(text.filter(t => t.includes('Bought here'))).toHaveLength(1);
   });
@@ -160,9 +155,9 @@ describe('ItemActionsSheetComponent', () => {
     const line = item({checked: true, boughtStore: 'lidl'});
     const {rows, press, setBoughtStore, ref} = await render(line);
 
-    await press(rows()[3]?.querySelector('button') ?? undefined);
+    await press(rows()[1]?.querySelector('button') ?? undefined);
 
-    expect(setBoughtStore).toHaveBeenCalledWith(line, 'dunnes' satisfies StoreId);
+    expect(setBoughtStore).toHaveBeenCalledWith(line, 'aldi' satisfies StoreId);
     expect(ref.close).toHaveBeenCalled();
   });
 
@@ -172,7 +167,7 @@ describe('ItemActionsSheetComponent', () => {
       vi.fn().mockResolvedValue(false)
     );
 
-    await press(rows()[2]?.querySelector('button') ?? undefined);
+    await press(rows()[1]?.querySelector('button') ?? undefined);
 
     expect(ref.close).not.toHaveBeenCalled();
   });

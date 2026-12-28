@@ -5,8 +5,8 @@ namespace Basket.Api.Data;
 
 /// <summary>
 /// One product in one shop's catalog, whether or not anyone on the shelf buys it: the combined catalog has one row per
-/// product per shop, keyed by the shop's own id (<see cref="ExternalId"/>). Filled by the catalog sweeps (the server for
-/// the shops it can read, the PC reader for the rest) through <c>CatalogRecorder</c>. A shelf <see cref="Product"/> stays the
+/// product per shop, keyed by the shop's own id (<see cref="ExternalId"/>). Filled by the server's catalog sweeps through
+/// <c>CatalogRecorder</c>. A shelf <see cref="Product"/> stays the
 /// canonical node; a <see cref="StoreListing"/> may point at the catalog row that is its equivalent.
 /// </summary>
 public sealed class StoreProduct

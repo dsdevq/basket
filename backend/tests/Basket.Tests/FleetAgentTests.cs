@@ -5,7 +5,6 @@ using System.Text.Json;
 using Basket.Api.Auth;
 using Basket.Api.Data;
 using Basket.Api.Prices;
-using Basket.Api.Prices.Ingest;
 using Basket.Tests.Support;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,12 +13,15 @@ using Microsoft.EntityFrameworkCore;
 namespace Basket.Tests;
 
 /// <summary>
-/// The fleet's machine identity: accepted on the price ingest and the product catalog (read, add) with the right scope,
-/// refused everywhere else. All tokens here are signed by a key generated for the run; nothing real is used.
+/// The fleet's machine identity: accepted on the product catalog (add, with the catalog-add scope) and refused everywhere else.
+/// A token that still carries a retired scope name (the catalog read, the price ingest) gets nothing from the endpoints. All tokens here are signed by a key generated for the run; nothing real is used.
 /// </summary>
 public sealed class FleetAgentTests : IClassFixture<BasketFactory>
 {
-    private const string TescoUrl = "https://www.tesco.ie/groceries/en-IE/products/254317390";
+    private const string LidlUrl = "https://www.lidl.ie/p/aubergine/p11214436";
+
+    /// <summary>The retired catalog-read scope. No endpoint accepts it any more.</summary>
+    private const string RetiredCatalogRead = "basket:catalog-read";
 
     private readonly BasketFactory _factory;
 
@@ -32,10 +34,9 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         {
             await db.Products.ExecuteDeleteAsync();
             await db.PricePullRuns.ExecuteDeleteAsync();
-            await db.IngestTokens.ExecuteDeleteAsync();
             var product = new Product { Id = Guid.NewGuid(), Name = "Milk", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = await db.Users.Select(u => u.Id).FirstAsync() };
             db.Products.Add(product);
-            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = product.Id, Store = Store.Tesco, Url = TescoUrl, AddedAt = DateTimeOffset.UtcNow });
+            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = product.Id, Store = Store.Lidl, Url = LidlUrl, AddedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
             return 0;
         });
@@ -58,63 +59,6 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
 
     private string Token(params string[] scopes) => _factory.Fleet.Mint(string.Join(' ', scopes));
 
-    private static Task<HttpResponseMessage> PostPricesAsync(HttpClient client) =>
-        client.PostAsJsonAsync("/api/ingest/prices", new { prices = new[] { new { store = "tesco", url = TescoUrl, price = 2.15m } } });
-
-    // ---- price ingest -------------------------------------------------------------------------------------------
-
-    [Fact]
-    public async Task A_fleet_token_with_the_ingest_scope_posts_prices_like_the_reader_does()
-    {
-        await SeedAsync();
-
-        var response = await PostPricesAsync(Fleet(Token(FleetScopes.PriceIngest)));
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("accepted").GetInt32().Should().Be(1);
-        (await _factory.WithDb(db => db.PriceObservations.CountAsync())).Should().Be(1);
-    }
-
-    [Fact]
-    public async Task The_ingest_scope_is_read_from_a_space_separated_list_with_the_others()
-    {
-        await SeedAsync();
-
-        var response = await PostPricesAsync(Fleet(Token("fleet:read", FleetScopes.PriceIngest, FleetScopes.CatalogRead)));
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    [Theory]
-    [InlineData(FleetScopes.CatalogRead)]
-    [InlineData(FleetScopes.CatalogAdd)]
-    [InlineData("fleet:read")]
-    [InlineData("basket:price-ingest-all")]
-    public async Task A_fleet_token_without_the_ingest_scope_is_forbidden_and_writes_nothing(string scope)
-    {
-        await SeedAsync();
-
-        var response = await PostPricesAsync(Fleet(Token(scope)));
-
-        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await _factory.WithDb(db => db.PriceObservations.CountAsync())).Should().Be(0);
-    }
-
-    [Fact]
-    public async Task The_owner_minted_bsk_token_still_works_with_the_fleet_path_on()
-    {
-        var owner = await SeedAsync();
-        var created = await owner.PostAsJsonAsync("/api/ingest-tokens", new { label = "Home PC" });
-        var raw = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
-
-        var good = await PostPricesAsync(Fleet(raw));
-        var bad = await PostPricesAsync(Fleet("bsk_" + new string('A', 43)));
-
-        good.StatusCode.Should().Be(HttpStatusCode.OK);
-        bad.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        bad.Headers.WwwAuthenticate.Should().ContainSingle().Which.Scheme.Should().Be("Bearer");
-    }
-
     // ---- tokens that are not good -------------------------------------------------------------------------------
 
     public static TheoryData<string> BadTokens => new()
@@ -129,10 +73,10 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
 
     private string BadToken(string kind) => kind switch
     {
-        "expired" => _factory.Fleet.Mint(FleetScopes.PriceIngest + " " + FleetScopes.CatalogRead + " " + FleetScopes.CatalogAdd, expiresIn: TimeSpan.FromHours(-1)),
-        "wrong_audience" => _factory.Fleet.Mint(FleetScopes.PriceIngest + " " + FleetScopes.CatalogRead + " " + FleetScopes.CatalogAdd, audience: "https://someone-else.test/api"),
-        "wrong_issuer" => _factory.Fleet.Mint(FleetScopes.PriceIngest + " " + FleetScopes.CatalogRead + " " + FleetScopes.CatalogAdd, issuer: "https://elsewhere.test/oidc"),
-        "forged_signature" => _factory.Fleet.MintForged(FleetScopes.PriceIngest + " " + FleetScopes.CatalogRead + " " + FleetScopes.CatalogAdd),
+        "expired" => _factory.Fleet.Mint(FleetScopes.CatalogAdd, expiresIn: TimeSpan.FromHours(-1)),
+        "wrong_audience" => _factory.Fleet.Mint(FleetScopes.CatalogAdd, audience: "https://someone-else.test/api"),
+        "wrong_issuer" => _factory.Fleet.Mint(FleetScopes.CatalogAdd, issuer: "https://elsewhere.test/oidc"),
+        "forged_signature" => _factory.Fleet.MintForged(FleetScopes.CatalogAdd),
         "unsigned" => Unsigned(),
         _ => "not.a.jwt",
     };
@@ -141,24 +85,22 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     {
         static string B64(string json) => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         var exp = DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds();
-        return $"{B64("{\"alg\":\"none\",\"typ\":\"JWT\"}")}.{B64($"{{\"iss\":\"{FleetTokens.Issuer}\",\"aud\":\"{FleetTokens.Audience}\",\"exp\":{exp},\"scope\":\"basket:price-ingest basket:catalog-read basket:catalog-add\"}}")}.";
+        return $"{B64("{\"alg\":\"none\",\"typ\":\"JWT\"}")}.{B64($"{{\"iss\":\"{FleetTokens.Issuer}\",\"aud\":\"{FleetTokens.Audience}\",\"exp\":{exp},\"scope\":\"{FleetScopes.CatalogAdd}\"}}")}.";
     }
 
     [Theory]
     [MemberData(nameof(BadTokens))]
     public async Task An_expired_misaddressed_forged_or_unsigned_token_is_refused_on_every_machine_endpoint(string kind)
     {
+        // A token that is not a good fleet token opens neither the catalog read nor the catalog add.
         await SeedAsync();
         var client = Fleet(BadToken(kind));
 
-        var ingest = await PostPricesAsync(client);
         var read = await client.GetAsync("/api/products");
         var add = await client.PostAsJsonAsync("/api/products", new { name = "Bread" });
 
-        ingest.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         read.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         add.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await _factory.WithDb(db => db.PriceObservations.CountAsync())).Should().Be(0);
         (await _factory.WithDb(db => db.Products.CountAsync())).Should().Be(1);
     }
 
@@ -171,34 +113,23 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         await SeedAsync();
         var client = Fleet(_factory.Fleet.Mint(scope));
 
-        (await PostPricesAsync(client)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await client.GetAsync("/api/products")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await client.GetAsync("/api/products")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await client.PostAsJsonAsync("/api/products", new { name = "Bread" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await _factory.WithDb(db => db.Products.CountAsync())).Should().Be(1);
     }
 
     // ---- product catalog ----------------------------------------------------------------------------------------
 
-    [Fact]
-    public async Task A_fleet_token_with_the_catalog_read_scope_lists_the_products()
-    {
-        await SeedAsync();
-
-        var response = await Fleet(Token(FleetScopes.CatalogRead)).GetAsync("/api/products");
-
-        response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
-        body.GetProperty("products").EnumerateArray().Select(p => p.GetProperty("name").GetString()).Should().Equal("Milk");
-    }
-
     [Theory]
-    [InlineData(FleetScopes.PriceIngest)]
+    [InlineData(RetiredCatalogRead)]
     [InlineData(FleetScopes.CatalogAdd)]
-    public async Task Reading_the_catalog_needs_its_own_scope(string scope)
+    public async Task Reading_the_catalog_is_members_only_so_a_fleet_token_with_only_the_retired_read_scope_is_refused(string scope)
     {
+        // The fleet's catalog read is gone. The member read refuses a fleet token whatever scope it holds, the retired
+        // read scope included.
         await SeedAsync();
 
-        (await Fleet(Token(scope)).GetAsync("/api/products")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Fleet(Token(scope)).GetAsync("/api/products")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]
@@ -229,14 +160,12 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         (await client.PostAsJsonAsync("/api/products", new { name = "milk" })).StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
-    [Theory]
-    [InlineData(FleetScopes.PriceIngest)]
-    [InlineData(FleetScopes.CatalogRead)]
-    public async Task Adding_a_product_needs_its_own_scope(string scope)
+    [Fact]
+    public async Task Adding_a_product_needs_the_catalog_add_scope_and_the_retired_read_scope_is_not_enough()
     {
         await SeedAsync();
 
-        var response = await Fleet(Token(scope)).PostAsJsonAsync("/api/products", new { name = "Bread" });
+        var response = await Fleet(Token(RetiredCatalogRead)).PostAsJsonAsync("/api/products", new { name = "Bread" });
 
         response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await _factory.WithDb(db => db.Products.CountAsync())).Should().Be(1);
@@ -244,7 +173,7 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
 
     // ---- linking a store page ------------------------------------------------------------------------------------
 
-    private static string LinkPath(Guid id, string store = "tesco") => $"/api/products/{id}/stores/{store}";
+    private static string LinkPath(Guid id, string store = "lidl") => $"/api/products/{id}/stores/{store}";
 
     [Fact]
     public async Task A_fleet_token_with_the_catalog_add_scope_links_a_store_page_without_an_origin_header()
@@ -253,31 +182,32 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         var created = await Fleet(Token(FleetScopes.CatalogAdd)).PostAsJsonAsync("/api/products", new { name = "Bread" });
         var id = (await created.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
 
-        var response = await Fleet(Token(FleetScopes.CatalogAdd)).PutAsJsonAsync(LinkPath(id), new { url = TescoUrl + "?utm=x" });
+        var response = await Fleet(Token(FleetScopes.CatalogAdd)).PutAsJsonAsync(LinkPath(id), new { url = LidlUrl + "?utm=x" });
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         var stored = await _factory.WithDb(db => db.StoreListings.SingleAsync(l => l.ProductId == id));
-        stored.Store.Should().Be(Store.Tesco);
-        stored.Url.Should().Be(TescoUrl);
-        (await owner.GetStringAsync("/api/products")).Should().Contain(TescoUrl);
+        stored.Store.Should().Be(Store.Lidl);
+        stored.Url.Should().Be(LidlUrl);
+        (await owner.GetStringAsync("/api/products")).Should().Contain(LidlUrl);
     }
 
     [Fact]
     public async Task Linking_keeps_the_same_checks_for_the_fleet_as_for_a_person()
     {
+        // Tesco has left the shop lists, so a Tesco link is refused (404) for the fleet as for a person.
         await SeedAsync();
         var id = await _factory.WithDb(db => db.Products.Select(p => p.Id).FirstAsync());
         var client = Fleet(Token(FleetScopes.CatalogAdd));
 
         (await client.PutAsJsonAsync(LinkPath(id), new { url = "https://example.com/x" })).StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await client.PutAsJsonAsync(LinkPath(id, "supervalu"), new { url = TescoUrl })).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await client.PutAsJsonAsync(LinkPath(Guid.NewGuid()), new { url = TescoUrl })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync(LinkPath(id, "supervalu"), new { url = LidlUrl })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync(LinkPath(id, "tesco"), new { url = "https://www.tesco.ie/groceries/en-IE/products/254317390" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await client.PutAsJsonAsync(LinkPath(Guid.NewGuid()), new { url = LidlUrl })).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Theory]
-    [InlineData(FleetScopes.PriceIngest)]
-    [InlineData(FleetScopes.CatalogRead)]
-    public async Task Linking_a_store_page_needs_the_catalog_add_scope(string scope)
+    [InlineData(RetiredCatalogRead)]
+    public async Task Linking_a_store_page_needs_the_catalog_add_scope_and_the_retired_read_scope_is_not_enough(string scope)
     {
         await SeedAsync();
         var id = await _factory.WithDb(db => db.Products.Select(p => p.Id).FirstAsync());
@@ -293,7 +223,7 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     {
         await SeedAsync();
         var id = await _factory.WithDb(db => db.Products.Select(p => p.Id).FirstAsync());
-        var client = Fleet(Token(FleetScopes.PriceIngest, FleetScopes.CatalogRead, FleetScopes.CatalogAdd));
+        var client = Fleet(Token(FleetScopes.CatalogAdd, RetiredCatalogRead));
 
         foreach (var path in new[] { $"/api/products/{id}", LinkPath(id) })
         {
@@ -322,6 +252,28 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         (await _factory.WithDb(db => db.StoreListings.CountAsync(l => l.Store == Store.Aldi))).Should().Be(0);
     }
 
+    // No route answers these paths. A request carrying the origin finds nothing (404). Without the origin header the origin check
+    // refuses an unsafe method before routing (403), while a GET is not checked and finds nothing (404).
+    [Theory]
+    [InlineData("POST", "/api/ingest/prices", HttpStatusCode.Forbidden)]
+    [InlineData("POST", "/api/ingest/catalog", HttpStatusCode.Forbidden)]
+    [InlineData("POST", "/api/ingest/catalog/complete", HttpStatusCode.Forbidden)]
+    [InlineData("POST", "/api/ingest/catalog/blocked", HttpStatusCode.Forbidden)]
+    [InlineData("GET", "/api/ingest-tokens", HttpStatusCode.NotFound)]
+    [InlineData("POST", "/api/ingest-tokens", HttpStatusCode.Forbidden)]
+    [InlineData("DELETE", "/api/ingest-tokens/00000000-0000-0000-0000-000000000001", HttpStatusCode.Forbidden)]
+    public async Task The_removed_ingest_routes_answer_not_found_with_the_origin_and_the_origin_check_without_it(string method, string path, HttpStatusCode withoutOrigin)
+    {
+        var (owner, _) = await _factory.OwnerAsync();
+        var withOrigin = new HttpRequestMessage(new HttpMethod(method), path);
+        withOrigin.Headers.Add("Origin", BasketFactory.Origin);
+        (await owner.SendAsync(withOrigin)).StatusCode.Should().Be(HttpStatusCode.NotFound, path);
+
+        owner.DefaultRequestHeaders.Remove("Origin");
+        var noOrigin = new HttpRequestMessage(new HttpMethod(method), path);
+        (await owner.SendAsync(noOrigin)).StatusCode.Should().Be(withoutOrigin, path);
+    }
+
     // ---- everything else stays people-only ----------------------------------------------------------------------
 
     [Theory]
@@ -338,9 +290,6 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     [InlineData("DELETE", "/api/products/00000000-0000-0000-0000-000000000001")]
     [InlineData("DELETE", "/api/products/00000000-0000-0000-0000-000000000001/stores/lidl")]
     [InlineData("GET", "/api/members")]
-    [InlineData("GET", "/api/ingest-tokens")]
-    [InlineData("POST", "/api/ingest-tokens")]
-    [InlineData("DELETE", "/api/ingest-tokens/00000000-0000-0000-0000-000000000001")]
     [InlineData("GET", "/api/lidl-plus/connection")]
     [InlineData("PUT", "/api/lidl-plus/connection")]
     [InlineData("POST", "/api/lidl-plus/connection/check")]
@@ -349,7 +298,7 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     public async Task A_fleet_token_with_every_scope_is_refused_on_every_other_endpoint(string method, string path)
     {
         await SeedAsync();
-        var all = Token(FleetScopes.PriceIngest, FleetScopes.CatalogRead, FleetScopes.CatalogAdd, "fleet:read", "fleet:recategorise");
+        var all = Token(FleetScopes.CatalogAdd, RetiredCatalogRead, "fleet:read", "fleet:recategorise");
 
         foreach (var origin in new string?[] { null, BasketFactory.Origin })
         {
@@ -374,7 +323,7 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     {
         await SeedAsync();
 
-        var session = await Fleet(Token(FleetScopes.CatalogRead, FleetScopes.CatalogAdd, FleetScopes.PriceIngest)).GetFromJsonAsync<JsonElement>("/api/session");
+        var session = await Fleet(Token(RetiredCatalogRead, FleetScopes.CatalogAdd)).GetFromJsonAsync<JsonElement>("/api/session");
 
         session.GetProperty("authenticated").GetBoolean().Should().BeFalse();
     }
@@ -427,26 +376,15 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
     // ---- the path is off until configured -----------------------------------------------------------------------
 
     [Fact]
-    public async Task With_no_issuer_configured_no_fleet_token_is_accepted_anywhere_and_bsk_tokens_still_work()
+    public async Task With_no_issuer_configured_no_fleet_token_is_accepted_anywhere()
     {
         await using var factory = new BasketFactory { FleetAgentEnabled = false };
-        var (owner, _) = await factory.OwnerAsync();
-        await factory.WithDb(async db =>
-        {
-            var product = new Product { Id = Guid.NewGuid(), Name = "Milk", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = await db.Users.Select(u => u.Id).FirstAsync() };
-            db.Products.Add(product);
-            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = product.Id, Store = Store.Tesco, Url = TescoUrl, AddedAt = DateTimeOffset.UtcNow });
-            await db.SaveChangesAsync();
-            return 0;
-        });
-        var token = factory.Fleet.Mint(FleetScopes.PriceIngest + " " + FleetScopes.CatalogRead + " " + FleetScopes.CatalogAdd);
-        var raw = (await (await owner.PostAsJsonAsync("/api/ingest-tokens", new { label = "Home PC" })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("token").GetString()!;
+        await factory.OwnerAsync();
+        var token = factory.Fleet.Mint(FleetScopes.CatalogAdd);
 
         var client = Fleet(factory, token);
-        (await PostPricesAsync(client)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await client.GetAsync("/api/products")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await client.PostAsJsonAsync("/api/products", new { name = "Bread" })).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await PostPricesAsync(Fleet(factory, raw))).StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]
@@ -455,22 +393,18 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         const string metadataIssuer = "http://logto:3001/oidc";
         await using var factory = new BasketFactory { MetadataIssuer = metadataIssuer };
         await factory.OwnerAsync();
-        var scopes = FleetScopes.PriceIngest + " " + FleetScopes.CatalogRead + " " + FleetScopes.CatalogAdd;
 
-        var fromMetadata = Fleet(factory, factory.Fleet.Mint(scopes, issuer: metadataIssuer));
-        (await PostPricesAsync(fromMetadata)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var fromMetadata = Fleet(factory, factory.Fleet.Mint(FleetScopes.CatalogAdd, issuer: metadataIssuer));
         (await fromMetadata.GetAsync("/api/products")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await fromMetadata.PostAsJsonAsync("/api/products", new { name = "Bread" })).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
 
-        var configured = Fleet(factory, factory.Fleet.Mint(scopes));
-        (await configured.GetAsync("/api/products")).StatusCode.Should().Be(HttpStatusCode.OK);
+        var configured = Fleet(factory, factory.Fleet.Mint(FleetScopes.CatalogAdd));
+        (await configured.PostAsJsonAsync("/api/products", new { name = "Bread" })).StatusCode.Should().Be(HttpStatusCode.Created);
     }
 
     [Fact]
-    public void The_scopes_are_the_ones_the_identity_service_grants()
+    public void The_catalog_add_scope_is_the_one_the_identity_service_grants()
     {
-        FleetScopes.PriceIngest.Should().Be("basket:price-ingest");
-        FleetScopes.CatalogRead.Should().Be("basket:catalog-read");
         FleetScopes.CatalogAdd.Should().Be("basket:catalog-add");
     }
 }

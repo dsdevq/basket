@@ -8,8 +8,7 @@ namespace Basket.Api.Prices.Catalog;
 public sealed record CatalogRecordResult(int Created, int Updated, int PriceRows);
 
 /// <summary>
-/// The one way a product enters the combined catalog, whoever read it: the server's own sweeps call it in process, the ingest
-/// endpoint calls it for the PC reader. Upserts by <c>(store, external_id)</c>, stamps <c>last_seen_at</c>, and writes a
+/// The one way a product enters the combined catalog: the server's own sweeps call it in process. Upserts by <c>(store, external_id)</c>, stamps <c>last_seen_at</c>, and writes a
 /// <see cref="StoreProductPrice"/> row only when the price tuple differs from the latest one. Every shelf page (<see cref="StoreListing"/>)
 /// that is the product is linked to it and gets the reading mirrored into <c>price_observation</c> through <see cref="PriceRecorder"/>,
 /// so a sweep feeds the Plan, By shop, Promotions and Scorecard like a page read does. Applies to the context; the caller saves.
@@ -87,8 +86,7 @@ public sealed class CatalogRecorder(AppDbContext db, PriceRecorder prices)
     /// <summary>
     /// Links the shop's unlinked pages whose address names a product of this batch, then records the batch's reading of every page
     /// linked to one as that day's observation: the same row a page read writes, so a day read both ways keeps the later reading.
-    /// A reading with no price that is in stock says nothing a shelf page can use (the price ingest refuses it the same way) and is
-    /// not mirrored. A page's <c>confirmed_at</c> is not touched: only a person confirms a match.
+    /// A reading with no price that is in stock says nothing a shelf page can use and is not mirrored. A page's <c>confirmed_at</c> is not touched: only a person confirms a match.
     /// </summary>
     private async Task MirrorToShelfAsync(
         Store store,

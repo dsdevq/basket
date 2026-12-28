@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Basket.Api.Data;
-using Basket.Api.Prices.Ingest;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
@@ -59,7 +58,7 @@ public static class AuthSetup
 
         services.AddAuthorizationBuilder()
             .AddPolicy(Policies.Owner, policy => policy.RequireAuthenticatedUser().RequireRole(Roles.Owner))
-            .AddPolicy(Policies.CatalogRead, policy => FleetOrMember(policy, FleetScopes.CatalogRead))
+            .AddPolicy(Policies.CatalogRead, policy => policy.RequireAuthenticatedUser())
             .AddPolicy(Policies.CatalogAdd, policy => FleetOrMember(policy, FleetScopes.CatalogAdd));
 
         services.AddRateLimiter(limits =>
@@ -72,12 +71,6 @@ public static class AuthSetup
                     ClientKey(context),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
             });
-            limits.AddPolicy(IngestEndpoints.Limiter, context =>
-            {
-                var limit = context.RequestServices.GetRequiredService<IOptions<AuthOptions>>().Value.IngestRequestsPerMinute;
-                return RateLimitPartition.GetFixedWindowLimiter(
-                    ClientKey(context),
-                    _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
             });
         });
 

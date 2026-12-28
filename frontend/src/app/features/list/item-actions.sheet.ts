@@ -13,12 +13,12 @@ import {
   TagComponent,
 } from '@lifekit-hq/ui';
 
-import {STORE_NAMES} from '../prices/price-format';
+import {SHOWN_STORES, STORE_NAMES} from '../prices/price-format';
 import type {StoreId} from '../prices/prices.model';
 import {type ListItem, MAX_NOTE_LENGTH, MAX_QUANTITY} from './list.model';
 import {ListStore} from './list.store';
 
-const SHOPS = (Object.keys(STORE_NAMES) as StoreId[]).map(id => ({id, name: STORE_NAMES[id]}));
+const SHOPS = SHOWN_STORES.map(id => ({id, name: STORE_NAMES[id]}));
 
 /** A blank quantity (one pack) or a whole number from 1 to 99. */
 const QUANTITY = /^([1-9]\d?)?$/;

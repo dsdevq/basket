@@ -74,7 +74,6 @@ function status(store: StoreId, live: number): StoreStatus {
   return {
     store,
     name: store,
-    readBy: 'pc',
     lastRun: null,
     catalog: {
       state: 'fresh',

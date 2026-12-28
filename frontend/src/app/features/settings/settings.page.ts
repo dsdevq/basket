@@ -13,7 +13,6 @@ import {SessionStore} from '../../core/auth/session.store';
 import {ShellChromeService} from '../../core/shell/shell-chrome.service';
 import {APP_VERSION} from '../../core/version';
 import {LidlPlusSectionComponent} from './lidl-plus.section';
-import {PriceRelaySectionComponent} from './price-relay.section';
 
 /**
  * Settings in the family order (APP-SHELL-STANDARD section 4): Account, Appearance, the owner's
@@ -26,7 +25,6 @@ import {PriceRelaySectionComponent} from './price-relay.section';
     ButtonComponent,
     LidlPlusSectionComponent,
     PageComponent,
-    PriceRelaySectionComponent,
     SettingsSectionComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,25 +52,13 @@ import {PriceRelaySectionComponent} from './price-relay.section';
       </cmn-settings-section>
 
       @if (session.isOwner()) {
-        <cmn-settings-section
-          heading="Workspace"
-          caption="Lidl Plus and the price reader, for the owner"
-        >
-          <div class="flex flex-col gap-cmn-6">
-            <div class="flex flex-col gap-cmn-3">
-              <h3 class="text-cmn-base font-semibold">Lidl Plus</h3>
-              <p class="text-cmn-sm text-text-secondary">
-                Lets basket sign in to your Lidl Plus account
-              </p>
-              <bk-lidl-plus-section />
-            </div>
-            <div class="flex flex-col gap-cmn-3">
-              <h3 class="text-cmn-base font-semibold">Price reader</h3>
-              <p class="text-cmn-sm text-text-secondary">
-                Lets your PC send Dunnes (and Tesco once #59 lands) prices
-              </p>
-              <bk-price-relay-section />
-            </div>
+        <cmn-settings-section heading="Workspace" caption="For the owner">
+          <div class="flex flex-col gap-cmn-3">
+            <h3 class="text-cmn-base font-semibold">Lidl Plus</h3>
+            <p class="text-cmn-sm text-text-secondary">
+              Lets basket sign in to your Lidl Plus account
+            </p>
+            <bk-lidl-plus-section />
           </div>
         </cmn-settings-section>
       }

@@ -163,7 +163,7 @@ public enum PullOutcome
 /// <summary>What a <see cref="PricePullRun"/> read: the shelf's linked pages, or the shop's whole catalog.</summary>
 public enum RunKind
 {
-    /// <summary>The products on the shelf: the nightly pull of linked pages, or a PC reader's posted prices.</summary>
+    /// <summary>The products on the shelf: the nightly pull of linked pages.</summary>
     Shelf,
 
     /// <summary>A sweep of the shop's whole range, closed on the server (<c>Listings</c> is the live catalog, <c>Read</c> what it listed).</summary>

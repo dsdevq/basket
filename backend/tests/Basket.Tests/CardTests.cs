@@ -283,7 +283,7 @@ public sealed class CardTests : IClassFixture<BasketFactory>
         await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "123456789" });
         var fleet = _factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(BasketFactory.Origin), HandleCookies = false, AllowAutoRedirect = false });
         fleet.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Bearer", _factory.Fleet.Mint("basket:catalog-read basket:catalog-add basket:price-ingest"));
+            "Bearer", _factory.Fleet.Mint("basket:catalog-add"));
 
         (await fleet.GetAsync("/api/cards")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await fleet.GetAsync("/api/cards/aldi")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);

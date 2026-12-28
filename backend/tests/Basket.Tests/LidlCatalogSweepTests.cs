@@ -68,7 +68,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
                 ? new ServerCandidates(db, _clock, NullLogger<ServerCandidates>.Instance)
                 : null;
             var sweep = new LidlCatalogSweep(
-                fetcher, db, recorder, new CatalogIngest(db, recorder, _clock, candidates), options, _clock, NullLogger<LidlCatalogSweep>.Instance);
+                fetcher, db, recorder, new CatalogIngest(db, _clock, candidates), options, _clock, NullLogger<LidlCatalogSweep>.Instance);
             await sweep.RunAsync(CancellationToken.None);
             return 0;
         });

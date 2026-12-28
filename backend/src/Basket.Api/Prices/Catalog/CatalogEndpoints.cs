@@ -54,7 +54,7 @@ public sealed record CatalogProductResponse(
 
 /// <summary>
 /// Reading the combined catalog: <c>GET /api/catalog/search</c>, <c>GET /api/catalog/{id}</c> and <c>GET /api/catalog/{id}/equivalents</c>. All take the same policy as the
-/// shelf's product list (a signed-in person, or the fleet identity holding <c>basket:catalog-read</c>); nothing here writes.
+/// shelf's product list (a signed-in person); nothing here writes.
 /// </summary>
 public static partial class CatalogEndpoints
 {
@@ -86,7 +86,7 @@ public static partial class CatalogEndpoints
         Store? shop = null;
         if (!string.IsNullOrWhiteSpace(store))
         {
-            if (!Stores.TryParse(store, out var parsed))
+            if (!Stores.TryParseListed(store, out var parsed))
             {
                 return Results.Json(new { error = "unknown_store", message = "That is not a shop basket reads." }, statusCode: 400);
             }
@@ -100,11 +100,11 @@ public static partial class CatalogEndpoints
         // something. The words are letters and digits only, so nothing here can be query syntax.
         var tsQuery = string.Join(" & ", tokens.Select(t => t + ":*"));
         var matches = db.StoreProducts.AsNoTracking()
-            .Where(p => p.DiscontinuedAt == null && Stores.All.Contains(p.Store) && p.SearchVector.Matches(EF.Functions.ToTsQuery(TsConfig, tsQuery)));
-        if (shop is { } only)
-        {
-            matches = matches.Where(p => p.Store == only);
-        }
+            .Where(p => p.DiscontinuedAt == null && p.SearchVector.Matches(EF.Functions.ToTsQuery(TsConfig, tsQuery)));
+        // A search with no shop named still searches only the listed shops: an old Tesco or Dunnes row stays readable by id, never found.
+        matches = shop is { } only
+            ? matches.Where(p => p.Store == only)
+            : matches.Where(p => Stores.Listed.Contains(p.Store));
 
         // Rank first, then name and id, so equal ranks (the usual case) come back in the same order every time.
         var found = await matches

@@ -26,16 +26,14 @@ public sealed partial class OriginCheckMiddleware(RequestDelegate next, IOptions
     }
 
     /// <summary>
-    /// The price reader and the fleet identity are programs, not pages: they send no Origin and sign with a bearer
-    /// token. The ingest endpoint never looks at the session cookie and answers 401 without a valid token. The catalog
+    /// The fleet identity is a program, not a page: it sends no Origin and signs with a bearer token. The catalog
     /// add (<c>POST /api/products</c>), the store-page link (<c>PUT /api/products/{id}/stores/{store}</c>), the barcode
     /// (<c>PUT /api/products/{id}/barcode</c>) and the match proposals (<c>POST /api/products/{id}/candidates</c>) take the
     /// bearer path only when the request carries a bearer header, and then ignore the cookie entirely; a cross-site page
     /// cannot set that header, so there is nothing for a forged request to ride on. No other product route is skipped.
     /// </summary>
     private static bool IsMachine(HttpRequest request) =>
-        request.Path.StartsWithSegments("/api/ingest")
-        || (FleetAgent.HasBearer(request) && IsFleetCatalogWrite(request));
+        FleetAgent.HasBearer(request) && IsFleetCatalogWrite(request);
 
     private static bool IsFleetCatalogWrite(HttpRequest request)
     {

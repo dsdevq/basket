@@ -38,10 +38,10 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
 
     private static string Url(Store store, string id) => store switch
     {
-        Store.Tesco => $"https://www.tesco.ie/groceries/en-IE/products/{id}",
         Store.Aldi => $"https://www.aldi.ie/product/item-{id}",
+        Store.Tesco => $"https://www.tesco.ie/groceries/en-IE/products/{id}",
         Store.Lidl => $"https://www.lidl.ie/p/item/p{id}",
-        _ => $"https://www.dunnesstoresgrocery.com/product/item-{id}",
+        _ => throw new ArgumentOutOfRangeException(nameof(store)),
     };
 
     private async Task<HttpClient> CleanAsync()
@@ -109,19 +109,19 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     {
         var owner = await CleanAsync();
         await RecordAsync(
-            Reading(Store.Tesco, "254300011", "Fresh Whole Milk", "2 L"),
-            Reading(Store.Tesco, "254300012", "Whole Milk", "1 L"),
-            Reading(Store.Tesco, "254300013", "Whole Milk 6 x 2 L"),
-            Reading(Store.Tesco, "254300014", "Skimmed Milk", "2 L"));
+            Reading(Store.Lidl, "254300011", "Fresh Whole Milk", "2 L"),
+            Reading(Store.Lidl, "254300012", "Whole Milk", "1 L"),
+            Reading(Store.Lidl, "254300013", "Whole Milk 6 x 2 L"),
+            Reading(Store.Lidl, "254300014", "Skimmed Milk", "2 L"));
         await RecordAsync(Reading(Store.Aldi, "000000000000900101", "Whole Milk", "2 litres"));
 
         var product = await AddAsync(owner, Milk);
 
-        var tesco = await ProposalsAsync(product, Store.Tesco);
-        tesco.Should().ContainSingle().Which.Should().Match<MatchCandidate>(c =>
-            c.Url == Url(Store.Tesco, "254300011") && c.Basis == MatchBasis.NameAndSize && c.Title == "Fresh Whole Milk");
+        var lidl = await ProposalsAsync(product, Store.Lidl);
+        lidl.Should().ContainSingle().Which.Should().Match<MatchCandidate>(c =>
+            c.Url == Url(Store.Lidl, "254300011") && c.Basis == MatchBasis.NameAndSize && c.Title == "Fresh Whole Milk");
         (await ProposalsAsync(product, Store.Aldi)).Should().ContainSingle().Which.Score.Should().Be(90);
-        (await ProposalsAsync(product, Store.Lidl)).Should().BeEmpty();
+        (await ProposalsAsync(product, Store.Tesco)).Should().BeEmpty("Tesco is left off the lists, so it is never searched");
         (await ListingsAsync(product)).Should().BeEmpty("a name match is only ever a proposal");
     }
 
@@ -130,15 +130,15 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     {
         var owner = await CleanAsync();
         await RecordAsync(
-            Reading(Store.Tesco, "254300021", "Cola", "330 ml"),
-            Reading(Store.Tesco, "254300022", "Cola", "6 x 330ml"),
-            Reading(Store.Tesco, "254300023", "Cola", "1.98 L"));
+            Reading(Store.Lidl, "254300021", "Cola", "330 ml"),
+            Reading(Store.Lidl, "254300022", "Cola", "6 x 330ml"),
+            Reading(Store.Lidl, "254300023", "Cola", "1.98 L"));
 
         var single = await AddAsync(owner, "Cola 330ml");
         var six = await AddAsync(owner, "Cola 6 x 330ml");
 
-        (await ProposalsAsync(single)).Select(c => c.Url).Should().Equal(Url(Store.Tesco, "254300021"));
-        (await ProposalsAsync(six)).Select(c => c.Url).Should().Equal(Url(Store.Tesco, "254300022"));
+        (await ProposalsAsync(single)).Select(c => c.Url).Should().Equal(Url(Store.Lidl, "254300021"));
+        (await ProposalsAsync(six)).Select(c => c.Url).Should().Equal(Url(Store.Lidl, "254300022"));
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     public async Task A_product_with_no_barcode_and_no_size_is_left_to_the_search_endpoint()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300031", "Bananas", "1 kg"), Reading(Store.Tesco, "254300032", "Bananas"));
+        await RecordAsync(Reading(Store.Lidl, "254300031", "Bananas", "1 kg"), Reading(Store.Lidl, "254300032", "Bananas"));
 
         var product = await AddAsync(owner, "Bananas");
 
@@ -178,10 +178,10 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
             Reading(Store.Lidl, "10018811", "Whole Milk Soap", "2 L", brand: "Milbona", category: "Household > Cleaning"));
         var product = await AddAsync(owner, "Tesco whole milk 2L");
         // The shelf product learns a category once a page of it is confirmed (the proposals of the first run are cleared); both rows share the name and size.
-        await RecordAsync(Reading(Store.Tesco, "254300041", "Whole Milk", "2 L", category: "Fresh Food > Dairy > Milk"));
+        await RecordAsync(Reading(Store.Aldi, "000000000000254300041", "Whole Milk", "2 L", category: "Fresh Food > Dairy > Milk"));
         await _factory.WithDb(async db =>
         {
-            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = product, Store = Store.Tesco, Url = Url(Store.Tesco, "254300041"), AddedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow, Category = "Fresh Food > Dairy > Milk" });
+            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = product, Store = Store.Aldi, Url = Url(Store.Aldi, "000000000000254300041"), AddedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow, Category = "Fresh Food > Dairy > Milk" });
             db.MatchCandidates.RemoveRange(db.MatchCandidates.Where(c => c.ProductId == product));
             await db.SaveChangesAsync();
             return 0;
@@ -218,10 +218,23 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
+    public async Task A_shop_left_off_the_lists_is_never_linked_or_proposed_even_on_the_barcode()
+    {
+        var owner = await CleanAsync();
+        var code = Ean13("590000000022");
+        await RecordAsync(Reading(Store.Tesco, "254300099", "Other words entirely", "2 L", barcode: code, price: 1.20m));
+
+        var product = await AddAsync(owner, Milk, code);
+
+        (await ListingsAsync(product)).Should().BeEmpty("a shop left off the lists is never matched, even on the barcode");
+        (await ProposalsAsync(product)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_different_barcode_is_never_proposed_however_alike_the_names()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300051", "Whole Milk", "2 L", barcode: Ean13("590000000028")));
+        await RecordAsync(Reading(Store.Lidl, "254300051", "Whole Milk", "2 L", barcode: Ean13("590000000028")));
 
         var product = await AddAsync(owner, Milk, Ean13("590000000011"));
 
@@ -258,17 +271,17 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     public async Task A_confirmed_shop_is_left_alone_and_the_others_still_get_proposals()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300061", "Whole Milk", "2 L"), Reading(Store.Tesco, "254300062", "Fresh Whole Milk", "2 L"));
+        await RecordAsync(Reading(Store.Lidl, "254300061", "Whole Milk", "2 L"), Reading(Store.Lidl, "254300062", "Fresh Whole Milk", "2 L"));
         await RecordAsync(Reading(Store.Aldi, "000000000000900301", "Whole Milk", "2 L"));
         var product = await AddAsync(owner, Milk);
-        var chosen = (await ProposalsAsync(product, Store.Tesco)).First();
+        var chosen = (await ProposalsAsync(product, Store.Lidl)).First();
         (await owner.PostAsync($"/api/products/{product}/candidates/{chosen.Id}/confirm", null)).StatusCode.Should().Be(HttpStatusCode.OK);
-        await RecordAsync(Reading(Store.Tesco, "254300063", "Whole Milk Fresh", "2 L"));
+        await RecordAsync(Reading(Store.Lidl, "254300063", "Whole Milk Fresh", "2 L"));
 
-        await RunForStoreAsync(Store.Tesco);
+        await RunForStoreAsync(Store.Lidl);
 
-        (await ProposalsAsync(product, Store.Tesco)).Should().BeEmpty("the owner chose Tesco's page");
-        (await ListingsAsync(product)).Single(l => l.Store == Store.Tesco).Url.Should().Be(chosen.Url);
+        (await ProposalsAsync(product, Store.Lidl)).Should().BeEmpty("the owner chose this shop's page");
+        (await ListingsAsync(product)).Single(l => l.Store == Store.Lidl).Url.Should().Be(chosen.Url);
         (await ProposalsAsync(product, Store.Aldi)).Should().ContainSingle();
     }
 
@@ -276,14 +289,14 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     public async Task A_rejected_page_is_never_proposed_again_by_a_later_sweep()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300071", "Whole Milk", "2 L"), Reading(Store.Tesco, "254300072", "Fresh Whole Milk", "2 L"));
+        await RecordAsync(Reading(Store.Lidl, "254300071", "Whole Milk", "2 L"), Reading(Store.Lidl, "254300072", "Fresh Whole Milk", "2 L"));
         var product = await AddAsync(owner, Milk);
-        var first = (await ProposalsAsync(product, Store.Tesco)).First();
+        var first = (await ProposalsAsync(product, Store.Lidl)).First();
         (await owner.PostAsync($"/api/products/{product}/candidates/{first.Id}/reject", null)).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        await RunForStoreAsync(Store.Tesco);
+        await RunForStoreAsync(Store.Lidl);
 
-        (await ProposalsAsync(product, Store.Tesco)).Select(c => c.Url).Should().NotContain(first.Url).And.HaveCount(1);
+        (await ProposalsAsync(product, Store.Lidl)).Select(c => c.Url).Should().NotContain(first.Url).And.HaveCount(1);
         (await _factory.WithDb(db => db.MatchCandidates.CountAsync(c => c.Id == first.Id && c.Status == CandidateStatus.Rejected))).Should().Be(1);
     }
 
@@ -310,19 +323,19 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         var owner = await CleanAsync();
         // Seven rows state the size; the closer the name, the higher the score.
         var names = new[] { "Whole Milk", "Fresh Whole Milk", "Irish Fresh Whole Milk", "Irish Fresh Farm Whole Milk", "Irish Fresh Farm Dairy Whole Milk", "Very Irish Fresh Farm Dairy Whole Milk", "The Very Irish Fresh Farm Dairy Whole Milk Selection" };
-        await RecordAsync(names.Select((n, i) => Reading(Store.Tesco, $"2543001{i:00}", n, "2 L")).ToArray());
+        await RecordAsync(names.Select((n, i) => Reading(Store.Lidl, $"2543001{i:00}", n, "2 L")).ToArray());
 
         var product = await AddAsync(owner, Milk);
 
-        var open = await ProposalsAsync(product, Store.Tesco);
+        var open = await ProposalsAsync(product, Store.Lidl);
         open.Should().HaveCount(MatchEndpoints.MaxProposalsPerStore);
         open.Select(c => c.Title).Should().Equal(names.Take(MatchEndpoints.MaxProposalsPerStore));
         open.Select(c => c.Score).Should().BeInDescendingOrder();
 
         // A second run changes nothing: same rows, same ids.
         var ids = open.Select(c => c.Id).ToList();
-        await RunForStoreAsync(Store.Tesco);
-        (await ProposalsAsync(product, Store.Tesco)).Select(c => c.Id).Should().Equal(ids);
+        await RunForStoreAsync(Store.Lidl);
+        (await ProposalsAsync(product, Store.Lidl)).Select(c => c.Id).Should().Equal(ids);
     }
 
     [Fact]
@@ -348,8 +361,8 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         var rice = await AddAsync(owner, "Basmati rice 1kg");
         await _factory.WithDb(async db =>
         {
-            // The owner already chose Tesco's rice, so the sweep has nothing to look for there.
-            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = rice, Store = Store.Tesco, Url = Url(Store.Tesco, "254300099"), AddedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow });
+            // The owner already chose the rice's page at Lidl, so the sweep has nothing to look for there.
+            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = rice, Store = Store.Lidl, Url = Url(Store.Lidl, "254300099"), AddedAt = DateTimeOffset.UtcNow, ConfirmedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
             return 0;
         });
@@ -360,29 +373,29 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         {
             var recorder = new CatalogRecorder(db, new PriceRecorder(db));
             await recorder.RecordAsync(
-                Store.Tesco,
+                Store.Lidl,
                 [
-                    Reading(Store.Tesco, "254300091", "Fresh Whole Milk", "2 L"),
-                    Reading(Store.Tesco, "254300092", "Irish Butter", "250 g"),
-                    Reading(Store.Tesco, "254300093", "Basmati Rice", "1 kg"),
+                    Reading(Store.Lidl, "254300091", "Fresh Whole Milk", "2 L"),
+                    Reading(Store.Lidl, "254300092", "Irish Butter", "250 g"),
+                    Reading(Store.Lidl, "254300093", "Basmati Rice", "1 kg"),
                 ],
                 _factory.Clock.GetUtcNow(),
                 CancellationToken.None);
             await db.SaveChangesAsync();
-            return await new CatalogIngest(db, recorder, _factory.Clock, Candidates(db)).CompleteAsync(Store.Tesco, 3, started, CancellationToken.None);
+            return await new CatalogIngest(db, _factory.Clock, Candidates(db)).CompleteAsync(Store.Lidl, 3, started, CancellationToken.None);
         });
 
         closed.Outcome.Should().Be("Ok");
-        (await ProposalsAsync(milk, Store.Tesco)).Should().ContainSingle().Which.Url.Should().Be(Url(Store.Tesco, "254300091"));
-        (await ProposalsAsync(butter, Store.Tesco)).Should().ContainSingle().Which.Url.Should().Be(Url(Store.Tesco, "254300092"));
-        (await ProposalsAsync(rice, Store.Tesco)).Should().BeEmpty();
+        (await ProposalsAsync(milk, Store.Lidl)).Should().ContainSingle().Which.Url.Should().Be(Url(Store.Lidl, "254300091"));
+        (await ProposalsAsync(butter, Store.Lidl)).Should().ContainSingle().Which.Url.Should().Be(Url(Store.Lidl, "254300092"));
+        (await ProposalsAsync(rice, Store.Lidl)).Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_sweep_that_listed_nothing_runs_nothing()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300095", "Fresh Whole Milk", "2 L"));
+        await RecordAsync(Reading(Store.Lidl, "254300095", "Fresh Whole Milk", "2 L"));
         var product = await AddAsync(owner, Milk);
         await _factory.WithDb(db => db.MatchCandidates.ExecuteDeleteAsync());
 
@@ -390,7 +403,7 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         var closed = await _factory.WithDb(async db =>
         {
             var recorder = new CatalogRecorder(db, new PriceRecorder(db));
-            return await new CatalogIngest(db, recorder, _factory.Clock, Candidates(db)).CompleteAsync(Store.Tesco, 0, _factory.Clock.GetUtcNow().AddMinutes(1), CancellationToken.None);
+            return await new CatalogIngest(db, _factory.Clock, Candidates(db)).CompleteAsync(Store.Lidl, 0, _factory.Clock.GetUtcNow().AddMinutes(1), CancellationToken.None);
         });
 
         closed.Outcome.Should().Be("Failed");
@@ -408,13 +421,13 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
             products.Add(await AddAsync(owner, $"Flour type{i} 1kg"));
         }
 
-        await RecordAsync(Enumerable.Range(0, count).Select(i => Reading(Store.Tesco, $"2543{i:00000}", $"Flour type{i}", "1 kg")).ToArray());
-        var result = await RunForStoreAsync(Store.Tesco);
+        await RecordAsync(Enumerable.Range(0, count).Select(i => Reading(Store.Lidl, $"2543{i:00000}", $"Flour type{i}", "1 kg")).ToArray());
+        var result = await RunForStoreAsync(Store.Lidl);
 
         result.Should().Be(new ServerCandidateResult(count, count, 0));
         foreach (var (product, i) in products.Select((p, i) => (p, i)))
         {
-            (await ProposalsAsync(product, Store.Tesco)).Should().ContainSingle().Which.Title.Should().Be($"Flour type{i}");
+            (await ProposalsAsync(product, Store.Lidl)).Should().ContainSingle().Which.Title.Should().Be($"Flour type{i}");
         }
     }
 
@@ -424,7 +437,7 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         var owner = await CleanAsync();
         var code = Ean13("590000000011");
         await RecordAsync(Reading(Store.Lidl, "10018850", "Fresh Milk", "2 L", brand: "Milbona", barcode: code));
-        await RecordAsync(Reading(Store.Dunnes, "100317590", "Totally Different Words", barcode: code, price: 1.19m));
+        await RecordAsync(Reading(Store.Aldi, "000000000000900601", "Totally Different Words", barcode: code, price: 1.19m));
         var product = await AddAsync(owner, "Milk");
         (await ListingsAsync(product)).Should().BeEmpty("the product knows neither a barcode nor a size yet");
 
@@ -432,9 +445,9 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         response.EnsureSuccessStatusCode();
 
         var listings = await ListingsAsync(product);
-        listings.Select(l => l.Store).Should().Equal(Store.Lidl, Store.Dunnes);
+        listings.Select(l => l.Store).Should().Equal(Store.Lidl, Store.Aldi);
         listings[0].ConfirmedAt.Should().NotBeNull("the person pasted this one");
-        listings[1].Should().Match<StoreListing>(l => l.ConfirmedAt == null && l.Url == Url(Store.Dunnes, "100317590") && l.StoreProductId != null);
+        listings[1].Should().Match<StoreListing>(l => l.ConfirmedAt == null && l.Url == Url(Store.Aldi, "000000000000900601") && l.StoreProductId != null);
     }
 
     [Fact]
@@ -457,13 +470,13 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     public async Task The_fleet_adding_a_product_runs_the_same_search()
     {
         await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300111", "Fresh Whole Milk", "2 L"));
+        await RecordAsync(Reading(Store.Lidl, "254300111", "Fresh Whole Milk", "2 L"));
         var fleet = _factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(BasketFactory.Origin), HandleCookies = false, AllowAutoRedirect = false });
         fleet.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _factory.Fleet.Mint("fleet:read basket:catalog-add"));
 
         var product = await AddAsync(fleet, Milk);
 
-        (await ProposalsAsync(product, Store.Tesco)).Should().ContainSingle();
+        (await ProposalsAsync(product, Store.Lidl)).Should().ContainSingle();
     }
 
     // ---- receipt names in Aldi (a Lidl receipt line states no barcode and no size) -----------------------------
@@ -495,7 +508,7 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         var pull = await _factory.WithDb(async db =>
         {
             var recorder = new CatalogRecorder(db, new PriceRecorder(db));
-            var ingest = new CatalogIngest(db, recorder, _factory.Clock, Candidates(db));
+            var ingest = new CatalogIngest(db, _factory.Clock, Candidates(db));
             return await new AldiCatalogSource(fetcher, recorder, ingest, db, _factory.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<AldiCatalogSource>.Instance)
                 .PullAsync([], CancellationToken.None);
         });
@@ -511,12 +524,12 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
     public async Task A_receipt_name_is_not_matched_by_its_words_in_another_shop()
     {
         var owner = await CleanAsync();
-        await RecordAsync(Reading(Store.Tesco, "254300301", "Cucumber"));
+        await RecordAsync(Reading(Store.Lidl, "900301", "Cucumber LSE Organic"));
         await RecordAsync(Reading(Store.Aldi, "000000000000900301", "Cucumber", brand: "NATURE'S PICK"));
 
         var product = await AddAsync(owner, "Cucumber LSE");
 
-        (await ProposalsAsync(product, Store.Tesco)).Should().BeEmpty();
+        (await ProposalsAsync(product, Store.Lidl)).Should().BeEmpty();
         (await ProposalsAsync(product, Store.Aldi)).Should().ContainSingle();
     }
 

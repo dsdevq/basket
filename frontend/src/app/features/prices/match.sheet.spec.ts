@@ -8,7 +8,6 @@ import {PricesStore} from './prices.store';
 const ENTRY: ProductStore = {
   store: 'lidl',
   name: 'Lidl',
-  readBy: 'nightly',
   listing: null,
   price: null,
   lastPaid: null,

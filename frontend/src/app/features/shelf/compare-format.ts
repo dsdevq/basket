@@ -1,6 +1,13 @@
 import type {TagVariant} from '@lifekit-hq/ui';
 
-import {detailLines, euro, headline, STORE_NAMES, suggestionLine} from '../prices/price-format';
+import {
+  detailLines,
+  euro,
+  headline,
+  SHOWN_STORES,
+  STORE_NAMES,
+  suggestionLine,
+} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 
 /**
@@ -10,9 +17,6 @@ import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 export const STALE_AFTER_DAYS = 3;
 
 const MS_PER_DAY = 86_400_000;
-
-/** The shops in the order the app always lists them. */
-const SHOP_ORDER: readonly StoreId[] = ['lidl', 'aldi', 'tesco', 'dunnes'];
 
 /**
  * What a shop can say about the product today. `priced` is a usable price; every other state is a reason the row carries a
@@ -195,18 +199,17 @@ function rowOf(entry: ProductStore, today: string): CompareRow {
 }
 
 /**
- * The product's equivalent at each of the four shops, in the app's fixed shop order. A shop the product has no entry for still
- * gets its row ("No page there"), so the sheet always answers for all four. Nothing is ranked or called cheapest here: the
+ * The product's equivalent at each shop the app shows (SHOWN_STORES), in its fixed shop order. A shop the product has no entry for still
+ * gets its row ("No page there"), so the sheet always answers for every shop shown. Nothing is ranked or called cheapest here: the
  * product endpoint carries no unit price, and a 2 L next to a 1 L is not a comparison; the Plan owns that call.
  */
 export function compareRows(product: Product, today: string): CompareRow[] {
-  return SHOP_ORDER.map(store => {
+  return SHOWN_STORES.map(store => {
     const entry = product.stores.find(candidate => candidate.store === store);
     return rowOf(
       entry ?? {
         store,
         name: STORE_NAMES[store],
-        readBy: 'pc',
         listing: null,
         price: null,
         lastPaid: null,

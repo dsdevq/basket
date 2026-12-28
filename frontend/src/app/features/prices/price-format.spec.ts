@@ -31,7 +31,6 @@ function entry(over: Partial<ProductStore> = {}): ProductStore {
   return {
     store: 'lidl',
     name: 'Lidl',
-    readBy: 'nightly',
     listing: {
       url: 'https://www.lidl.ie/p/x/p11115738',
       title: 'X',
@@ -109,18 +108,17 @@ describe('price formatting', () => {
     );
   });
 
-  it('says a linked Tesco or Aldi row waits for the PC until a reading arrives, never "unavailable"', () => {
+  it('says a linked row waits for the nightly pull until a reading arrives, never "unavailable"', () => {
     const unlinked = entry({
       store: 'tesco',
       name: 'Tesco',
-      readBy: 'pc',
       listing: null,
       price: null,
     });
-    const linked = entry({store: 'aldi', name: 'Aldi', readBy: 'pc', price: null});
+    const linked = entry({store: 'aldi', name: 'Aldi', price: null});
 
     expect(detailLines(unlinked)).toEqual(['No page linked yet']);
-    expect(detailLines(linked)).toEqual(['Waiting for the next PC read']);
+    expect(detailLines(linked)).toEqual(['Not read yet - the nightly pull will fetch it']);
     expect(headline(linked)).toBe('—');
     expect(headline(unlinked)).toBe('');
     expect(detailLines({...linked, price: price()})).toEqual(['Seen 5 Nov']);
@@ -130,8 +128,8 @@ describe('price formatting', () => {
     const known = {state: 'known', price: 1.99, paidOn: '2026-10-30'} as const;
     const notConnected = {state: 'not_connected', price: null, paidOn: null} as const;
 
-    expect(detailLines(entry({readBy: 'pc', price: null, lastPaid: known}))).toEqual([
-      'Waiting for the next PC read',
+    expect(detailLines(entry({price: null, lastPaid: known}))).toEqual([
+      'Not read yet - the nightly pull will fetch it',
       'Last paid €1.99 on 30 Oct',
     ]);
     expect(detailLines(entry({listing: null, price: null, lastPaid: known}))).toEqual([
@@ -183,7 +181,6 @@ describe('price formatting', () => {
     const status = (outcome: 'ok' | 'blocked' | 'failed' | 'partial'): StoreStatus => ({
       store: 'lidl',
       name: 'Lidl',
-      readBy: 'nightly',
       catalog: health(),
       lastRun: {finishedAt: '2026-11-05T03:00:00Z', outcome, listings: 2, read: 0, message: null},
     });
@@ -196,7 +193,6 @@ describe('price formatting', () => {
       storeProblem({
         store: 'lidl',
         name: 'Lidl',
-        readBy: 'nightly',
         catalog: health(),
         lastRun: null,
       })
@@ -228,7 +224,6 @@ describe('price formatting', () => {
     const withCandidates = (candidates?: number): ProductStore => ({
       store: 'lidl',
       name: 'Lidl',
-      readBy: 'nightly',
       listing: null,
       price: null,
       lastPaid: null,

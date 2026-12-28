@@ -72,23 +72,23 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
     public async Task The_review_queue_counts_products_with_open_proposals_and_dates_the_oldest()
     {
         await SeedReviewAsync(
-            ("Milk", [(Store.Tesco, CandidateStatus.Proposed, 100), (Store.Aldi, CandidateStatus.Proposed, 10)]),
+            ("Milk", [(Store.Lidl, CandidateStatus.Proposed, 100), (Store.Aldi, CandidateStatus.Proposed, 10)]),
             ("Bread", [(Store.Dunnes, CandidateStatus.Proposed, 5)]),
-            ("Butter", [(Store.Tesco, CandidateStatus.Rejected, 500)]),
+            ("Butter", [(Store.Lidl, CandidateStatus.Rejected, 500)]),
             ("Eggs", []));
 
         var now = DateTimeOffset.UtcNow;
         var queue = await _factory.WithDb(db => FleetQueue.ReviewAsync(db, now, Thresholds.ReviewHours, CancellationToken.None));
 
         queue.Queue.Should().Be("match-review");
-        queue.Count.Should().Be(2, "a rejected proposal and a product with none are not waiting on anyone");
+        queue.Count.Should().Be(1, "a rejected proposal, a shop left off the lists and a product with none are not waiting on anyone");
         queue.WaitingOn.Should().Be("person");
         queue.OldestEpoch.Should().BeInRange(now.AddHours(-100).ToUnixTimeSeconds() - 5, now.AddHours(-100).ToUnixTimeSeconds() + 5);
         queue.Stalled.Should().ContainSingle("only Milk has waited past the 72 hours");
         var milk = queue.Stalled[0];
         milk.Title.Should().Be("Milk");
         milk.Id.Should().StartWith("basket-db:match/");
-        milk.Detail.Should().Be("2 open proposals for Aldi, Tesco");
+        milk.Detail.Should().Be("2 open proposals for Aldi, Lidl");
         milk.Owner.Should().Be("life");
         milk.State.Should().Be("input-required");
         milk.Profile.Should().Be(new FleetProfile("life", 1));
@@ -98,7 +98,7 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
     [Fact]
     public async Task An_empty_review_queue_has_no_oldest_and_nothing_stalled()
     {
-        await SeedReviewAsync(("Milk", [(Store.Tesco, CandidateStatus.Rejected, 500)]));
+        await SeedReviewAsync(("Milk", [(Store.Lidl, CandidateStatus.Rejected, 500)]));
 
         var queue = await _factory.WithDb(db => FleetQueue.ReviewAsync(db, DateTimeOffset.UtcNow, 72, CancellationToken.None));
 
@@ -213,7 +213,7 @@ public sealed class FleetQueueTests : IClassFixture<BasketFactory>
     [Fact]
     public async Task The_command_prints_one_json_line_with_both_queues()
     {
-        await SeedReviewAsync(("Milk", [(Store.Tesco, CandidateStatus.Proposed, 100)]));
+        await SeedReviewAsync(("Milk", [(Store.Lidl, CandidateStatus.Proposed, 100)]));
         PrepareHangfire();
         var stdout = new StringWriter();
         var stderr = new StringWriter();

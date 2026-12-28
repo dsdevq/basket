@@ -5,7 +5,7 @@ import type {StoreStatus} from './prices.model';
 const NOW = new Date('2026-11-06T10:00:00Z');
 
 function status(catalog = health(), name = 'Lidl'): StoreStatus {
-  return {store: 'lidl', name, readBy: 'nightly', catalog, lastRun: null};
+  return {store: 'lidl', name, catalog, lastRun: null};
 }
 
 describe('catalog health formatting', () => {

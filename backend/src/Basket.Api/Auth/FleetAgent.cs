@@ -1,5 +1,4 @@
 using System.Security.Claims;
-using Basket.Api.Prices.Ingest;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -39,8 +38,6 @@ public sealed class FleetAgentOptions
 /// <summary>One scope per action class the fleet identity may take on basket; the Logto role holds exactly these.</summary>
 public static class FleetScopes
 {
-    public const string PriceIngest = "basket:price-ingest";
-    public const string CatalogRead = "basket:catalog-read";
     public const string CatalogAdd = "basket:catalog-add";
 }
 
@@ -91,7 +88,7 @@ public static class FleetAgent
 
     /// <summary>
     /// Registers the JWT scheme that validates fleet tokens. It is not the default scheme: nothing authenticates
-    /// with it unless an endpoint's policy lists it or the ingest endpoint asks for it by name.
+    /// with it unless an endpoint's policy lists it.
     /// </summary>
     public static IServiceCollection AddFleetAgent(this IServiceCollection services, IConfiguration configuration)
     {
@@ -100,7 +97,6 @@ public static class FleetAgent
         services.AddAuthentication().AddJwtBearer(Scheme, _ => { });
         services.AddOptions<JwtBearerOptions>(Scheme).Configure<IOptions<FleetAgentOptions>>((jwt, fleet) => Configure(jwt, fleet.Value));
 
-        services.AddScoped<FleetAgentAuthenticator>();
         services.AddSingleton<IAuthorizationHandler, MemberOrFleetScopeHandler>();
         return services;
     }
@@ -168,30 +164,6 @@ public static class FleetAgent
 
         context.Principal = new ClaimsPrincipal(identity);
         return Task.CompletedTask;
-    }
-}
-
-/// <summary>
-/// Validates a fleet token on an endpoint that does its own authorization (the ingest endpoint, which also takes the
-/// owner-minted <c>bsk_</c> token). Never throws and says nothing about why a token failed.
-/// </summary>
-public sealed class FleetAgentAuthenticator(IOptions<FleetAgentOptions> options)
-{
-    public async Task<FleetCaller?> AuthenticateAsync(HttpContext http)
-    {
-        if (!options.Value.IsConfigured)
-        {
-            return null;
-        }
-
-        var token = FleetAgent.BearerToken(http.Request);
-        if (token is null || token.StartsWith(IngestTokens.Prefix, StringComparison.Ordinal))
-        {
-            return null;
-        }
-
-        var result = await http.AuthenticateAsync(FleetAgent.Scheme);
-        return result.Succeeded ? FleetCaller.From(result.Principal) : null;
     }
 }
 

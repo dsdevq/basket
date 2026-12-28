@@ -41,15 +41,12 @@ public sealed class CatalogHealthTests : IClassFixture<BasketFactory>
     [InlineData(Store.Lidl, 2.0, "fresh")]
     [InlineData(Store.Lidl, 2.1, "stale")]
     [InlineData(Store.Aldi, 3, "stale")]
-    [InlineData(Store.Tesco, 8.9, "fresh")]
-    [InlineData(Store.Dunnes, 9.0, "fresh")]
-    [InlineData(Store.Tesco, 9.1, "stale")]
-    public void A_shop_goes_stale_after_two_days_when_the_server_sweeps_it_and_nine_when_the_pc_does(Store store, double daysAgo, string state)
+    public void A_shop_goes_stale_after_two_days_when_the_server_sweeps_it(Store store, double daysAgo, string state)
     {
         var health = Build(store, Sweep(store, daysAgo));
 
         health.State.Should().Be(state);
-        health.StaleAfterDays.Should().Be(store.ReadBy() == "pc" ? 9 : 2);
+        health.StaleAfterDays.Should().Be(2);
         health.LastOkAt.Should().Be(Now.AddDays(-daysAgo));
     }
 
@@ -164,13 +161,13 @@ public sealed class CatalogHealthTests : IClassFixture<BasketFactory>
     {
         await SeedAsync(db =>
         {
-            db.StoreProducts.AddRange(Catalog(Store.Lidl, "a1"), Catalog(Store.Lidl, "a2"), Catalog(Store.Lidl, "a3", _factory.Clock.GetUtcNow().AddDays(-1)), Catalog(Store.Tesco, "t1"));
+            db.StoreProducts.AddRange(Catalog(Store.Lidl, "a1"), Catalog(Store.Lidl, "a2"), Catalog(Store.Lidl, "a3", _factory.Clock.GetUtcNow().AddDays(-1)), Catalog(Store.Aldi, "t1"));
             db.PricePullRuns.AddRange(
                 Run(Store.Lidl, RunKind.Sweep, 1, read: 100, listings: 100),
                 Run(Store.Lidl, RunKind.Sweep, 0.1, PullOutcome.Partial, read: 40, listings: 100),
                 Run(Store.Aldi, RunKind.Sweep, 5, read: 50, listings: 50),
-                Run(Store.Tesco, RunKind.Shelf, 0.1),
-                Run(Store.Dunnes, null, 0.1));
+                Run(Store.Aldi, RunKind.Shelf, 0.1),
+                Run(Store.Lidl, null, 0.1));
         });
 
         var stores = await StoresAsync();
@@ -185,12 +182,9 @@ public sealed class CatalogHealthTests : IClassFixture<BasketFactory>
         lidl.GetProperty("discontinued").GetInt32().Should().Be(1);
         lidl.GetProperty("shrunk").GetProperty("previous").GetInt32().Should().Be(100);
 
-        stores["aldi"].GetProperty("catalog").GetProperty("state").GetString().Should().Be("stale");
-        stores["tesco"].GetProperty("catalog").GetProperty("state").GetString().Should().Be("never", "a shelf run is not a sweep");
-        stores["tesco"].GetProperty("catalog").GetProperty("live").GetInt32().Should().Be(1);
-        stores["dunnes"].GetProperty("catalog").GetProperty("state").GetString().Should().Be("never", "a row from before the kind column has an unknown kind and is skipped");
-        stores["dunnes"].GetProperty("catalog").GetProperty("lastSweep").ValueKind.Should().Be(JsonValueKind.Null);
-        stores["dunnes"].GetProperty("lastRun").ValueKind.Should().NotBe(JsonValueKind.Null, "the page's existing last-run line still sees every row");
+        stores["aldi"].GetProperty("catalog").GetProperty("state").GetString().Should().Be("stale", "the shelf run is not a sweep, so the sweep five days ago still counts");
+        stores["aldi"].GetProperty("catalog").GetProperty("live").GetInt32().Should().Be(1);
+        stores["lidl"].GetProperty("lastRun").ValueKind.Should().NotBe(JsonValueKind.Null, "the page's existing last-run line still sees every row");
     }
 
     [Fact]

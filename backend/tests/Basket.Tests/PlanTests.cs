@@ -91,16 +91,15 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         var milk = shelf.Product("Whole milk");
         var line = shelf.Line(milk);
         shelf.Read(milk, Store.Lidl, o => o.Price = 1.20m, title: "Milk 1L"); // 1.20/l
-        shelf.Read(milk, Store.Aldi, o => o.Price = 2.20m, title: "Milk 2L"); // 1.10/l: dearer pack, cheaper litre
-        shelf.Read(milk, Store.Tesco, o => { o.Price = 1.30m; o.LoyaltyPrice = 1.00m; o.LoyaltyScheme = "Clubcard"; }, title: "Milk 1L"); // card price 1.00/l
+        shelf.Read(milk, Store.Aldi, o => { o.Price = 2.20m; o.LoyaltyPrice = 2.00m; o.LoyaltyScheme = "Clubcard"; }, title: "Milk 2L"); // card 2.00 for 2 L: 1.00/l, a dearer pack with a cheaper litre
 
         var item = Of(shelf.Build(), line);
 
         item.Flag.Should().BeNull();
-        item.BestStore.Should().Be("tesco");
-        item.Stores.Select(s => (s.Store, s.Best)).Should().Equal(("lidl", false), ("aldi", false), ("tesco", true));
-        At(item, "tesco").Offer!.Card.Should().Be("Clubcard");
-        At(item, "aldi").Offer!.UnitPrice.Should().Be(1.10m);
+        item.BestStore.Should().Be("aldi");
+        item.Stores.Select(s => (s.Store, s.Best)).Should().Equal(("lidl", false), ("aldi", true));
+        At(item, "aldi").Offer!.Card.Should().Be("Clubcard");
+        At(item, "aldi").Offer!.UnitPrice.Should().Be(1.00m);
     }
 
     [Fact]
@@ -148,21 +147,19 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
-    public void A_stale_or_out_of_stock_shop_is_shown_but_never_the_best()
+    public void A_stale_shop_is_shown_but_never_the_best()
     {
         var shelf = new Shelf();
-        var rice = shelf.Product("Rice 1kg");
+        var rice = shelf.Product("Basmati rice 1kg");
         var line = shelf.Line(rice);
         shelf.Read(rice, Store.Lidl, o => o.Price = 2.00m);
         shelf.Read(rice, Store.Aldi, o => o.Price = 0.50m, observedOn: Today.AddDays(-(PromotionBuilder.StaleAfterDays + 1)));
-        shelf.Read(rice, Store.Tesco, o => { o.Price = 0.40m; o.InStock = false; });
 
         var item = Of(shelf.Build(), line);
 
         item.BestStore.Should().Be("lidl");
         At(item, "aldi").State.Should().Be(PlanStoreStates.Stale);
-        At(item, "aldi").ObservedOn.Should().Be(Today.AddDays(-4));
-        At(item, "tesco").State.Should().Be(PlanStoreStates.OutOfStock);
+        At(item, "aldi").ObservedOn.Should().Be(Today.AddDays(-(PromotionBuilder.StaleAfterDays + 1)));
     }
 
     // ---- flagged lines ------------------------------------------------------------------------------------------
@@ -202,9 +199,9 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         var notListed = shelf.Product("No price listed");
         shelf.Read(notListed, Store.Aldi, _ => { });
         var upcoming = shelf.Product("Starts later");
-        shelf.Read(upcoming, Store.Tesco, o => { o.Price = 1.00m; o.ValidFrom = Today.AddDays(2); });
+        shelf.Read(upcoming, Store.Aldi, o => { o.Price = 1.00m; o.ValidFrom = Today.AddDays(2); });
         var ended = shelf.Product("Ended");
-        shelf.Read(ended, Store.Dunnes, o => { o.Price = 1.00m; o.ValidUntil = Today.AddDays(-1); });
+        shelf.Read(ended, Store.Lidl, o => { o.Price = 1.00m; o.ValidUntil = Today.AddDays(-1); });
         var lines = new[] { unlinked, neverRead, notListed, upcoming, ended }.Select(p => shelf.Line(p)).ToList();
 
         var plan = shelf.Build();
@@ -213,8 +210,8 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         Of(plan, lines[0]).Stores.Should().BeEmpty();
         At(Of(plan, lines[1]), "lidl").State.Should().Be(PlanStoreStates.NotRead);
         At(Of(plan, lines[2]), "aldi").State.Should().Be(PlanStoreStates.NoPrice);
-        At(Of(plan, lines[3]), "tesco").State.Should().Be(PlanStoreStates.Upcoming);
-        At(Of(plan, lines[4]), "dunnes").State.Should().Be(PlanStoreStates.Ended);
+        At(Of(plan, lines[3]), "aldi").State.Should().Be(PlanStoreStates.Upcoming);
+        At(Of(plan, lines[4]), "lidl").State.Should().Be(PlanStoreStates.Ended);
     }
 
     [Fact]
@@ -294,14 +291,13 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         shelf.Read(milk, Store.Lidl, o => o.Price = 1.00m);
         shelf.Read(milk, Store.Aldi, o => o.Price = 1.20m);
         shelf.Read(bread, Store.Lidl, o => o.Price = 1.60m);
-        shelf.Read(bread, Store.Aldi, o => o.Price = 1.70m);
-        shelf.Read(bread, Store.Tesco, o => o.Price = 1.10m); // cheapest bread, but Tesco does not sell the milk
+        shelf.Read(bread, Store.Aldi, o => o.Price = 1.10m); // cheapest bread
 
         var coverage = shelf.Build().Coverage;
 
         coverage.SingleStore.Should().BeTrue();
         coverage.CoveredBy.Should().Equal("lidl", "aldi");
-        coverage.Store.Should().Be("lidl", "it is best for the milk and aldi for nothing");
+        coverage.Store.Should().Be("lidl", "lidl is best for the milk and aldi for the bread, so the tie goes to the first shop in order");
         coverage.ClosestStore.Should().BeNull();
         coverage.Blockers.Should().BeEmpty();
     }
@@ -343,7 +339,7 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         shelf.Link(bread, Store.Aldi); // linked but never read
         shelf.Read(eggs, Store.Aldi, o => o.Price = 3.00m);
         shelf.Read(butter, Store.Aldi, o => o.Price = 2.00m);
-        shelf.Link(salt, Store.Tesco); // priced nowhere
+        shelf.Link(salt, Store.Aldi); // priced nowhere
 
         var plan = shelf.Build();
 
@@ -420,7 +416,7 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
     // ---- the two-shop split -------------------------------------------------------------------------------------
 
     [Fact]
-    public void When_no_one_shop_covers_the_list_the_cheapest_pair_of_shops_that_does_is_proposed_with_dated_prices()
+    public void When_no_one_shop_covers_the_list_the_cheapest_split_of_the_two_shops_is_proposed_with_dated_prices()
     {
         var shelf = new Shelf();
         var milk = shelf.Product("Milk 1L");
@@ -432,22 +428,22 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         }
 
         shelf.Read(milk, Store.Lidl, o => o.Price = 1.20m);
-        shelf.Read(milk, Store.Tesco, o => { o.Price = 1.30m; o.LoyaltyPrice = 1.00m; o.LoyaltyScheme = "Clubcard"; }, Today.AddDays(-1));
+        shelf.Read(milk, Store.Aldi, o => { o.Price = 1.30m; o.LoyaltyPrice = 1.00m; o.LoyaltyScheme = "Clubcard"; }, Today.AddDays(-1));
         shelf.Read(eggs, Store.Aldi, o => o.Price = 3.00m, Today.AddDays(-2));
-        shelf.Read(eggs, Store.Dunnes, o => o.Price = 3.40m);
-        shelf.Read(butter, Store.Aldi, o => o.Price = 2.00m, Today.AddDays(-2));
-        shelf.Read(butter, Store.Tesco, o => o.Price = 2.30m);
+        shelf.Read(butter, Store.Lidl, o => o.Price = 2.30m);
 
         var split = shelf.Build().Coverage.Split;
 
         split.Should().NotBeNull();
-        split!.Groups.Select(g => g.Store).Should().Equal("aldi", "tesco");
-        split.Groups.Single(g => g.Store == "aldi").Lines.Select(l => (l.Text, l.Price, l.ObservedOn))
-            .Should().Equal(("Eggs 12 pack", 3.00m, Today.AddDays(-2)), ("Butter 250g", 2.00m, Today.AddDays(-2)));
-        var tesco = split.Groups.Single(g => g.Store == "tesco");
-        tesco.Lines.Should().ContainSingle().Which.Should().Match<ByShopLine>(l => l.Text == "Milk 1L" && l.Price == 1.00m && l.Card == "Clubcard" && l.ObservedOn == Today.AddDays(-1));
-        tesco.Total.Should().Be(1.00m);
-        split.Total.Should().Be(6.00m, "the card price counts: milk at Tesco 1.00, eggs and butter at Aldi 5.00");
+        split!.Groups.Select(g => g.Store).Should().Equal("lidl", "aldi");
+        split.Groups.Single(g => g.Store == "lidl").Lines.Should().ContainSingle()
+            .Which.Should().Match<ByShopLine>(l => l.Text == "Butter 250g" && l.Price == 2.30m && l.ObservedOn == Today);
+        var aldi = split.Groups.Single(g => g.Store == "aldi");
+        aldi.Lines.Should().HaveCount(2);
+        aldi.Lines.Should().ContainSingle(l => l.Text == "Milk 1L" && l.Price == 1.00m && l.Card == "Clubcard" && l.ObservedOn == Today.AddDays(-1));
+        aldi.Lines.Should().ContainSingle(l => l.Text == "Eggs 12 pack" && l.Price == 3.00m && l.ObservedOn == Today.AddDays(-2));
+        aldi.Total.Should().Be(4.00m);
+        split.Total.Should().Be(6.30m, "the card price counts: milk at Aldi 1.00, eggs at Aldi 3.00, butter at Lidl 2.30");
         split.OldestSeenOn.Should().Be(Today.AddDays(-2));
     }
 
@@ -467,15 +463,15 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         shelf.Read(cola, Store.Lidl, o => o.Price = 1.50m, category: "Drinks > Soft Drinks");
         shelf.Read(peas, Store.Lidl, o => o.Price = 1.00m, category: "Frozen Food > Peas");
         shelf.Read(apples, Store.Lidl, o => o.Price = 1.20m, category: "Fresh Food > Fruit");
-        shelf.Read(bleach, Store.Tesco, o => o.Price = 1.10m);
+        shelf.Read(bleach, Store.Aldi, o => o.Price = 1.10m);
 
         var split = shelf.Build().Coverage.Split;
 
         split.Should().NotBeNull();
-        split!.Groups.Select(g => g.Store).Should().Equal("lidl", "tesco");
+        split!.Groups.Select(g => g.Store).Should().Equal("lidl", "aldi");
         split.Groups.Single(g => g.Store == "lidl").Lines.Select(l => (l.Text, l.Section))
             .Should().Equal(("Apples", "Fruit & veg"), ("Frozen peas", "Frozen"), ("Cola 2L", "Drinks"));
-        split.Groups.Single(g => g.Store == "tesco").Lines.Select(l => l.Section).Should().Equal("Other");
+        split.Groups.Single(g => g.Store == "aldi").Lines.Select(l => l.Section).Should().Equal("Other");
     }
 
     [Fact]
@@ -487,43 +483,47 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         shelf.Line(milk);
         shelf.Line(eggs);
         shelf.Read(milk, Store.Lidl, o => o.Price = 1.00m);
-        shelf.Read(eggs, Store.Aldi, o => o.Price = 3.00m);
-        shelf.Read(milk, Store.Tesco, o => o.Price = 1.50m);
-        shelf.Read(eggs, Store.Tesco, o => o.Price = 3.10m);
-        shelf.Read(eggs, Store.Dunnes, o => o.Price = 2.50m);
+        shelf.Read(milk, Store.Aldi, o => o.Price = 1.50m);
+        shelf.Read(eggs, Store.Lidl, o => o.Price = 2.50m);
 
         var plan = shelf.Build();
 
-        // Tesco alone covers the list at 4.60, so no split is proposed.
+        // Lidl alone covers the list at 3.50, so no split is proposed.
         plan.Coverage.SingleStore.Should().BeTrue();
         plan.Coverage.Split.Should().BeNull();
 
-        var third = shelf.Product("Butter 250g");
-        shelf.Line(third);
-        shelf.Read(third, Store.Aldi, o => o.Price = 2.00m);
-        shelf.Read(third, Store.Dunnes, o => o.Price = 2.00m);
+        var butter = shelf.Product("Butter 250g");
+        shelf.Line(butter);
+        shelf.Read(butter, Store.Aldi, o => o.Price = 2.00m);
 
+        // No one shop prices all three lines now. Lidl's two lines (3.50) and Aldi's butter (2.00) beat
+        // Aldi's two lines plus Lidl's eggs (3.50 + 2.50 = 6.00).
         var split = shelf.Build().Coverage.Split;
 
         split.Should().NotBeNull();
-        split!.Groups.Select(g => (g.Store, g.Total)).Should().Equal(("lidl", 1.00m), ("dunnes", 4.50m));
+        split!.Groups.Select(g => (g.Store, g.Total)).Should().Equal(("lidl", 3.50m), ("aldi", 2.00m));
         split.Total.Should().Be(5.50m);
     }
 
     [Fact]
-    public void A_tie_goes_to_the_first_pair_in_the_fixed_shop_order()
+    public void A_tie_goes_to_the_first_shop_in_the_fixed_order()
     {
         var shelf = new Shelf();
         var milk = shelf.Product("Milk 1L");
         var eggs = shelf.Product("Eggs 12 pack");
+        var butter = shelf.Product("Butter 250g");
         shelf.Line(milk);
         shelf.Line(eggs);
+        shelf.Line(butter);
         shelf.Read(milk, Store.Lidl, o => o.Price = 1.00m);
-        shelf.Read(milk, Store.Tesco, o => o.Price = 1.00m);
+        shelf.Read(milk, Store.Aldi, o => o.Price = 1.00m);
         shelf.Read(eggs, Store.Aldi, o => o.Price = 2.00m);
-        shelf.Read(eggs, Store.Dunnes, o => o.Price = 2.00m);
+        shelf.Read(butter, Store.Lidl, o => o.Price = 2.00m);
 
-        shelf.Build().Coverage.Split!.Groups.Select(g => g.Store).Should().Equal("lidl", "aldi");
+        var split = shelf.Build().Coverage.Split;
+
+        split!.Groups.Select(g => g.Store).Should().Equal("lidl", "aldi");
+        split.Groups.Single(g => g.Store == "lidl").Lines.Select(l => l.Text).Should().BeEquivalentTo(new[] { "Milk 1L", "Butter 250g" });
     }
 
     [Fact]
@@ -565,13 +565,22 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
 
         shelf.Build().Coverage.Split.Should().BeNull("choosing between the two skewers would be a guess");
 
-        shelf.Read(eggs, Store.Dunnes, o => o.Price = 3.10m);
-        shelf.Read(butter, Store.Dunnes, o => o.Price = 2.10m);
+        var other = new Shelf();
+        var skewersOnly = other.Product("Chicken skewers");
+        var eggsOther = other.Product("Eggs 12 pack");
+        var butterOther = other.Product("Butter 250g");
+        other.Line(skewersOnly);
+        other.Line(eggsOther);
+        other.Line(butterOther);
+        other.Read(skewersOnly, Store.Lidl, o => o.Price = 2.19m); // no size anywhere, and only Lidl prices it
+        other.Read(eggsOther, Store.Lidl, o => o.Price = 3.00m);
+        other.Read(eggsOther, Store.Aldi, o => o.Price = 3.10m);
+        other.Read(butterOther, Store.Aldi, o => o.Price = 2.00m);
 
-        var split = shelf.Build().Coverage.Split;
+        var split = other.Build().Coverage.Split;
 
-        split!.Groups.Select(g => g.Store).Should().Equal("lidl", "dunnes");
-        split.Total.Should().Be(7.29m, "Dunnes does not price the skewers, so there is nothing to rank them against: skewers 2.19 and eggs 3.00 at Lidl, butter 2.10 at Dunnes");
+        split!.Groups.Select(g => g.Store).Should().Equal("lidl", "aldi");
+        split.Total.Should().Be(7.19m, "skewers 2.19 and eggs 3.00 at Lidl, butter 2.00 at Aldi: nothing is ranked against the skewers");
     }
 
     [Fact]
@@ -600,7 +609,7 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         shelf.Line(eggs);
         shelf.Read(milk, Store.Lidl, o => o.Price = 1.20m);
         shelf.Read(eggs, Store.Aldi, o => o.Price = 3.00m, Today.AddDays(-10));
-        shelf.Read(eggs, Store.Tesco, o => { o.Price = 2.00m; o.InStock = false; });
+        shelf.Read(eggs, Store.Aldi, o => { o.Price = 2.00m; o.InStock = false; });
 
         shelf.Build().Coverage.Split.Should().BeNull();
     }
@@ -680,9 +689,9 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
                 await db.SaveChangesAsync();
             }
 
-            await Line("Milk 1L", (Store.Lidl, 1.20m, null), (Store.Tesco, 1.30m, 1.00m));
-            await Line("Eggs 12 pack", (Store.Aldi, 3.00m, null), (Store.Dunnes, 3.40m, null));
-            await Line("Butter 250g", (Store.Aldi, 2.00m, null), (Store.Tesco, 2.30m, null));
+            await Line("Milk 1L", (Store.Lidl, 1.30m, 1.00m));
+            await Line("Eggs 12 pack", (Store.Aldi, 3.00m, null));
+            await Line("Butter 250g", (Store.Aldi, 2.00m, null));
             return 0;
         });
 
@@ -691,11 +700,12 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         var coverage = plan.GetProperty("coverage");
         coverage.GetProperty("singleStore").GetBoolean().Should().BeFalse();
         var split = coverage.GetProperty("split");
-        split.GetProperty("total").GetDecimal().Should().Be(6.00m, "milk at Tesco on the Clubcard price 1.00, eggs and butter at Aldi 5.00");
+        split.GetProperty("total").GetDecimal().Should().Be(6.00m, "milk at Lidl on the Clubcard price 1.00, eggs and butter at Aldi 5.00");
         var groups = split.GetProperty("groups").EnumerateArray().ToList();
-        groups.Select(g => g.GetProperty("store").GetString()).Should().Equal("aldi", "tesco");
-        groups[0].GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("text").GetString()).Should().Equal("Eggs 12 pack", "Butter 250g");
-        groups[1].GetProperty("total").GetDecimal().Should().Be(1.00m);
+        groups.Select(g => g.GetProperty("store").GetString()).Should().Equal("lidl", "aldi");
+        groups[0].GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("text").GetString()).Should().Equal("Milk 1L");
+        groups[0].GetProperty("total").GetDecimal().Should().Be(1.00m);
+        groups[1].GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("text").GetString()).Should().Equal("Eggs 12 pack", "Butter 250g");
     }
 
     // ---- last paid at Lidl as Lidl's price (VISION M2; decisions: Plan, Lidl last paid price) -------------------------

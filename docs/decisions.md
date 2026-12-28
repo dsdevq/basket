@@ -18,6 +18,33 @@ planning record so this repo carries its own reasons; the M1 section holds the c
 | Q9 | Palette seed **Violet `#7c3aed`**. | The seed comes from the shared library (`@lifekit-hq/tokens/seeds/bk.css`, `APP_SEEDS.bk.seed`); Settings offers "back to the app colour". |
 | Q10 | **Her list first** (M1), then prices, Plan, Lidl. | M1 has the list, accounts and nothing else. |
 
+## Lidl first: the PC reader and Tesco and Dunnes are removed (2026-12-27)
+
+The owner chose a Lidl-first vision in an audit of the app: the shared list, Lidl Plus receipts and Aldi's price beside
+Lidl's. The audit found Tesco and Dunnes never priced (both refuse the server, and the PC reader never delivered a price for
+either), Centra refusing every night since Dec 23, and the four-shop comparison answering almost nothing. So:
+
+- **Removed:** `pc-reader/` and its CI job. The price ingest (`POST /api/ingest/prices`), the catalog ingest
+  (`POST /api/ingest/catalog`, `/complete`, `/blocked`) and the owner's token routes (`/api/ingest-tokens`) with the token
+  service. The fleet scopes `basket:price-ingest` and `basket:catalog-read`: a fleet token gets no read through the member
+  catalog endpoints now, and `basket:catalog-add` still lets the fleet add and link products. The ingest rate limit setting.
+  The Settings "Price reader" section and its copy.
+- **Off the lists:** Tesco and Dunnes are not offered in the shop lists, the Plan, By shop, the compare sheet or the shop
+  pickers. The `Store` enum keeps them, and `Stores.All` still parses them, so old rows and their loyalty cards keep working.
+  `Stores.Listed` holds Lidl and Aldi; the product's link guard refuses a Tesco or Dunnes page with 404.
+  Every request door that takes a shop refuses an unlisted one through `Stores.TryParseListed`: list items, ticked-item shops,
+  candidates, catalog search, and the product link, unlink and history routes (404). Adding a product from a catalog row checks
+  the row's shop against `Stores.Listed` (404). The catalog search with no shop named, the candidate lists, the match confirm and
+  the fleet review queue count the listed shops only.
+- **Kept:** every table and row, `ingest_token` included. Dropping them is a later change whose merge waits for the owner.
+  The sweep logic stays in process: the Lidl sweep calls `CatalogIngest.CompleteAsync`, and the Aldi sweep calls
+  `CatalogIngest.CloseAsync`.
+  Scorecard, walk order and Promotions still cover the four shops in `Stores.All`, since the vision froze them.
+
+Why: a reader that needs the owner's PC awake and two shops that refuse the server cost upkeep for no answer in the app.
+Lidl and Aldi are the shops basket can price every night; the comparison the M2 milestone aimed at is set aside until the
+owner asks for it again. A bsk_ token no longer opens anything, so a token left in a browser is inert.
+
 ## M1 decisions
 
 - **One API project.** `Basket.Api` holds endpoints, Identity, EF and jobs as folders (`Auth`, `Lists`, `Data`,
@@ -228,6 +255,7 @@ was left using the passkeys or the invites.
   could not be read, so whether Clubcard prices need a login is not known yet.
 
 ## Price ingest decisions (the PC relay's door)
+> Superseded 2026-12-27: the PC reader and its ingest doors are removed (see "Lidl first" above).
 
 - **One write-only endpoint, `POST /api/ingest/prices`.** The PC-side reader posts `{"prices": [...]}`, up to 200 readings
   (256 KB), each naming `store` (`tesco` or `aldi`), the product page `url` that is already linked to a product, and
@@ -272,6 +300,7 @@ was left using the passkeys or the invites.
   the reader's. Nothing warms, imitates or hides the automation, and the reader never handles credentials.
 
 ## PC reader decisions (2026-11-07)
+> Superseded 2026-12-27: the PC reader and its ingest doors are removed (see "Lidl first" above).
 
 - **A separate small program, `pc-reader/`.** Node/TypeScript run by Node 24 directly (no build step), two dependencies:
   `playwright-core` to drive the PC's installed Chrome and `node-html-parser`. The parsers take a page's HTML and know
@@ -329,6 +358,7 @@ was left using the passkeys or the invites.
 
 
 ## Dunnes: the server cannot read it, the PC reader does (2026-11-08)
+> Superseded 2026-12-27: the PC reader and its ingest doors are removed (see "Lidl first" above).
 
 - **Owner's words:** "I shop in 4 different stores. Lidl, aldi, tesco, dunnes. I want to have one app where I could sort
   things out." This adds Dunnes to the stores (it changes the 2026-10-29 call of Lidl, Aldi and Tesco for now). Epic #21,
@@ -506,6 +536,7 @@ This amends "Why a stale shell cannot show someone else's data" above for the on
   during replay signs the person out first): the waiting edits are discarded and one toast says so.
 
 ## Fleet identity on the machine endpoints (2026-11-08, #62)
+> Superseded 2026-12-27 in part: the PC reader, its ingest doors and the fleet catalog read (`basket:catalog-read`) are removed (see "Lidl first" above). The rest of this section stands.
 
 Owner decision 2026-11-08 ("Agree, thats good"): the fleet gets a service identity on his own apps. In the owner's Logto it is
 the machine-to-machine application `fleet-agent` with one API resource (`https://fleet.lifekit.internal/api`) and one scope per
@@ -560,6 +591,7 @@ action class. People stay passkey-only on basket; this only adds a machine path.
   signature, an unsigned token, a scope-less token (the disabled application), every non-machine endpoint, and the path being off.
 
 ## The PC reader signs in as the fleet (2026-11-09)
+> Superseded 2026-12-27: the PC reader and its ingest doors are removed (see "Lidl first" above).
 
 Owner's goal: no owner-minted token and no hand-kept URL list. `pc-reader` now takes the fleet identity from its environment
 (`BASKET_FLEET_CLIENT_ID`, `BASKET_FLEET_CLIENT_SECRET`, `BASKET_FLEET_ISSUER`; never in the repo, never logged) and fetches a
@@ -571,6 +603,7 @@ only when the reader has no fleet identity or the catalog call fails; the `bsk_`
 setting is present. A fleet identity set alongside a `bsk_` token wins. No migration.
 
 ## The PC reader reaches the identity service over https, no tunnel (2026-11-14)
+> Superseded 2026-12-27: the PC reader and its ingest doors are removed (see "Lidl first" above).
 
 The reader's documented issuer was `http://127.0.0.1:3001/oidc`, reachable from the PC only through a reverse ssh tunnel held open by
 hand. Scouted from the PC on 2026-11-14: Logto's discovery document at the tailnet address reports
@@ -1399,6 +1432,7 @@ the way finance-sentry and the dashboard do. Before this the live checker report
 - **No migration.**
 
 ## Product catalog base and deterministic candidate matching (2026-11-09, issue #9, part of the Shelf epic #21)
+> Superseded 2026-12-27 in part: the PC reader, its ingest doors and the fleet catalog read (`basket:catalog-read`) are removed (see "Lidl first" above). The rest of this section stands.
 
 Owner's words: "I dont need to enter the product, I should be able to select it and see the image i believe. Like shopping
 basket you know ?" The shelf needs a catalog and a way to find each product's equivalent in the four shops. Q6 stands: barcodes,
@@ -1575,6 +1609,7 @@ for Tesco, Dunnes and Aldi, which give no receipts.
   run.
 
 ## The PC reader runs once a day by itself (2026-11-14)
+> Superseded 2026-12-27: the PC reader and its ingest doors are removed (see "Lidl first" above).
 
 Owner's question: how do Lidl, Tesco, Dunnes and Aldi products get and refresh? Lidl has the server's 03:00 pull; Aldi and Dunnes
 come only from the PC reader, which had no schedule, so they refreshed only when someone ran `npm start`. Tesco stays off
@@ -1887,6 +1922,7 @@ now follow the person to every device they sign in on, as in finance-sentry, ins
 
 ## Lidl Plus receipts: Lidl changed its receipts service (2026-11-14, issue #26, epic M8 - the pull works again)
 
+
 - **What broke.** With the household sign-in connected and accepted, the nightly pull still filed nothing. Real requests on 2026-11-14
   showed three changes on Lidl's side (the list, 264 receipts, was fine): the `App-Version` header basket sent (`999.99.9`) now makes
   Lidl reset the HTTP/2 stream, so every call ended as `lidl_unavailable`; a receipt on `api/v2/{country}/tickets/{id}` answers 400
@@ -1923,6 +1959,7 @@ now follow the person to every device they sign in on, as in finance-sentry, ins
 - **No migration, no new setting to set.** `LidlPlus:AppVersion` and `LidlPlus:Language` are optional overrides of their defaults.
 
 ## Catalog 2/14: the catalog tables and the catalog ingest (2026-11-14, issue 128 of epic 126)
+> Superseded 2026-12-27 in part: the catalog ingest door (`/api/ingest/catalog`, `/complete`, `/blocked`) is removed; the sweeps call `CatalogIngest.CompleteAsync` and `CloseAsync` in process (see "Lidl first" above).
 
 Owner's direction, 2026-11-14: per-store catalog readers feed one combined catalog API, and linking similar products and price
 comparison are built on it. The design is the catalog scout's report (sections 6 and 7). This issue is its data model and its write
@@ -2052,6 +2089,7 @@ So this sweep reads the range; the paid price keeps coming from the Lidl Plus re
   are in this public repository, and no test reaches a shop.
 
 ## Catalog 5/14: catalog search and detail (2026-11-14, issue 131 of epic 126)
+> Superseded 2026-12-27 in part: the PC reader, its ingest doors and the fleet catalog read (`basket:catalog-read`) are removed (see "Lidl first" above). The rest of this section stands.
 
 The read side of the combined catalog that issue 128 put in the database: `GET /api/catalog/search` and `GET /api/catalog/{id}`. No
 screen yet (a later issue builds it on these two answers) and no migration: the generated `tsvector` and its GIN index came with
@@ -2255,6 +2293,7 @@ Owner direction, 2026-11-14: per-store catalog readers feed one combined catalog
   and wrapping, a bad page at the start stepped over, a start beyond a shrunken range. No test reaches Aldi; the repository holds no real catalog data.
 
 ## Catalog 7/14: server-side candidates (2026-11-14, issue 133 of epic 126)
+> Superseded 2026-12-27 in part: the PC reader, its ingest doors and the fleet catalog read (`basket:catalog-read`) are removed (see "Lidl first" above). The rest of this section stands.
 
 The match sheet only ever had what a person or the PC reader posted to `POST /api/products/{id}/candidates`. With the catalog in
 `store_product` (issues 128, 131, 132) the server can look for a shelf product's equivalents itself, in every shop, without a search.
@@ -2386,6 +2425,7 @@ The server-side catalog sweeps for Tesco (issue 135) and Dunnes (issue 136) are 
 403 to the reader profile. Both shops stay unread: no further attempts, and no evasion is built.
 
 ## Catalog 14/14: retire per-listing reads (2026-11-15, issue 140 of epic 126)
+> Superseded 2026-12-27 in part: the PC read mode is removed; every shop is read by its catalog sweep or the nightly pull (see "Lidl first" above).
 
 Owner's direction (2026-11-14): once catalog rows feed linked listings, stop the Lidl per-product page reads and the PC work-list reads for
 the shops whose catalog sweep runs; keep the work-list mode only as the daily fallback for PC stores. Two shops have a running sweep, Aldi
@@ -2423,6 +2463,7 @@ so their pages stay read one by one by the PC reader.
   products and addresses; no real data or token is in this public repository.
 
 ## Catalog 12/14: the equivalents API (2026-11-15, issue 138 of epic 126)
+> Superseded 2026-12-27 in part: the PC reader, its ingest doors and the fleet catalog read (`basket:catalog-read`) are removed (see "Lidl first" above). The rest of this section stands.
 
 `GET /api/catalog/{id}/equivalents`: for one catalog product, the best matches in each of the other three shops' catalogs, with a unit
 price beside the product's own. It is what the compare sheet (#35) and "what is the analogue of this jamon" browsing read. Read only,
@@ -2466,6 +2507,7 @@ until it is pointed at this (it replaces the source of the rows, not the sheet).
   frontend `CatalogApi` spec. Every product is invented; no real data or token is in this public repository.
 
 ## Catalog 13/14: catalog health (2026-11-15, issue 139 of epic 126)
+> Superseded 2026-12-27 in part: the PC reader, its ingest doors and the fleet catalog read (`basket:catalog-read`) are removed (see "Lidl first" above). The rest of this section stands.
 
 Owner's direction, 2026-11-14: per-store catalog readers feed one combined catalog. The sweeps run elsewhere (the server's own for Lidl and
 Aldi, the PC reader's for Tesco and Dunnes, which issues 135 and 136 closed as not doable for now); this is the view that says whether each
@@ -2724,6 +2766,7 @@ In Ireland a coupon only counts once it is switched on before the till. basket a
 
 ## Quantity and a note per line (2026-11-24, issue #191)
 
+
 Lines had no quantity, so the Plan priced one unit of "6 yoghurts". Two nullable columns on `list_item` fix that; the owner approved the migration.
 
 - **Two nullable columns.** `quantity` (integer, 1 to 99, check constraint `ck_list_item_quantity`) and `note` (varchar 200). Migration `ListItemQuantityNote` is additive.
@@ -2734,6 +2777,7 @@ Lines had no quantity, so the Plan priced one unit of "6 yoghurts". Two nullable
 - **Out of scope, not built.** Quantity and note on trips and history, on the Shelf compare view, and screen baselines for a screen showing a quantity (the mocks have none).
 
 ## Catalog 15: the PC catalog lane, Tesco's reader, a refused sweep as a stalled row, the catalog compare sheet (2026-11-30, issue 219)
+> Superseded 2026-12-27 in part: the PC catalog lane and the PC reader are removed; the compare sheet part stands (see "Lidl first" above).
 
 Owner's words, 2026-11-30: "for basket I believe we still have a problem with Tesco and Aldi and some other stores: scrape the data from
 the websites to create APIs and then use those APIs in our basket workflow." The ruling of 2026-11-14 stands (per-store catalog readers feed

@@ -7,7 +7,6 @@ import {SessionStore} from '../../core/auth/session.store';
 import {ShellChromeService} from '../../core/shell/shell-chrome.service';
 import {LidlCouponsApi} from './lidl-coupons.api';
 import {LidlPlusApi} from './lidl-plus.api';
-import {PriceRelayApi} from './price-relay.api';
 import {SettingsPage} from './settings.page';
 
 function sessionStub(role: 'owner' | 'member') {
@@ -24,7 +23,6 @@ function render(role: 'owner' | 'member') {
       {provide: AuthApi, useValue: {}},
       {provide: LidlPlusApi, useValue: {status: pending}},
       {provide: LidlCouponsApi, useValue: {list: pending}},
-      {provide: PriceRelayApi, useValue: {tokens: pending}},
       {provide: SessionStore, useValue: sessionStub(role)},
       {provide: ShellChromeService, useValue: {openWhatsNew: vi.fn(), handle: vi.fn()}},
       {provide: CmnWhatsNewService, useValue: {open: vi.fn(), hasUnread: () => false}},

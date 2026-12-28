@@ -1,11 +1,10 @@
 using Basket.Api.Data;
 using Basket.Api.Matching;
-using Basket.Api.Prices.Ingest;
 
 namespace Basket.Api.Prices.Catalog;
 
 /// <summary>
-/// One catalog product as a reader posts it (the wire shape of <c>POST /api/ingest/catalog</c>). Everything is optional on
+/// One catalog product as a sweep reads it, whichever shop it came from. Everything is optional on
 /// the wire; <see cref="CatalogReading.TryCreate"/> decides what is usable. Prices are euro with at most cents.
 /// </summary>
 public sealed record CatalogItem(
@@ -46,7 +45,7 @@ public sealed record CatalogPrice(
 
 /// <summary>
 /// A catalog product that passed every check and is in the shapes the tables hold: the one input of <see cref="CatalogRecorder"/>,
-/// whether it came from the HTTP door (PC reader) or from a server-side sweep.
+/// whether it came from a server-side sweep or a shop's own page.
 /// </summary>
 public sealed record CatalogReading(
     Store Store,
@@ -66,11 +65,18 @@ public sealed record CatalogReading(
     public static class Reasons
     {
         public const string ExternalIdInvalid = "external_id_invalid";
-        public const string UrlInvalid = PriceIngest.Reasons.UrlInvalid;
+        public const string UrlInvalid = "url_invalid";
         public const string NoName = "no_name";
-        public const string PriceInvalid = PriceIngest.Reasons.PriceInvalid;
-        public const string DatesInvalid = PriceIngest.Reasons.DatesInvalid;
+        public const string PriceInvalid = "price_invalid";
+        public const string DatesInvalid = "dates_invalid";
     }
+
+    /// <summary>The highest price a reading may carry, in euro.</summary>
+    internal const decimal MaxPrice = 9999.99m;
+
+    /// <summary>Absent, or a positive euro amount with at most cents.</summary>
+    internal static bool IsMoney(decimal? value) =>
+        value is null || (value > 0 && value <= MaxPrice && decimal.Round(value.Value, 2) == value);
 
     /// <summary>
     /// The reading for <paramref name="item"/>, or the stable reason it is unusable. A product with no price at all is fine
@@ -101,8 +107,8 @@ public sealed record CatalogReading(
             return false;
         }
 
-        if (!PriceIngest.IsMoney(item.Price) || !PriceIngest.IsMoney(item.WasPrice) || !PriceIngest.IsMoney(item.LoyaltyPrice)
-            || !PriceIngest.IsMoney(item.UnitPrice))
+        if (!IsMoney(item.Price) || !IsMoney(item.WasPrice) || !IsMoney(item.LoyaltyPrice)
+            || !IsMoney(item.UnitPrice))
         {
             reason = Reasons.PriceInvalid;
             return false;

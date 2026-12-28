@@ -12,7 +12,7 @@ interface Posted {
   readonly store?: string | null;
 }
 
-test('pick Tesco, tap three products, and they are on the list with the Tesco chip', async ({
+test('pick Centra, tap three products, and they are on the list with the Centra chip', async ({
   page,
 }) => {
   await signedIn(page);
@@ -45,7 +45,7 @@ test('pick Tesco, tap three products, and they are on the list with the Tesco ch
   await page.goto('/list');
   await tabs.getByRole('button', {name: 'Shelf'}).click();
   await expect(page).toHaveURL(/\/shelf$/);
-  await page.getByRole('radio', {name: 'Tesco'}).click();
+  await page.getByRole('radio', {name: 'Centra'}).click();
 
   const cards = page.locator('bk-shelf-card');
   await expect(cards).toHaveCount(3);
@@ -61,16 +61,16 @@ test('pick Tesco, tap three products, and they are on the list with the Tesco ch
   }
   await cards.first().locator('cmn-selectable-card button').click({force: true});
   expect(posted).toEqual([
-    {productId: 'p1', store: 'tesco'},
-    {productId: 'p2', store: 'tesco'},
-    {productId: 'p3', store: 'tesco'},
+    {productId: 'p1', store: 'aldi'},
+    {productId: 'p2', store: 'aldi'},
+    {productId: 'p3', store: 'aldi'},
   ]);
 
   await tabs.getByRole('button', {name: 'List', exact: true}).click();
   const rows = page.locator('cmn-list-item-row');
   await expect(rows).toHaveCount(3);
   for (const row of await rows.all()) {
-    await expect(row).toContainText('Tesco');
+    await expect(row).toContainText('Centra');
   }
   await expect(page.getByText('Whole milk 2L')).toBeVisible();
 });
@@ -122,7 +122,7 @@ test('the compare sheet shows the four shops with price, day and flags, and a ta
   const sheet = page.locator('bk-compare-sheet');
   await expect(sheet).toBeVisible();
   const rows = sheet.locator('cmn-list-item-row');
-  await expect(rows).toHaveCount(5);
+  await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Leave it to the plan');
   await expect(rows.nth(1)).toContainText('Lidl');
   await expect(rows.nth(1)).toContainText('€0.99');
@@ -130,15 +130,13 @@ test('the compare sheet shows the four shops with price, day and flags, and a ta
   await expect(rows.nth(1)).not.toContainText('Old price');
   await expect(rows.nth(2)).toContainText('Aldi');
   await expect(rows.nth(2)).toContainText('No page there');
-  await expect(rows.nth(3)).toContainText('€1.89');
-  await expect(rows.nth(4)).toContainText('No page there');
 
   await rows.nth(3).locator('button').click();
   await expect(sheet).toHaveCount(0);
-  expect(posted).toEqual([{productId: 'p1', store: 'tesco'}]);
+  expect(posted).toEqual([{productId: 'p1', store: 'aldi'}]);
   await expect(milk).toContainText('On the list');
 
-  // Changing its mind moves the line: Lidl is added and the Tesco line goes.
+  // Changing its mind moves the line: Lidl is added and the Centra line goes.
   await milk.getByRole('button', {name: /^Compare Whole milk 2L/}).click();
   await expect(page.locator('bk-compare-sheet cmn-list-item-row').nth(3)).toContainText(
     'On the list'
@@ -146,7 +144,7 @@ test('the compare sheet shows the four shops with price, day and flags, and a ta
   await page.locator('bk-compare-sheet cmn-list-item-row').nth(1).locator('button').click();
   await expect(page.locator('bk-compare-sheet')).toHaveCount(0);
   expect(posted).toEqual([
-    {productId: 'p1', store: 'tesco'},
+    {productId: 'p1', store: 'aldi'},
     {productId: 'p1', store: 'lidl'},
   ]);
   expect(deleted).toEqual(['new-1']);

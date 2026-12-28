@@ -1,5 +1,5 @@
 import type {Habit} from '../habits/habits.model';
-import {euro, headline, shortDate, STORE_NAMES} from '../prices/price-format';
+import {euro, headline, shortDate, SHOWN_STORES, STORE_NAMES} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 
 /** What the Shelf is showing: every product, or the ones one shop sells. */
@@ -7,7 +7,7 @@ export type ShelfFilter = 'all' | StoreId;
 
 export const SHELF_OPTIONS: readonly {readonly value: ShelfFilter; readonly label: string}[] = [
   {value: 'all', label: 'All'},
-  ...(Object.entries(STORE_NAMES) as [StoreId, string][]).map(([value, label]) => ({value, label})),
+  ...SHOWN_STORES.map(value => ({value, label: STORE_NAMES[value]})),
 ];
 
 /**

@@ -151,6 +151,41 @@ public sealed class CatalogReadingTests
     }
 
     [Fact]
+    public void A_loyalty_scheme_with_no_loyalty_price_is_dropped_so_the_row_names_no_card() =>
+        Read(Item(i => i with { Price = 1.49m, LoyaltyPrice = null, LoyaltyScheme = "Plus Card" })).Price.LoyaltyScheme.Should().BeNull();
+
+    [Fact]
+    public void A_promo_text_is_cut_to_200_and_a_loyalty_scheme_to_32_before_they_are_stored()
+    {
+        var price = Read(Item(i => i with
+        {
+            PromoText = new string('x', 500),
+            LoyaltyPrice = 1.19m,
+            LoyaltyScheme = new string('y', 90),
+        })).Price;
+
+        price.PromoText.Should().HaveLength(200);
+        price.LoyaltyScheme.Should().HaveLength(32);
+    }
+
+    [Fact]
+    public void A_category_is_cleaned_and_cut_to_the_stored_length()
+    {
+        var reading = Read(Item(i => i with { Category = "  Fresh   Food >   " + new string('x', 400) }));
+
+        reading.Category.Should().StartWith("Fresh Food > xxx").And.HaveLength(StoreListing.MaxCategoryLength);
+    }
+
+    [Fact]
+    public void A_photo_address_over_the_column_cap_is_dropped_and_one_at_the_cap_is_kept()
+    {
+        var atCap = ("https://img.example/" + new string('a', ImageUrls.MaxLength))[..ImageUrls.MaxLength];
+
+        Read(Item(i => i with { ImageUrl = atCap + "a" })).ImageUrl.Should().BeNull("the photo column holds ImageUrls.MaxLength characters");
+        Read(Item(i => i with { ImageUrl = atCap })).ImageUrl.Should().Be(atCap);
+    }
+
+    [Fact]
     public void Text_is_cleaned_and_cut_to_the_columns()
     {
         var reading = Read(Item(i => i with

@@ -178,7 +178,7 @@ public sealed class MatchingTests : IClassFixture<BasketFactory>
         var (owner, id) = await WithProductAsync();
         var ids = await ProposeTwoAsync(owner, id);
 
-        foreach (var scope in new[] { FleetScopes.CatalogAdd, FleetScopes.CatalogRead })
+        foreach (var scope in new[] { FleetScopes.CatalogAdd, "fleet:read" })
         {
             (await Fleet(scope).PostAsync($"/api/products/{id}/candidates/{ids[0]}/confirm", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await Fleet(scope).PostAsync($"/api/products/{id}/candidates/{ids[0]}/reject", null)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
@@ -469,20 +469,15 @@ public sealed class MatchingTests : IClassFixture<BasketFactory>
         var (_, id) = await WithProductAsync();
         var post = new { store = "lidl", results = new[] { Result(LidlMilk, Milk) } };
 
-        foreach (var wrong in new[] { FleetScopes.CatalogRead, FleetScopes.PriceIngest })
+        foreach (var wrong in new[] { "fleet:read", "fleet:recategorise" })
         {
             (await Fleet(wrong).PostAsJsonAsync($"/api/products/{id}/candidates", post)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
             (await Fleet(wrong).PutAsJsonAsync($"/api/products/{id}/barcode", new { barcode = "" })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
         }
 
-        foreach (var wrong in new[] { FleetScopes.CatalogAdd, FleetScopes.PriceIngest })
-        {
-            (await Fleet(wrong).GetAsync($"/api/products/{id}/candidates")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        }
-
         // No token and no Origin: the origin check may answer first (403), as for every other fleet route.
         ((int)(await Fleet().PostAsJsonAsync($"/api/products/{id}/candidates", post)).StatusCode).Should().BeOneOf(401, 403);
-        (await Fleet(FleetScopes.CatalogRead).GetAsync($"/api/products/{id}/candidates")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Fleet("fleet:read").GetAsync($"/api/products/{id}/candidates")).StatusCode.Should().Be(HttpStatusCode.OK);
         (await _factory.WithDb(db => db.MatchCandidates.CountAsync())).Should().Be(0);
     }
 

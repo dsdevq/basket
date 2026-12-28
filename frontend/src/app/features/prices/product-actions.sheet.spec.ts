@@ -64,7 +64,6 @@ describe('ProductActionsSheetComponent', () => {
         {
           store: 'aldi',
           name: 'Aldi',
-          readBy: 'nightly',
           price: null,
           lastPaid: null,
           listing: {

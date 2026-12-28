@@ -13,6 +13,12 @@ export const STORE_NAMES: Record<StoreId, string> = {
   dunnes: 'Dunnes',
 };
 
+/**
+ * The shops the app offers and lists, in the order it shows them. Tesco and Dunnes stay in STORE_NAMES for the old rows
+ * that still name them, but no list, picker or comparison offers them now (the Lidl-first vision).
+ */
+export const SHOWN_STORES: readonly StoreId[] = ['lidl', 'aldi'];
+
 /** "2026-11-05" -> "5 Nov". Dates arrive as plain days (Dublin), so they are never shifted by a time zone. */
 export function shortDate(day: string | null): string {
   const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(day ?? '');
@@ -92,10 +98,6 @@ function unreadLine(entry: ProductStore): string {
   // Nothing reads a shop for a product that has no page there, whoever reads that shop.
   if (!entry.listing) {
     return 'No page linked yet';
-  }
-  if (entry.readBy === 'pc') {
-    // Tesco and Dunnes block the server; the price of a linked page arrives when the PC next reads the shop.
-    return 'Waiting for the next PC read';
   }
   return entry.listing.error
     ? `Not read yet · ${entry.listing.error}`

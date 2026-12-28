@@ -20,7 +20,7 @@ const ITEMS: {
   {text: 'Bread', checked: false},
   {text: 'Apples', checked: false},
   {text: 'Rice', checked: true, boughtStore: 'lidl'},
-  {text: 'Whole milk 2L', checked: false, productId: 'p1', store: 'tesco'},
+  {text: 'Whole milk 2L', checked: false, productId: 'p1', store: 'aldi'},
 ].map((item, i) => ({
   id: `item-${i}`,
   ...item,
@@ -78,12 +78,10 @@ const PHOTO = (colour: string): string =>
     `<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112"><rect width="112" height="112" rx="12" fill="${colour}"/><rect x="34" y="22" width="44" height="68" rx="8" fill="white" fill-opacity="0.7"/></svg>`
   )}`;
 
-type MockShop = 'lidl' | 'aldi' | 'tesco' | 'dunnes';
-const SHOPS: Record<MockShop, {name: string; readBy: string}> = {
-  lidl: {name: 'Lidl', readBy: 'nightly'},
-  aldi: {name: 'Aldi', readBy: 'pc'},
-  tesco: {name: 'Tesco', readBy: 'pc'},
-  dunnes: {name: 'Dunnes', readBy: 'pc'},
+type MockShop = 'lidl' | 'aldi';
+const SHOPS: Record<MockShop, {name: string}> = {
+  lidl: {name: 'Lidl'},
+  aldi: {name: 'Aldi'},
 };
 
 function entry(shop: MockShop, listing: {imageUrl?: string | null; price?: object} | null) {
@@ -158,7 +156,7 @@ export const PRODUCTS = {
           }),
         }),
         entry('aldi', null),
-        entry('tesco', {
+        entry('aldi', {
           imageUrl: PHOTO('#ffd9d9'),
           price: price({
             price: 2.15,
@@ -170,7 +168,6 @@ export const PRODUCTS = {
             best: 1.89,
           }),
         }),
-        entry('dunnes', null),
       ],
     },
     {
@@ -179,8 +176,7 @@ export const PRODUCTS = {
       stores: [
         entry('lidl', null),
         entry('aldi', null),
-        entry('tesco', {price: price({price: 1.85, best: 1.85})}),
-        entry('dunnes', null),
+        entry('aldi', {price: price({price: 1.85, best: 1.85})}),
       ],
     },
     {
@@ -189,11 +185,10 @@ export const PRODUCTS = {
       stores: [
         entry('lidl', null),
         entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({price: 2.99, best: 2.99})}),
-        entry('tesco', {
+        entry('aldi', {
           imageUrl: PHOTO('#fff1c2'),
           price: price({state: 'unavailable', inStock: false}),
         }),
-        entry('dunnes', null),
       ],
     },
     {
@@ -202,8 +197,7 @@ export const PRODUCTS = {
       stores: [
         entry('lidl', null),
         entry('aldi', {price: price({state: 'upcoming', price: 2.49, validFrom: '2026-11-12'})}),
-        entry('tesco', null),
-        entry('dunnes', null),
+        entry('aldi', null),
       ],
     },
   ],
@@ -211,34 +205,18 @@ export const PRODUCTS = {
     {
       store: 'lidl',
       name: 'Lidl',
-      readBy: 'nightly',
       catalog: catalogHealth('fresh', 690, 12, 0),
       lastRun: null,
     },
     {
       store: 'aldi',
       name: 'Aldi',
-      readBy: 'nightly',
       catalog: catalogHealth('fresh', 3554, 40, 1),
       lastRun: null,
     },
     {
-      store: 'tesco',
-      name: 'Tesco',
-      readBy: 'pc',
-      catalog: catalogHealth('stale', 5200, 80, 0),
-      lastRun: {
-        finishedAt: '2026-11-05T03:00:00Z',
-        outcome: 'blocked',
-        listings: 1,
-        read: 0,
-        message: 'www.tesco.ie answered HTTP 403.',
-      },
-    },
-    {
-      store: 'dunnes',
-      name: 'Dunnes',
-      readBy: 'pc',
+      store: 'aldi',
+      name: 'Centra',
       catalog: {
         state: 'never',
         staleAfterDays: 9,
@@ -438,12 +416,10 @@ const PROMOTIONS = {
     },
   ],
 };
-type PlanShop = 'lidl' | 'aldi' | 'tesco' | 'dunnes';
+type PlanShop = 'lidl' | 'aldi';
 const PLAN_SHOP_NAMES: Record<PlanShop, string> = {
   lidl: 'Lidl',
   aldi: 'Aldi',
-  tesco: 'Tesco',
-  dunnes: 'Dunnes',
 };
 
 /** One shop's reading of a line, as GET /api/plan sends it: the reading itself and the normalised offer (null when nothing usable). */
@@ -539,42 +515,12 @@ const MILK_LIDL = planShop(
   true
 );
 const MILK_LIDL_PAID = planPaid('lidl', 1.19, '2026-11-03');
-const MILK_TESCO = planShop(
-  'tesco',
-  'priced',
-  {price: 2.15, wasPrice: 2.35, promoText: 'Clubcard Price'},
-  {
-    kind: 'loyalty',
-    isPromo: true,
-    deal: 'Clubcard price',
-    card: 'Clubcard',
-    eachPrice: 1.89,
-    savingPercent: 20,
-    packSize: '2 L',
-    unit: 'l',
-    unitPrice: 0.95,
-    rank: 2,
-  }
-);
 const BUTTER_ALDI = planShop(
   'aldi',
   'priced',
   {price: 2.99},
   {eachPrice: 2.99, packSize: '227 g', unit: 'kg', unitPrice: 13.17, rank: 1},
   true
-);
-const BUTTER_TESCO_OUT = planShop(
-  'tesco',
-  'out_of_stock',
-  {price: 3.19},
-  {
-    eachPrice: 3.19,
-    packSize: '227 g',
-    unit: 'kg',
-    unitPrice: 14.05,
-    rank: null,
-    flags: ['out_of_stock'],
-  }
 );
 
 /** A list nobody can shop in one place: one best shop for the lines that have one, and a line of each flag that explains why not. */
@@ -585,13 +531,13 @@ const PLAN = {
     planLine('Whole milk 2L', {
       productId: 'p1',
       bestStore: 'lidl',
-      stores: [MILK_LIDL, MILK_TESCO],
+      stores: [MILK_LIDL],
       lastPaid: [MILK_LIDL_PAID],
     }),
     planLine('Kerrygold butter 227g', {
       productId: 'p3',
       bestStore: 'aldi',
-      stores: [BUTTER_ALDI, BUTTER_TESCO_OUT],
+      stores: [BUTTER_ALDI],
       lastPaid: [planPaid('lidl', 2.49, '2026-10-28')],
     }),
     planLine('Brennans sliced pan 800g', {
@@ -599,7 +545,7 @@ const PLAN = {
       flag: 'stale',
       stores: [
         planShop(
-          'tesco',
+          'aldi',
           'stale',
           {observedOn: '2026-11-01', price: 1.85},
           {observedOn: '2026-11-01', eachPrice: 1.85, rank: null, flags: ['stale']}
@@ -632,7 +578,7 @@ const PLAN = {
   },
 };
 
-/** The happy case: two shops price both lines, so the list can be done in one. */
+/** The happy case: Lidl prices both lines, so the list can be done in one shop; Aldi is cheaper for the bread. */
 const PLAN_COVERED = {
   asOf: '2026-11-06',
   staleAfterDays: 3,
@@ -640,12 +586,12 @@ const PLAN_COVERED = {
     planLine('Whole milk 2L', {
       productId: 'p1',
       bestStore: 'lidl',
-      stores: [MILK_LIDL, MILK_TESCO],
+      stores: [MILK_LIDL],
       lastPaid: [MILK_LIDL_PAID],
     }),
     planLine('Brennans sliced pan 800g', {
       productId: 'p2',
-      bestStore: 'tesco',
+      bestStore: 'aldi',
       stores: [
         planShop(
           'lidl',
@@ -654,7 +600,7 @@ const PLAN_COVERED = {
           {eachPrice: 1.99, packSize: '800 g', unit: 'kg', unitPrice: 2.49, rank: 2}
         ),
         planShop(
-          'tesco',
+          'aldi',
           'priced',
           {price: 1.85},
           {eachPrice: 1.85, packSize: '800 g', unit: 'kg', unitPrice: 2.31, rank: 1},
@@ -666,7 +612,7 @@ const PLAN_COVERED = {
   coverage: {
     singleStore: true,
     store: 'lidl',
-    coveredBy: ['lidl', 'tesco'],
+    coveredBy: ['lidl'],
     closestStore: null,
     blockers: [],
     split: null,
@@ -681,23 +627,20 @@ const PLAN_SPLIT = {
     planLine('Whole milk 2L', {
       productId: 'p1',
       bestStore: 'lidl',
-      stores: [
-        {...MILK_LIDL, wasPrice: null},
-        {...MILK_TESCO, wasPrice: null},
-      ],
+      stores: [{...MILK_LIDL, wasPrice: null}],
       lastPaid: [MILK_LIDL_PAID],
     }),
     planLine('Kerrygold butter 227g', {
       productId: 'p3',
       bestStore: 'aldi',
-      stores: [BUTTER_ALDI, BUTTER_TESCO_OUT],
+      stores: [BUTTER_ALDI],
     }),
   ],
   coverage: {
     singleStore: false,
     store: null,
     coveredBy: [],
-    closestStore: 'tesco',
+    closestStore: 'aldi',
     blockers: [
       {itemId: 'plan-Kerrygold butter 227g', text: 'Kerrygold butter 227g', reason: 'out_of_stock'},
     ],
@@ -858,19 +801,7 @@ const BY_SHOP = {
         absent('Bananas', 'unmatched'),
       ],
     }),
-    byShopStore('tesco', {
-      priced: 1,
-      total: 1.89,
-      oldestSeenOn: '2026-11-06',
-      packsDiffer: 1,
-      missing: [
-        absent('Kerrygold butter 227g', 'out_of_stock'),
-        absent('Brennans sliced pan 800g', 'stale'),
-        absent('Free-range eggs, a dozen', 'not_linked'),
-        absent('Bananas', 'unmatched'),
-      ],
-    }),
-    byShopStore('dunnes', {
+    byShopStore('aldi', {
       missing: [
         absent('Whole milk 2L', 'not_linked'),
         absent('Kerrygold butter 227g', 'not_linked'),
@@ -950,17 +881,7 @@ const BY_SHOP_COMPLETE = {
       cheapest: true,
       oldestSeenOn: '2026-11-06',
     }),
-    byShopStore('tesco', {
-      priced: 1,
-      total: 1.85,
-      oldestSeenOn: '2026-11-06',
-      missing: [
-        absent('Whole milk 2L', 'stale'),
-        absent('Bananas 1kg', 'not_linked'),
-        absent('Brennans sliced pan 800g', 'not_linked'),
-      ],
-    }),
-    byShopStore('dunnes', {
+    byShopStore('aldi', {
       missing: [
         absent('Whole milk 2L', 'not_linked'),
         absent('Bananas 1kg', 'not_linked'),
@@ -1022,7 +943,7 @@ const BY_SHOP_EMPTY = {
   asOf: '2026-11-06',
   staleAfterDays: 3,
   lineCount: 0,
-  stores: [byShopStore('lidl'), byShopStore('aldi'), byShopStore('tesco'), byShopStore('dunnes')],
+  stores: [byShopStore('lidl'), byShopStore('aldi')],
   split: {total: 0, complete: false, versusCheapest: null, groups: [], unplaced: []},
 };
 
@@ -1056,8 +977,6 @@ const TESCO_CARD = {
   updatedAt: '2026-11-05T09:00:00Z',
 };
 
-const INGEST_TOKENS = [{id: 't1', label: 'Home PC', createdAt: '2026-11-05T09:00:00Z'}];
-
 const LIDL_PLUS = {
   state: 'connected',
   connectedAt: '2026-11-05T09:00:00Z',
@@ -1089,7 +1008,6 @@ export async function signedIn(page: Page): Promise<void> {
   await page.route('**/api/cards', r => r.fulfill({json: {cards: CARDS}}));
   await page.route('**/api/cards/tesco', r => r.fulfill({json: TESCO_CARD}));
   await page.route('**/api/members', r => r.fulfill({json: MEMBERS}));
-  await page.route('**/api/ingest-tokens', r => r.fulfill({json: INGEST_TOKENS}));
   await page.route('**/api/lidl-plus/connection', r => r.fulfill({json: LIDL_PLUS}));
   // No coupons listed: the coupons block renders nothing, as it does when Lidl cannot be asked.
   await page.route('**/api/lidl-plus/coupons', r =>

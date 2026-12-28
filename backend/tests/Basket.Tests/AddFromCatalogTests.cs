@@ -137,8 +137,8 @@ public sealed class AddFromCatalogTests : IClassFixture<BasketFactory>
         var code = Ean13("590000000117");
         var row = await RowAsync(Store.Lidl, "10020002", "Whole Milk", null, "2 L", code);
         await RowAsync(Store.Aldi, "000000000000910001", "Mystery Dairy Drink", null, "Pack", code);
-        await RowAsync(Store.Tesco, "254400011", "Fresh Whole Milk", null, "2 L");
-        await RowAsync(Store.Tesco, "254400012", "Whole Milk", null, "1 L");
+        await RowAsync(Store.Aldi, "254400011", "Fresh Whole Milk", null, "2 L");
+        await RowAsync(Store.Aldi, "254400012", "Whole Milk", null, "1 L");
 
         var id = await CreatedAsync(await AddAsync(owner, row));
 
@@ -147,7 +147,7 @@ public sealed class AddFromCatalogTests : IClassFixture<BasketFactory>
             var listings = (await db.StoreListings.AsNoTracking().Where(l => l.ProductId == id).ToListAsync()).OrderBy(l => l.Store).ToList();
             listings.Select(l => (l.Store, Confirmed: l.ConfirmedAt != null)).Should().Equal((Store.Lidl, true), (Store.Aldi, false));
             var proposals = await db.MatchCandidates.AsNoTracking().Where(c => c.ProductId == id && c.Status == CandidateStatus.Proposed).ToListAsync();
-            proposals.Should().ContainSingle().Which.Should().Match<MatchCandidate>(c => c.Store == Store.Tesco && c.Url == Url(Store.Tesco, "254400011"));
+            proposals.Should().ContainSingle().Which.Should().Match<MatchCandidate>(c => c.Store == Store.Aldi && c.Url == Url(Store.Aldi, "254400011"));
             return 0;
         });
     }
@@ -178,7 +178,7 @@ public sealed class AddFromCatalogTests : IClassFixture<BasketFactory>
     public async Task A_row_with_no_barcode_and_no_price_still_makes_a_product_with_its_page()
     {
         var owner = await CleanAsync();
-        var row = await RowAsync(Store.Tesco, "254400021", "Oat Drink", null, "1 L", barcode: null, price: null, image: null);
+        var row = await RowAsync(Store.Aldi, "254400021", "Oat Drink", null, "1 L", barcode: null, price: null, image: null);
 
         var id = await CreatedAsync(await AddAsync(owner, row));
 
@@ -186,7 +186,7 @@ public sealed class AddFromCatalogTests : IClassFixture<BasketFactory>
         {
             (await db.Products.AsNoTracking().SingleAsync(p => p.Id == id)).Barcode.Should().BeNull();
             var listing = await db.StoreListings.AsNoTracking().SingleAsync(l => l.ProductId == id);
-            listing.Store.Should().Be(Store.Tesco);
+            listing.Store.Should().Be(Store.Aldi);
             listing.ImageUrl.Should().BeNull();
             (await db.PriceObservations.AnyAsync(o => o.ListingId == listing.Id)).Should().BeFalse("a row with nothing to say is not a reading");
             return 0;

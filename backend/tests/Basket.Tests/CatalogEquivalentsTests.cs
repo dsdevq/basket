@@ -105,7 +105,7 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Whole Milk 2 L", 2000, "ml", price: 2.00m);
         await AddAsync(Store.Aldi, "Whole Milk 2 L", 2000, "ml", price: 1.80m);
-        await AddAsync(Store.Tesco, "Whole Milk 2 L", 2000, "ml", price: 2.40m);
+        await AddAsync(Store.Aldi, "Whole Milk 2 L", 2000, "ml", price: 2.40m);
 
         var body = await GetAsync(owner, source.Id);
 
@@ -115,15 +115,13 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         product.GetProperty("basis").ValueKind.Should().Be(JsonValueKind.Null);
         product.GetProperty("comparison").GetProperty("unit").GetString().Should().Be("l");
         product.GetProperty("comparison").GetProperty("unitPrice").GetDecimal().Should().Be(1.00m);
-        body.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("aldi", "tesco", "dunnes");
+        body.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("aldi");
 
-        var aldi = Shop(body, "aldi").GetProperty("items").EnumerateArray().Should().ContainSingle().Subject;
-        aldi.GetProperty("basis").GetString().Should().Be("name_size");
-        aldi.GetProperty("comparison").GetProperty("unitPrice").GetDecimal().Should().Be(0.90m);
-        aldi.GetProperty("comparison").GetProperty("difference").GetDecimal().Should().Be(-0.10m);
-        aldi.GetProperty("comparison").GetProperty("pack").GetString().Should().Be("2 l");
-        Shop(body, "tesco").GetProperty("items")[0].GetProperty("comparison").GetProperty("difference").GetDecimal().Should().Be(0.20m);
-        Shop(body, "dunnes").GetProperty("items").GetArrayLength().Should().Be(0);
+        var aldi = Shop(body, "aldi").GetProperty("items").EnumerateArray().ToList();
+        aldi.Select(i => i.GetProperty("comparison").GetProperty("unitPrice").GetDecimal()).Should().Equal(0.90m, 1.20m);
+        aldi.Select(i => i.GetProperty("comparison").GetProperty("difference").GetDecimal()).Should().Equal(-0.10m, 0.20m);
+        aldi[0].GetProperty("basis").GetString().Should().Be("name_size");
+        aldi[0].GetProperty("comparison").GetProperty("pack").GetString().Should().Be("2 l");
     }
 
     [Fact]
@@ -168,14 +166,13 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Baked Beans", 415, "g", brand: "Heinz");
         await AddAsync(Store.Aldi, "Baked Beans", 415, "g", brand: "Heinz");
-        await AddAsync(Store.Tesco, "Baked Beans", 415, "g", brand: "Branston");
+        await AddAsync(Store.Aldi, "Baked Beans", 415, "g", brand: "Branston");
 
         var body = await GetAsync(owner, source.Id);
 
         var aldi = Shop(body, "aldi").GetProperty("items").EnumerateArray().Should().ContainSingle().Subject;
         aldi.GetProperty("item").GetProperty("name").GetString().Should().Be("Baked Beans");
         aldi.GetProperty("basis").GetString().Should().Be("name_size");
-        Shop(body, "tesco").GetProperty("items").GetArrayLength().Should().Be(0);
     }
 
     [Fact]
@@ -184,12 +181,12 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Heinz Baked Beans", 415, "g", brand: "Heinz");
         await AddAsync(Store.Aldi, "Heinz Baked Beans", 415, "g");
-        await AddAsync(Store.Dunnes, "Branston Baked Beans", 415, "g");
+        await AddAsync(Store.Lidl, "Branston Baked Beans", 415, "g");
 
         var body = await GetAsync(owner, source.Id);
 
         Names(Shop(body, "aldi")).Should().Equal("Heinz Baked Beans");
-        Shop(body, "dunnes").GetProperty("items").GetArrayLength().Should().Be(0);
+        body.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().NotContain("lidl", "a shop's own rows are never its equivalents");
     }
 
     [Fact]
@@ -198,14 +195,13 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Cola 330 ml", 330, "ml", packs: 6);
         await AddAsync(Store.Aldi, "Cola 330 ml", 330, "ml");
-        await AddAsync(Store.Tesco, "Cola 500 ml", 500, "ml", packs: 6);
-        var same = await AddAsync(Store.Dunnes, "Cola 330 ml", 330, "ml", packs: 6);
+        await AddAsync(Store.Aldi, "Cola 500 ml", 500, "ml", packs: 6);
+        var same = await AddAsync(Store.Aldi, "Cola 330 ml", 330, "ml", packs: 6);
 
         var body = await GetAsync(owner, source.Id);
 
-        Shop(body, "aldi").GetProperty("items").GetArrayLength().Should().Be(0);
-        Shop(body, "tesco").GetProperty("items").GetArrayLength().Should().Be(0);
-        Shop(body, "dunnes").GetProperty("items")[0].GetProperty("item").GetProperty("id").GetGuid().Should().Be(same.Id);
+        var aldi = Shop(body, "aldi").GetProperty("items").EnumerateArray().Should().ContainSingle().Subject;
+        aldi.GetProperty("item").GetProperty("id").GetGuid().Should().Be(same.Id);
     }
 
     [Fact]
@@ -227,7 +223,7 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Jamon Serrano 100 g", 100, "g", barcode: "05012345678900");
         var same = await AddAsync(Store.Aldi, "Spanish Cured Ham Slices", 0, "g", barcode: "05012345678900");
-        await AddAsync(Store.Tesco, "Jamon Serrano 100 g", 100, "g", barcode: "04006381333931");
+        await AddAsync(Store.Aldi, "Jamon Serrano 100 g", 100, "g", barcode: "04006381333931");
 
         var body = await GetAsync(owner, source.Id);
 
@@ -236,7 +232,6 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         aldi.GetProperty("basis").GetString().Should().Be("barcode");
         aldi.GetProperty("score").GetInt32().Should().Be(100);
         aldi.GetProperty("comparison").GetProperty("flags").EnumerateArray().Select(f => f.GetString()).Should().Contain("no_size");
-        Shop(body, "tesco").GetProperty("items").GetArrayLength().Should().Be(0);
     }
 
     [Fact]
@@ -245,19 +240,20 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Plain Flour 1 kg", 1000, "g", price: 1.00m);
         var old = await AddAsync(Store.Aldi, "Plain Flour 1 kg", 1000, "g", price: 0.80m, change: p => p.LastSeenAt = _factory.Clock.GetUtcNow().AddDays(-5));
-        var gone = await AddAsync(Store.Tesco, "Plain Flour 1 kg", 1000, "g", price: 0.80m, priced: r => r.InStock = false);
-        var none = await AddAsync(Store.Dunnes, "Plain Flour 1 kg", 1000, "g", price: null);
+        var gone = await AddAsync(Store.Aldi, "Plain Flour 1 kg", 1000, "g", price: 0.80m, priced: r => r.InStock = false);
+        var none = await AddAsync(Store.Aldi, "Plain Flour 1 kg", 1000, "g", price: null);
 
         var body = await GetAsync(owner, source.Id);
 
         string[] Flags(string shop) =>
-            Shop(body, shop).GetProperty("items")[0].GetProperty("comparison").GetProperty("flags").EnumerateArray().Select(f => f.GetString()!).ToArray();
+            Shop(body, shop).GetProperty("items").EnumerateArray()
+                .SelectMany(i => i.GetProperty("comparison").GetProperty("flags").EnumerateArray()).Select(f => f.GetString()!).ToArray();
         Flags("aldi").Should().Contain("stale");
-        Flags("tesco").Should().Contain("out_of_stock");
-        Flags("dunnes").Should().Contain("no_price");
-        foreach (var shop in new[] { "aldi", "tesco", "dunnes" })
+        Flags("aldi").Should().Contain("out_of_stock");
+        Flags("aldi").Should().Contain("no_price");
+        foreach (var item in Shop(body, "aldi").GetProperty("items").EnumerateArray())
         {
-            Shop(body, shop).GetProperty("items")[0].GetProperty("comparison").GetProperty("difference").ValueKind.Should().Be(JsonValueKind.Null);
+            item.GetProperty("comparison").GetProperty("difference").ValueKind.Should().Be(JsonValueKind.Null);
         }
 
         (old.Id, gone.Id, none.Id).Should().NotBe((Guid.Empty, Guid.Empty, Guid.Empty));
@@ -269,12 +265,12 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         var source = await AddAsync(Store.Lidl, "Plain Flour 1 kg", 1000, "g", change: p => p.DiscontinuedAt = _factory.Clock.GetUtcNow());
         await AddAsync(Store.Aldi, "Plain Flour 1 kg", 1000, "g", change: p => p.DiscontinuedAt = _factory.Clock.GetUtcNow());
-        var live = await AddAsync(Store.Tesco, "Plain Flour 1 kg", 1000, "g");
+        var live = await AddAsync(Store.Aldi, "Plain Flour 1 kg", 1000, "g");
 
         var body = await GetAsync(owner, source.Id);
 
-        Shop(body, "aldi").GetProperty("items").GetArrayLength().Should().Be(0);
-        Shop(body, "tesco").GetProperty("items")[0].GetProperty("item").GetProperty("id").GetGuid().Should().Be(live.Id);
+        Shop(body, "aldi").GetProperty("items").GetArrayLength().Should().Be(1, "the discontinued row is not offered");
+        Shop(body, "aldi").GetProperty("items")[0].GetProperty("item").GetProperty("id").GetGuid().Should().Be(live.Id);
     }
 
     [Fact]
@@ -316,8 +312,8 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var (member, _) = await _factory.MemberAsync();
 
         (await member.GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await Fleet(FleetScopes.CatalogRead).GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await Fleet(FleetScopes.PriceIngest).GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await Fleet(FleetScopes.CatalogAdd).GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await Fleet("fleet:read").GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
+        (await Fleet(FleetScopes.CatalogAdd).GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
+        (await Fleet().GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
     }
 }

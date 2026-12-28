@@ -70,16 +70,15 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
     public void Every_shop_gets_a_total_of_the_lines_it_prices_and_the_cheapest_complete_one_is_marked()
     {
         var shelf = new Shelf();
-        shelf.Line("Milk", (Store.Lidl, 1.20m, "Milk 1L"), (Store.Aldi, 1.10m, "Milk 1L"), (Store.Tesco, 1.30m, "Milk 1L"));
-        shelf.Line("Butter", (Store.Lidl, 2.50m, "Butter 250g"), (Store.Aldi, 2.40m, "Butter 250g"), (Store.Tesco, 2.60m, "Butter 250g"));
+        shelf.Line("Milk", (Store.Lidl, 1.20m, "Milk 1L"), (Store.Aldi, 1.10m, "Milk 1L"));
+        shelf.Line("Butter", (Store.Lidl, 2.50m, "Butter 250g"), (Store.Aldi, 2.40m, "Butter 250g"));
 
         var response = shelf.Build();
 
         response.LineCount.Should().Be(2);
-        response.Stores.Select(s => s.Store).Should().Equal("lidl", "aldi", "tesco", "dunnes");
+        response.Stores.Select(s => s.Store).Should().Equal("lidl", "aldi");
         At(response, "lidl").Total.Should().Be(3.70m);
         At(response, "aldi").Total.Should().Be(3.50m);
-        At(response, "tesco").Total.Should().Be(3.90m);
         response.Stores.Where(s => s.Cheapest).Select(s => s.Store).Should().Equal("aldi");
         At(response, "aldi").Complete.Should().BeTrue();
         At(response, "aldi").OldestSeenOn.Should().Be(Today);
@@ -129,8 +128,7 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
         var oats = shelf.Line(
             "Oats",
             (Store.Lidl, o => o.Price = 1.00m, "Oats 1kg", null),
-            (Store.Aldi, o => o.Price = 0.90m, "Oats 1kg", Today.AddDays(-9)),
-            (Store.Dunnes, o => { o.Price = 0.95m; o.InStock = false; }, "Oats 1kg", null));
+            (Store.Aldi, o => o.Price = 0.90m, "Oats 1kg", Today.AddDays(-9)));
         var candles = shelf.FreeText("candles");
 
         var response = shelf.Build();
@@ -144,9 +142,6 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
             new PlanBlocker(eggs.Id, "Eggs", PlanStoreStates.NotLinked),
             new PlanBlocker(oats.Id, "Oats", PlanStoreStates.Stale),
             new PlanBlocker(candles.Id, "candles", PlanFlags.Unmatched));
-        At(response, "dunnes").Missing.Select(m => (m.ItemId, m.Reason)).Should().Contain((oats.Id, PlanStoreStates.OutOfStock));
-        At(response, "tesco").Priced.Should().Be(0);
-        At(response, "tesco").Total.Should().Be(0m);
         At(response, "lidl").Missing.Should().ContainSingle().Which.ItemId.Should().Be(candles.Id);
         response.Stores.Should().OnlyContain(s => !s.Cheapest, "no shop prices the free-text line, so none is complete");
         milk.Id.Should().NotBe(Guid.Empty);
@@ -158,15 +153,15 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
         var shelf = new Shelf();
         shelf.Line(
             "Milk",
-            (Store.Tesco, o => { o.Price = 1.30m; o.LoyaltyPrice = 1.00m; o.LoyaltyScheme = "Clubcard"; }, "Milk 1L", null),
+            (Store.Aldi, o => { o.Price = 1.30m; o.LoyaltyPrice = 1.00m; o.LoyaltyScheme = "Clubcard"; }, "Milk 1L", null),
             (Store.Lidl, o => o.Price = 1.20m, "Milk 1L", null));
-        shelf.Line("Yoghurt", (Store.Tesco, o => { o.Price = 3.00m; o.PromoText = "2 for €4"; }, "Yoghurt 500g", null));
+        shelf.Line("Yoghurt", (Store.Aldi, o => { o.Price = 3.00m; o.PromoText = "2 for €4"; }, "Yoghurt 500g", null));
 
-        var tesco = At(shelf.Build(), "tesco");
+        var aldi = At(shelf.Build(), "aldi");
 
-        tesco.Total.Should().Be(3.00m, "1.00 on the card price and 2.00 for one of two for four euro");
-        tesco.Cards.Should().Equal("Clubcard");
-        tesco.PromoLines.Should().Be(2);
+        aldi.Total.Should().Be(3.00m, "1.00 on the card price and 2.00 for one of two for four euro");
+        aldi.Cards.Should().Equal("Clubcard");
+        aldi.PromoLines.Should().Be(2);
     }
 
     [Fact]
@@ -180,7 +175,6 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
 
         At(response, "lidl").PacksDiffer.Should().Be(1);
         At(response, "aldi").PacksDiffer.Should().Be(1);
-        At(response, "tesco").PacksDiffer.Should().Be(0);
     }
 
     [Fact]
@@ -228,7 +222,7 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
     public void Each_chain_is_walked_in_its_own_seeded_order()
     {
         var shelf = new Shelf();
-        foreach (var store in new[] { Store.Lidl, Store.Tesco })
+        foreach (var store in new[] { Store.Lidl, Store.Aldi })
         {
             var peas = shelf.Line($"Frozen peas {store}", (store, 1.00m, "Frozen peas"));
             var water = shelf.Line($"Spring water {store}", (store, 0.50m, "Spring water"));
@@ -239,7 +233,7 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
         var groups = shelf.Build().Split.Groups;
 
         groups.Single(g => g.Store == "lidl").Lines.Select(l => l.Text).Should().Equal("Frozen peas Lidl", "Spring water Lidl");
-        groups.Single(g => g.Store == "tesco").Lines.Select(l => l.Text).Should().Equal("Spring water Tesco", "Frozen peas Tesco");
+        groups.Single(g => g.Store == "aldi").Lines.Select(l => l.Text).Should().Equal("Frozen peas Aldi", "Spring water Aldi");
     }
 
     [Fact]
