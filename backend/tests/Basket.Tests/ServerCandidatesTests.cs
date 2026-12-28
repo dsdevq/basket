@@ -5,6 +5,8 @@ using Basket.Api.Data;
 using Basket.Api.Matching;
 using Basket.Api.Prices;
 using Basket.Api.Prices.Catalog;
+using Basket.Api.Prices.Fetching;
+using Basket.Api.Prices.Sources;
 using Basket.Tests.Support;
 using FluentAssertions;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -462,5 +464,95 @@ public sealed class ServerCandidatesTests : IClassFixture<BasketFactory>
         var product = await AddAsync(fleet, Milk);
 
         (await ProposalsAsync(product, Store.Tesco)).Should().ContainSingle();
+    }
+
+    // ---- receipt names in Aldi (a Lidl receipt line states no barcode and no size) -----------------------------
+
+    private const string AldiApi = "https://asl.api.aldi.ie/commerce";
+
+    /// <summary>A page of Aldi's product search with real Aldi titles (brand and name as the API gives them), claiming a far larger range.</summary>
+    private static string AldiPage(int total, params (string Sku, string Brand, string Name, string Size)[] products) =>
+        "{\"meta\":{\"pagination\":{\"totalCount\":" + total + "}},\"data\":["
+        + string.Join(",", products.Select(p => "{\"sku\":\"" + p.Sku + "\",\"name\":\"" + p.Name + "\",\"brandName\":\"" + p.Brand + "\",\"sellingSize\":\"" + p.Size
+            + "\",\"urlSlugText\":\"" + string.Concat(p.Name.ToLowerInvariant().Select(ch => char.IsLetterOrDigit(ch) ? ch : '-')) + "\",\"price\":{\"amount\":149},\"categories\":[]}"))
+        + "]}";
+
+    [Fact]
+    public async Task A_partial_aldi_night_that_read_rows_proposes_pages_for_a_receipt_name()
+    {
+        var owner = await CleanAsync();
+        var product = await AddAsync(owner, "Cucumber LSE");
+        var fetcher = new FakeFetcher()
+            .Serve(AldiApi + "/v2/product-category-tree?serviceType=walk-in&servicePoint=D105", Fixtures.Read("aldi-category-tree.json"))
+            .Serve(
+                AldiApi + "/v3/product-search?currency=EUR&serviceType=walk-in&limit=60&offset=0&sort=relevance&servicePoint=D105",
+                AldiPage(4580,
+                    ("000000000000900201", "NATURE'S PICK", "Cucumber", "1 Each"),
+                    ("000000000000900202", "OISHII SUSHI", "Smoked Salmon & Cucumber", ""),
+                    ("000000000000900203", "NATURE'S PICK", "Mini Bananas", "7 Each"),
+                    ("000000000000900204", "ASIA SPECIALITIES", "Medium Egg Noodles", "250 g")));
+
+        var pull = await _factory.WithDb(async db =>
+        {
+            var recorder = new CatalogRecorder(db, new PriceRecorder(db));
+            var ingest = new CatalogIngest(db, recorder, _factory.Clock, Candidates(db));
+            return await new AldiCatalogSource(fetcher, recorder, ingest, db, _factory.Clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<AldiCatalogSource>.Instance)
+                .PullAsync([], CancellationToken.None);
+        });
+
+        pull.Outcome.Should().Be(PullOutcome.Partial, "the second page is not served: the night read 4 of 4,580 rows and never closed");
+        var proposals = await ProposalsAsync(product, Store.Aldi);
+        proposals.Select(p => p.Title).Should().Equal("NATURE'S PICK Cucumber", "OISHII SUSHI Smoked Salmon & Cucumber");
+        proposals.Should().OnlyContain(p => p.Basis == MatchBasis.Receipt);
+        proposals[0].Score.Should().BeGreaterThan(proposals[1].Score, "the fewer words the shop adds, the higher the page ranks");
+    }
+
+    [Fact]
+    public async Task A_receipt_name_is_not_matched_by_its_words_in_another_shop()
+    {
+        var owner = await CleanAsync();
+        await RecordAsync(Reading(Store.Tesco, "254300301", "Cucumber"));
+        await RecordAsync(Reading(Store.Aldi, "000000000000900301", "Cucumber", brand: "NATURE'S PICK"));
+
+        var product = await AddAsync(owner, "Cucumber LSE");
+
+        (await ProposalsAsync(product, Store.Tesco)).Should().BeEmpty();
+        (await ProposalsAsync(product, Store.Aldi)).Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task A_rejected_page_is_not_proposed_again_by_a_receipt_name()
+    {
+        var owner = await CleanAsync();
+        await RecordAsync(
+            Reading(Store.Aldi, "000000000000900401", "Cucumber", brand: "NATURE'S PICK"),
+            Reading(Store.Aldi, "000000000000900402", "Large Cucumber", brand: "NATURE'S PICK"));
+        var product = await AddAsync(owner, "Cucumber LSE");
+        var first = (await ProposalsAsync(product, Store.Aldi)).Should().HaveCount(2).And.Subject.First();
+        (await owner.PostAsync($"/api/products/{product}/candidates/{first.Id}/reject", null)).EnsureSuccessStatusCode();
+
+        await RunForStoreAsync(Store.Aldi);
+
+        (await ProposalsAsync(product, Store.Aldi)).Select(p => p.Url).Should().NotContain(first.Url).And.HaveCount(1);
+    }
+
+    [Fact]
+    public async Task A_receipt_name_with_a_size_finds_the_shops_other_spelling_and_other_sizes()
+    {
+        var owner = await CleanAsync();
+        await RecordAsync(
+            Reading(Store.Aldi, "000000000000900501", "Salad Tomatos 6 Pack", "6 Each", brand: "NATURE'S PICK"),
+            Reading(Store.Aldi, "000000000000900502", "Irish Raspberries", "125 g", brand: "FLYNN'S"),
+            Reading(Store.Aldi, "000000000000900503", "Natural Skyr Fat Free Yoghurt", "850 g", brand: "YOPLAIT"));
+
+        var tomatoes = await AddAsync(owner, "Tomatoes 6 pack");
+        var raspberries = await AddAsync(owner, "Raspberries 250g");
+        var yogurt = await AddAsync(owner, "Fat Free Yogurt");
+
+        (await ProposalsAsync(tomatoes, Store.Aldi)).Should().ContainSingle().Which.Title.Should().Be("NATURE'S PICK Salad Tomatos 6 Pack");
+        var other = (await ProposalsAsync(raspberries, Store.Aldi)).Should().ContainSingle().Subject;
+        other.Title.Should().Be("FLYNN'S Irish Raspberries");
+        other.Score.Should().BeLessThan(30, "125 g is not 250 g: proposed, but below any page of the same size");
+        (await ProposalsAsync(yogurt, Store.Aldi)).Should().ContainSingle().Which.Title.Should().Be("YOPLAIT Natural Skyr Fat Free Yoghurt");
     }
 }

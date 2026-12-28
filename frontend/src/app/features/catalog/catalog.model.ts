@@ -54,7 +54,7 @@ export interface CatalogComparison {
 /** One catalog product in the equivalents answer. `basis` and `score` are null for the source itself. */
 export interface CatalogEquivalentItem {
   readonly item: CatalogItem;
-  readonly basis: 'barcode' | 'name_size' | 'name' | 'generic' | null;
+  readonly basis: 'barcode' | 'name_size' | 'name' | 'generic' | 'receipt' | null;
   readonly score: number | null;
   readonly comparison: CatalogComparison;
 }

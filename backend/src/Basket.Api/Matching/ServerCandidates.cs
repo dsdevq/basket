@@ -22,8 +22,9 @@ public sealed record ServerCandidateResult(int Products, int Proposed, int Linke
 /// <para>
 /// Narrowing, because the catalog is tens of thousands of rows: a row is a candidate when it has the product's barcode, or when it
 /// states the product's size (amount, unit and pack count) and its name holds the first generic word of the product's
-/// (the kind of thing it is). A product with neither a barcode nor a size is matched by nobody here: the endpoint still takes a
-/// search for it. Run when a product is added, when a page is confirmed (the product has learned a barcode, size and category) and when
+/// (the kind of thing it is). In Aldi, a product with no barcode (a Lidl receipt line) is also narrowed by its words
+/// through the catalog's full-text index and judged by the receipt-name rule too (<see cref="CandidateMatcher.EvaluateReceipt"/>); in
+/// another shop it is matched by nobody here: the endpoint still takes a search for it. Run when a product is added, when a page is confirmed (the product has learned a barcode, size and category) and when
 /// a sweep of a shop is completed (new rows to look at), the last one in batches of <see cref="BatchSize"/> products.
 /// </para>
 /// </summary>
@@ -127,7 +128,7 @@ public sealed class ServerCandidates(AppDbContext db, TimeProvider clock, ILogge
                 }
 
                 var title = CatalogRows.TitleOf(row);
-                var verdict = CandidateMatcher.EvaluateAny(names, new CandidateFacts(title, row.Barcode, row.Category, CatalogRows.SizeOf(row)));
+                var verdict = CandidateMatcher.EvaluateAny(names, new CandidateFacts(title, row.Barcode, row.Category, CatalogRows.SizeOf(row)), receiptNames: store == Store.Aldi);
                 if (verdict is not null)
                 {
                     passed.Add((row, new Proposal(url, title, row.Barcode, verdict)));
@@ -163,6 +164,16 @@ public sealed class ServerCandidates(AppDbContext db, TimeProvider clock, ILogge
             foreach (var row in await CatalogRows.NarrowAsync(db, store, name, ct))
             {
                 rows.TryAdd(row.Id, row);
+            }
+
+            // Aldi only: a name with no barcode (a Lidl receipt line) is found by its words, whatever size it states: Aldi may spell
+            // the kind differently ("Tomatos") or sell another size, which the size narrowing above cannot reach.
+            if (store == Store.Aldi && !Gtin.TryNormalize(name.Barcode, out _))
+            {
+                foreach (var row in await CatalogRows.NarrowByWordsAsync(db, store, name, ct))
+                {
+                    rows.TryAdd(row.Id, row);
+                }
             }
         }
 

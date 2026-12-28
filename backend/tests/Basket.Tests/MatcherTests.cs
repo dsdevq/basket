@@ -316,3 +316,80 @@ public class GenericMatcherTests
     public void The_key_word_is_the_first_generic_word(string name, string? expected) =>
         CandidateMatcher.KeyWord(name).Should().Be(expected);
 }
+
+/// <summary>
+/// The receipt-name rule against product names as Lidl's receipts print them (the household's most-bought products) and titles as
+/// Aldi's catalog shows them (brand first). Source: the owner's ask that basket propose Aldi pages for products named from Lidl receipts,
+/// with no model and a person confirming every match (issue 180 follow-up).
+/// </summary>
+public class ReceiptNameTests
+{
+    private static MatchVerdict? Verdict(string receipt, string title, ProductSize? size = null) =>
+        CandidateMatcher.EvaluateReceipt(new ProductFacts(receipt, null), new CandidateFacts(title, null, Size: size));
+
+    [Theory]
+    [InlineData("Cucumber LSE", "NATURE'S PICK Cucumber")] // LSE (loose) says nothing
+    [InlineData("Funsize Banana", "NATURE'S PICK Mini Bananas")] // Funsize is mini, plural
+    [InlineData("Original Serrano Ham", "TESOROS DEL SUR Serrano Ham")] // original is dropped
+    [InlineData("Premium Orange Juice", "SPECIALLY SELECTED Smooth Orange Juice")] // premium is dropped, the shop adds words
+    [InlineData("Wholewheat Fusilli", "CUCINA Fusilli Wholewheat Pasta")] // word order is free
+    [InlineData("HP Sliced Cheese", "ARDAGH Irish Mature High Protein Sliced Cheese")] // HP is protein
+    [InlineData("Easy Peelers", "NATURE'S PICK Mini Easy Peelers")]
+    [InlineData("Fresh Chicken Breast Fillets", "BUTCHERS SELECTION Irish Chicken Breast Fillets")] // fresh is dropped
+    [InlineData("Vitamin Water Apple Elderflowe", "THE JUICE COMPANY Apple & Elderflower Vitamin Water")] // cut at 30 characters: the last word is a start
+    [InlineData("Cherry Tomatoes 250g", "NATURE'S PICK Cherry Tomatoes", 250)]
+    [InlineData("Red Pepper", "NATURE'S PICK Red Pepper")]
+    public void A_receipt_name_matches_a_title_that_holds_every_one_of_its_words(string receipt, string title, int grams = 0) =>
+        Verdict(receipt, title, grams == 0 ? null : new ProductSize(SizeUnit.Mass, grams, 1))!.Basis.Should().Be(MatchBasis.Receipt);
+
+    [Theory]
+    [InlineData("HP Sliced Cheese", "ARDAGH Irish Mature High Protein Grated Cheese")] // a word of the receipt is missing
+    [InlineData("Wholewheat Fusilli", "FREE FROM Gluten Free Fusilli")]
+    [InlineData("7up Free", "7 UP 7up Zero")]
+    [InlineData("Vitamin Water Apple Elderflowe", "THE JUICE COMPANY Apple Vitamin Water")] // a cut word is still a word
+    [InlineData("Red Pepper", "SOUPREME Tomato & Red Soup")]
+    public void A_title_that_leaves_a_receipt_word_out_is_not_a_match(string receipt, string title) =>
+        Verdict(receipt, title).Should().BeNull();
+
+    [Theory]
+    [InlineData("Avocado 2 Pack", "SPECIALLY SELECTED Classic Smashed Avocado", 150)] // a count is not a weight
+    [InlineData("Tomatoes 6 pack", "NATURE'S PICK Plum Tomatoes 500g", 500)]
+    [InlineData("Oranges 1.5kg Pk", "NATURE'S PICK Large Oranges", 0)] // 4 each: a weight is not a count
+    public void A_count_never_matches_a_weight(string receipt, string title, int grams)
+    {
+        var size = grams == 0 ? new ProductSize(SizeUnit.Count, 4, 1) : new ProductSize(SizeUnit.Mass, grams, 1);
+        Verdict(receipt, title, size).Should().BeNull();
+    }
+
+    [Fact]
+    public void A_leading_count_is_the_size_and_another_size_of_the_same_unit_ranks_below_the_same_size()
+    {
+        CandidateMatcher.ReadReceiptName("18 Medium Eggs").Should().BeEquivalentTo(new ReceiptName(["medium", "egg"], new ProductSize(SizeUnit.Count, 18, 1), false));
+
+        var same = Verdict("Avocado 2 Pack", "NATURE'S PICK Ready to Eat Hass Avocado 2 Pack", new ProductSize(SizeUnit.Count, 2, 1))!;
+        var other = Verdict("Avocado 2 Pack", "NATURE'S PICK Ripe & Ready Mini Hass Avocados 4 Pack", new ProductSize(SizeUnit.Count, 4, 1))!;
+        var eggs = Verdict("18 Medium Eggs", "HEALY'S FARM Medium Free Range Eggs 12 Pack", new ProductSize(SizeUnit.Count, 12, 1))!;
+        same.Score.Should().BeGreaterThan(other.Score);
+        eggs.Score.Should().BeLessThan(30, "12 eggs is another size of the same unit as 18: proposed, but below every same-size page");
+    }
+
+    [Fact]
+    public void More_of_the_titles_words_being_the_receipts_ranks_higher()
+    {
+        var plain = Verdict("Red Pepper", "NATURE'S PICK Red Pepper")!;
+        var dip = Verdict("Red Pepper", "SPECIALLY SELECTED Tomato & Red Pepper Dip")!;
+        plain.Score.Should().BeGreaterThan(dip.Score);
+    }
+
+    [Fact]
+    public void Two_different_barcodes_are_never_a_match_whatever_the_words_say() =>
+        CandidateMatcher.EvaluateReceipt(new ProductFacts("Cucumber LSE", "4006381333931"), new CandidateFacts("NATURE'S PICK Cucumber", "036000291452")).Should().BeNull();
+
+    [Theory]
+    [InlineData("Strawb Yog", new[] { "strawberry", "yogurt" })]
+    [InlineData("Choc Yoghurt", new[] { "chocolate", "yogurt" })]
+    [InlineData("Peri Peri Barn Eggs", new[] { "piri", "egg" })]
+    [InlineData("Cherries & Tomatoes", new[] { "cherry", "tomato" })]
+    public void The_word_table_and_plurals_are_applied(string receipt, string[] expected) =>
+        CandidateMatcher.ReceiptWords(receipt).Should().Equal(expected);
+}

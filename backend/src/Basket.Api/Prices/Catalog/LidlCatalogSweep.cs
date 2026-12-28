@@ -174,7 +174,7 @@ public sealed class LidlCatalogSweep(
                 started, readings.Count == 0 ? PullOutcome.Failed : PullOutcome.Partial, readings.Count, $"{note} Nothing was marked discontinued.", ct);
             if (readings.Count > 0)
             {
-                // The rows this night did read are new to the shelf all the same: match them, as the Aldi sweep does on a partial night.
+                // The rows this night did read are new to the shelf all the same: match them.
                 await ingest.MatchAsync(Store.Lidl, ct);
             }
         }
