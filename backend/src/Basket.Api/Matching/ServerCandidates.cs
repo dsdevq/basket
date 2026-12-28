@@ -18,7 +18,7 @@ public sealed record ServerCandidateResult(int Products, int Proposed, int Linke
 /// cap of <see cref="MatchEndpoints.MaxProposalsPerStore"/> open proposals per shop, rejected pages never proposed again), and a
 /// row with the product's own barcode becomes the shop's page directly, unconfirmed (<c>confirmed_at</c> stays null, so it is read for
 /// prices like any page but a person still has the last word). Nothing here touches a confirmed page, and nothing here is a new door:
-/// the catalog arrives through the existing ingest and sweeps.
+/// the catalog arrives through the server's sweeps.
 /// <para>
 /// Narrowing, because the catalog is tens of thousands of rows: a row is a candidate when it has the product's barcode, or when it
 /// states the product's size (amount, unit and pack count) and its name holds the first generic word of the product's
@@ -103,7 +103,7 @@ public sealed class ServerCandidates(AppDbContext db, TimeProvider clock, ILogge
         var proposed = 0;
         var linkedPages = 0;
         var now = clock.GetUtcNow();
-        foreach (var store in only is { } one ? [one] : Stores.All)
+        foreach (var store in only is { } one ? [one] : Stores.Listed)
         {
             var listing = listings.FirstOrDefault(l => l.Store == store);
             if (listing?.ConfirmedAt is not null)

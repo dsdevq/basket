@@ -45,9 +45,7 @@ describe('PricesStore', () => {
     const {store} = setup({
       all: vi.fn().mockResolvedValue({
         products: [PRODUCT],
-        stores: [
-          {store: 'lidl', name: 'Lidl', readBy: 'nightly', catalog: health(), lastRun: null},
-        ],
+        stores: [{store: 'lidl', name: 'Lidl', catalog: health(), lastRun: null}],
       }),
     });
 

@@ -12,7 +12,6 @@ function entry(store: StoreId, observedOn: string | null, linked = true): Produc
   return {
     store,
     name: store,
-    readBy: 'pc',
     listing: linked
       ? {
           url: `https://example.test/${store}`,
@@ -60,18 +59,16 @@ function line(id: string, store: StoreId | null): ListItem {
   };
 }
 
-async function render(onList: ListItem[] = [], setProductStore = vi.fn().mockResolvedValue(true)) {
+async function render(
+  onList: ListItem[] = [],
+  setProductStore = vi.fn().mockResolvedValue(true),
+  stores: ProductStore[] = [entry('lidl', dublinToday()), entry('aldi', '2000-01-01')]
+) {
   const ref = {close: vi.fn()};
-  const today = dublinToday();
   const product: Product = {
     id: 'milk',
     name: 'Whole milk 2L',
-    stores: [
-      entry('lidl', today),
-      entry('aldi', '2000-01-01'),
-      entry('tesco', null),
-      entry('dunnes', null, false),
-    ],
+    stores,
   };
   TestBed.configureTestingModule({
     providers: [
@@ -99,38 +96,52 @@ describe('CompareSheetComponent', () => {
     TestBed.resetTestingModule();
   });
 
-  it('shows the four shops, each with its price or the reason it has none, and flags the old and missing ones', async () => {
+  it('shows the two shops with their prices and flags the old one', async () => {
     const {rows} = await render();
     const text = rows().map(row => (row.textContent ?? '').replace(/\s+/g, ' ').trim());
 
-    expect(text).toHaveLength(5);
+    expect(text).toHaveLength(3);
     expect(text[0]).toContain('Leave it to the plan');
     expect(text[1]).toContain('lidl');
     expect(text[1]).toContain('€1.29');
     expect(text[1]).not.toContain('Old price');
     expect(text[2]).toContain('Old price');
     expect(text[2]).toContain('Seen 1 Jan');
-    expect(text[3]).toContain('Not read yet');
-    expect(text[3]).not.toContain('€');
-    expect(text[4]).toContain('No page there');
   });
 
-  it('fades the rows whose figure is old and the shop with no page, and no other', async () => {
+  it('fades the row whose figure is old, and no other', async () => {
     const {rows} = await render();
 
     const faded = rows().map(row =>
       row.querySelector('.font-label')?.classList.contains('text-text-secondary')
     );
 
-    expect(faded).toEqual([false, false, true, false, true]);
+    expect(faded).toEqual([false, false, true]);
+  });
+
+  it('fades the shop with no page, and no other', async () => {
+    const {rows} = await render([], undefined, [
+      entry('lidl', dublinToday()),
+      entry('aldi', null, false),
+    ]);
+
+    const faded = rows().map(row =>
+      row.querySelector('.font-label')?.classList.contains('text-text-secondary')
+    );
+
+    expect(faded).toEqual([false, false, true]);
   });
 
   it('makes every shop with something to choose a button and leaves the shop with no page inert', async () => {
-    const {rows} = await render();
+    const {rows} = await render([], undefined, [
+      entry('lidl', dublinToday()),
+      entry('aldi', null, false),
+    ]);
 
     const buttons = rows().map(row => row.querySelector('button') !== null);
 
-    expect(buttons).toEqual([true, true, true, true, false]);
+    expect(buttons).toEqual([true, true, false]);
+    expect(rows()[2]?.textContent).toContain('No page there');
   });
 
   it('puts the product on the list at the shop that was tapped and closes', async () => {

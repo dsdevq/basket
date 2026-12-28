@@ -71,7 +71,7 @@ describe('ngsw-config.json', () => {
     expect(cached.filter(url => url.startsWith('/api/'))).toEqual([]);
   });
 
-  it.each(['/api', '/api/session', '/api/lists/items', '/api/ingest/prices'])(
+  it.each(['/api', '/api/session', '/api/lists/items', '/api/products'])(
     'passes backend path %s through to the network instead of the index.html fallback',
     url => {
       expect(isNavigationFallback(generated.navigationUrls, url)).toBe(false);

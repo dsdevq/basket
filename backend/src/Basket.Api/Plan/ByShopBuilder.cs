@@ -84,7 +84,7 @@ public static class ByShopBuilder
     public static ByShopResponse Build(PlanResponse plan, WalkOrders? walk = null)
     {
         walk ??= WalkOrders.Seeded;
-        var stores = Stores.All.Select(store => Store(store.Slug(), store.DisplayName(), plan.Items)).ToList();
+        var stores = Stores.Listed.Select(store => Store(store.Slug(), store.DisplayName(), plan.Items)).ToList();
 
         var cheapest = stores.Where(s => s.Complete).OrderBy(s => s.Total).Select(s => s.Store).FirstOrDefault();
         if (cheapest is not null)
@@ -153,7 +153,7 @@ public static class ByShopBuilder
     {
         var groups = new List<ByShopGroup>();
         var unplaced = new List<PlanBlocker>();
-        foreach (var store in Stores.All)
+        foreach (var store in Stores.Listed)
         {
             var slug = store.Slug();
             var lines = items

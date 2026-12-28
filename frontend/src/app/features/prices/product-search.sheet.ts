@@ -18,7 +18,7 @@ import {CatalogApi} from '../catalog/catalog.api';
 import type {CatalogItem, CatalogSearchResponse} from '../catalog/catalog.model';
 import {catalogDetail, catalogPrice} from '../catalog/catalog-format';
 import {ListPhotoComponent} from '../list/list-photo.component';
-import {STORE_NAMES} from './price-format';
+import {SHOWN_STORES, STORE_NAMES} from './price-format';
 import type {StoreId} from './prices.model';
 import {PricesStore} from './prices.store';
 
@@ -29,7 +29,7 @@ type ShopFilter = 'all' | StoreId;
 
 const SHOP_OPTIONS: readonly SegmentedOption[] = [
   {value: 'all', label: 'All'},
-  ...(Object.entries(STORE_NAMES) as [StoreId, string][]).map(([value, label]) => ({value, label})),
+  ...SHOWN_STORES.map(value => ({value, label: STORE_NAMES[value]})),
 ];
 
 export interface ProductSearchData {

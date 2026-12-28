@@ -37,23 +37,22 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
         await _factory.WithDb(db => db.StoreListings.Where(l => l.ProductId == productId && l.Store == store).Select(l => l.Id).SingleAsync());
 
     [Fact]
-    public async Task A_new_product_starts_unlinked_in_all_four_shops_and_lidl_says_last_paid_is_not_connected()
+    public async Task A_new_product_starts_unlinked_in_both_shops_and_lidl_says_last_paid_is_not_connected()
     {
         var (owner, id) = await WithProductAsync("  Whole   milk 2L ");
 
         var product = await ProductAsync(owner, id);
 
         product.GetProperty("name").GetString().Should().Be("Whole milk 2L");
-        product.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("lidl", "aldi", "tesco", "dunnes");
+        product.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("store").GetString()).Should().Equal("lidl", "aldi");
+        Entry(product, "aldi").GetProperty("lastPaid").ValueKind.Should().Be(JsonValueKind.Null);
         foreach (var store in product.GetProperty("stores").EnumerateArray())
         {
             store.GetProperty("listing").ValueKind.Should().Be(JsonValueKind.Null);
             store.GetProperty("price").ValueKind.Should().Be(JsonValueKind.Null);
         }
 
-        product.GetProperty("stores").EnumerateArray().Select(s => s.GetProperty("readBy").GetString()).Should().Equal("nightly", "nightly", "pc", "pc");
         Entry(product, "lidl").GetProperty("lastPaid").GetProperty("state").GetString().Should().Be("not_connected");
-        Entry(product, "aldi").GetProperty("lastPaid").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]
@@ -126,11 +125,11 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
     [InlineData("lidl", "https://www.aldi.ie/product/clonbawn-protein-milk-000000000000422541")]
     [InlineData("lidl", "http://www.lidl.ie/p/aubergine/p11214436")]
     [InlineData("aldi", "https://www.aldi.ie/results?q=milk")]
-    [InlineData("tesco", "https://evil.example/groceries/en-IE/products/254317390")]
-    [InlineData("tesco", "")]
-    [InlineData("dunnes", "https://www.dunnesstores.com/paul-costelloe-living-studio-brown-faux-fur-hat-3647114/p")]
-    [InlineData("dunnes", "https://www.dunnesstoresgrocery.com/categories/fresh-meat-poultry-id-47181")]
-    [InlineData("dunnes", "http://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581")]
+    [InlineData("aldi", "https://evil.example/groceries/en-IE/products/254317390")]
+    [InlineData("aldi", "")]
+    [InlineData("lidl", "https://www.dunnesstores.com/paul-costelloe-living-studio-brown-faux-fur-hat-3647114/p")]
+    [InlineData("lidl", "https://www.dunnesstoresgrocery.com/categories/fresh-meat-poultry-id-47181")]
+    [InlineData("lidl", "http://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581")]
     public async Task A_link_that_is_not_that_shops_product_page_is_refused_with_an_example(string store, string url)
     {
         var (owner, id) = await WithProductAsync("Anything");
@@ -141,22 +140,6 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         body.GetProperty("error").GetString().Should().Be("url_invalid");
         body.GetProperty("message").GetString().Should().Contain("like https://");
-    }
-
-    [Theory]
-    [InlineData("https://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581?ref=x#top")]
-    [InlineData("https://dunnesstoresgrocery.com/product/dunnes-stores-hot-sauce-250g-id-100322749/")]
-    public async Task A_dunnes_grocery_page_links_with_the_tidied_address_and_waits_for_the_pc(string url)
-    {
-        var (owner, id) = await WithProductAsync("Swede");
-
-        var linked = await owner.PutAsJsonAsync($"/api/products/{id}/stores/dunnes", new { url });
-
-        linked.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await linked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString().Should().StartWith("https://www.dunnesstoresgrocery.com/product/").And.NotContain("?").And.NotContain("#").And.NotEndWith("/");
-        var entry = Entry(await ProductAsync(owner, id), "dunnes");
-        entry.GetProperty("readBy").GetString().Should().Be("pc");
-        entry.GetProperty("price").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]
@@ -199,7 +182,6 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
         lidlPrice.GetProperty("best").GetDecimal().Should().Be(1.99m);
         Entry(product, "aldi").GetProperty("price").GetProperty("best").GetDecimal().Should().Be(1.39m);
         Entry(product, "aldi").GetProperty("price").GetProperty("wasPrice").GetDecimal().Should().Be(1.49m);
-        Entry(product, "tesco").GetProperty("price").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]
@@ -237,16 +219,16 @@ public sealed class ProductTests : IClassFixture<BasketFactory>
             await db.PricePullRuns.ExecuteDeleteAsync();
             var now = DateTimeOffset.UtcNow;
             db.PricePullRuns.AddRange(
-                new PricePullRun { Id = Guid.NewGuid(), Store = Store.Tesco, StartedAt = now.AddDays(-1), FinishedAt = now.AddDays(-1), Outcome = PullOutcome.Ok, Listings = 1, Read = 1 },
-                new PricePullRun { Id = Guid.NewGuid(), Store = Store.Tesco, StartedAt = now, FinishedAt = now, Outcome = PullOutcome.Blocked, Listings = 2, Read = 0, Message = "www.tesco.ie answered HTTP 403." });
+                new PricePullRun { Id = Guid.NewGuid(), Store = Store.Aldi, StartedAt = now.AddDays(-1), FinishedAt = now.AddDays(-1), Outcome = PullOutcome.Ok, Listings = 1, Read = 1 },
+                new PricePullRun { Id = Guid.NewGuid(), Store = Store.Aldi, StartedAt = now, FinishedAt = now, Outcome = PullOutcome.Blocked, Listings = 2, Read = 0, Message = "www.aldi.ie answered HTTP 403." });
             await db.SaveChangesAsync();
             return 0;
         });
 
         var stores = (await owner.GetFromJsonAsync<JsonElement>("/api/products")).GetProperty("stores").EnumerateArray().ToDictionary(s => s.GetProperty("store").GetString()!);
 
-        stores["tesco"].GetProperty("lastRun").GetProperty("outcome").GetString().Should().Be("blocked");
-        stores["tesco"].GetProperty("lastRun").GetProperty("message").GetString().Should().Contain("403");
+        stores["aldi"].GetProperty("lastRun").GetProperty("outcome").GetString().Should().Be("blocked");
+        stores["aldi"].GetProperty("lastRun").GetProperty("message").GetString().Should().Contain("403");
         stores["lidl"].GetProperty("lastRun").ValueKind.Should().Be(JsonValueKind.Null);
     }
 

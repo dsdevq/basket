@@ -51,7 +51,6 @@ public sealed record PaidResponse(string State, decimal? Price, DateOnly? PaidOn
 public sealed record ProductStoreResponse(
     string Store,
     string Name,
-    string ReadBy,
     ListingResponse? Listing,
     PriceResponse? Price,
     PaidResponse? LastPaid,
@@ -61,7 +60,7 @@ public sealed record ProductResponse(Guid Id, string Name, IReadOnlyList<Product
 
 public sealed record RunResponse(DateTimeOffset FinishedAt, string Outcome, int Listings, int Read, string? Message);
 
-public sealed record StoreStatusResponse(string Store, string Name, string ReadBy, RunResponse? LastRun, CatalogHealthResponse Catalog);
+public sealed record StoreStatusResponse(string Store, string Name, RunResponse? LastRun, CatalogHealthResponse Catalog);
 
 public static class ProductEndpoints
 {
@@ -73,8 +72,8 @@ public static class ProductEndpoints
     public static void MapProductEndpoints(this IEndpointRouteBuilder api)
     {
         var products = api.MapGroup("/products");
-        // The only three routes the fleet identity may call (scopes basket:catalog-read, and basket:catalog-add for the
-        // add and the store-page link); the rest of the group, like every other endpoint, takes a signed-in person only.
+        // The fleet identity (scope basket:catalog-add) may add a product and link a store page; every other route here,
+        // the reads included, takes a signed-in person.
         products.MapGet("/", GetProducts).RequireAuthorization(Policies.CatalogRead);
         products.MapPost("/", AddProduct).RequireAuthorization(Policies.CatalogAdd);
         products.MapDelete("/{id:guid}", DeleteProduct);
@@ -111,13 +110,12 @@ public static class ProductEndpoints
         var response = products.Select(product => new ProductResponse(
             product.Id,
             product.Name,
-            Stores.All.Select(store =>
+            Stores.Listed.Select(store =>
             {
                 var listing = listings[product.Id].FirstOrDefault(l => l.Store == store);
                 return new ProductStoreResponse(
                     store.Slug(),
                     store.DisplayName(),
-                    store.ReadBy(),
                     listing is null ? null : new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, delisted.Contains(listing.Id), listing.StoreProductId),
                     listing is not null && latest.TryGetValue(listing.Id, out var observation) ? ToPrice(observation, today) : null,
                     LastPaid(store, paid.GetValueOrDefault((product.Id, store)), connected),
@@ -131,13 +129,12 @@ public static class ProductEndpoints
             .Select(g => g.OrderByDescending(r => r.FinishedAt).First())
             .ToListAsync(ct);
         var health = await CatalogHealth.ForAllAsync(db, clock.GetUtcNow(), ct);
-        var stores = Stores.All.Select(store =>
+        var stores = Stores.Listed.Select(store =>
         {
             var run = runs.FirstOrDefault(r => r.Store == store);
             return new StoreStatusResponse(
                 store.Slug(),
                 store.DisplayName(),
-                store.ReadBy(),
                 run is null ? null : new RunResponse(run.FinishedAt, run.Outcome.ToString().ToLowerInvariant(), run.Listings, run.Read, run.Message),
                 health[store]);
         }).ToList();
@@ -148,7 +145,7 @@ public static class ProductEndpoints
     /// <summary>The last 90 days of one shop's readings for a product (see <see cref="PriceHistory"/>); an empty list when the page has none yet.</summary>
     private static async Task<IResult> GetHistory(Guid id, string store, AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        if (!Stores.TryParse(store, out var shop))
+        if (!Stores.TryParseListed(store, out var shop))
         {
             return Results.NotFound();
         }
@@ -180,7 +177,8 @@ public static class ProductEndpoints
         if (request.CatalogId is { } catalogId)
         {
             row = await db.StoreProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == catalogId, ct);
-            if (row is null)
+            // A row from a shop left off the lists is not offered, the same as the link door answers for that shop.
+            if (row is null || !Stores.Listed.Contains(row.Store))
             {
                 return Results.Json(new { error = "catalog_not_found", message = "That product is not in the catalog." }, statusCode: 404);
             }
@@ -280,10 +278,9 @@ public static class ProductEndpoints
         var created = new ProductResponse(
             product.Id,
             product.Name,
-            Stores.All.Select(s => new ProductStoreResponse(
+            Stores.Listed.Select(s => new ProductStoreResponse(
                 s.Slug(),
                 s.DisplayName(),
-                s.ReadBy(),
                 listing is not null && listing.Store == s ? new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, false, listing.StoreProductId) : null,
                 null,
                 LastPaid(s, null, connected))).ToList(),
@@ -361,7 +358,7 @@ public static class ProductEndpoints
         TimeProvider clock,
         CancellationToken ct)
     {
-        if (!Stores.TryParse(store, out var shop))
+        if (!Stores.TryParseListed(store, out var shop))
         {
             return Results.NotFound();
         }
@@ -446,7 +443,7 @@ public static class ProductEndpoints
     }
 
     private static async Task<IResult> UnlinkStore(Guid id, string store, AppDbContext db, CancellationToken ct) =>
-        !Stores.TryParse(store, out var shop) || await db.StoreListings.Where(l => l.ProductId == id && l.Store == shop).ExecuteDeleteAsync(ct) == 0
+        !Stores.TryParseListed(store, out var shop) || await db.StoreListings.Where(l => l.ProductId == id && l.Store == shop).ExecuteDeleteAsync(ct) == 0
             ? Results.NotFound()
             : Results.NoContent();
 

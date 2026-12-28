@@ -24,7 +24,6 @@ function entry(store: StoreId, over: Partial<ProductStore> = {}): ProductStore {
   return {
     store,
     name: store,
-    readBy: 'pc',
     listing: {
       url: `https://example.test/${store}`,
       title: `${store} whole milk 2 L`,
@@ -47,22 +46,17 @@ function milk(stores: ProductStore[]): Product {
 
 function rowFor(store: StoreId, e: ProductStore) {
   const rows = compareRows(
-    milk([
-      e,
-      ...(['lidl', 'aldi', 'tesco', 'dunnes'] as StoreId[])
-        .filter(s => s !== store)
-        .map(s => unlinked(s)),
-    ]),
+    milk([e, ...(['lidl', 'aldi'] as StoreId[]).filter(s => s !== store).map(s => unlinked(s))]),
     TODAY
   );
   return rows.find(row => row.store === store);
 }
 
 describe('compareRows', () => {
-  it('answers for all four shops in the app order, even when the product has an entry for none of them', () => {
+  it('answers for the two shops shown, in the app order, even when the product has an entry for none of them', () => {
     const rows = compareRows(milk([]), TODAY);
 
-    expect(rows.map(row => row.store)).toEqual(['lidl', 'aldi', 'tesco', 'dunnes']);
+    expect(rows.map(row => row.store)).toEqual(['lidl', 'aldi']);
     expect(rows.every(row => row.state === 'not_linked' && !row.choosable)).toBe(true);
   });
 
@@ -82,8 +76,8 @@ describe('compareRows', () => {
 
   it('strikes the old price through and words the deal for a fresh promo', () => {
     const row = rowFor(
-      'tesco',
-      entry('tesco', {
+      'aldi',
+      entry('aldi', {
         price: price({
           best: 1.0,
           price: 1.0,
@@ -140,8 +134,8 @@ describe('compareRows', () => {
     'keeps only the title and the date on a %s row: no card price, old price or promo',
     (state, over, tag, seen) => {
       const row = rowFor(
-        'tesco',
-        entry('tesco', {
+        'aldi',
+        entry('aldi', {
           price: price({
             wasPrice: 1.29,
             promoText: '3 for 2',
@@ -153,7 +147,7 @@ describe('compareRows', () => {
       );
 
       expect(row).toMatchObject({state, tag, was: null, dimmed: true, choosable: true});
-      expect(row?.lines).toContain('tesco whole milk 2 L');
+      expect(row?.lines).toContain('aldi whole milk 2 L');
       expect(row?.lines).toContain(seen);
       expect(row?.lines).not.toContain('Clubcard');
       expect(row?.lines).not.toContain('was');
@@ -167,7 +161,7 @@ describe('compareRows', () => {
   });
 
   it('says a linked page has not been read yet instead of showing a number', () => {
-    const row = rowFor('dunnes', entry('dunnes', {price: null}));
+    const row = rowFor('aldi', entry('aldi', {price: null}));
 
     expect(row).toMatchObject({
       state: 'not_read',
@@ -175,11 +169,11 @@ describe('compareRows', () => {
       price: '—',
       choosable: true,
     });
-    expect(row?.lines).toContain('Waiting for the next PC read');
+    expect(row?.lines).toContain('Not read yet - the nightly pull will fetch it');
   });
 
   it('shows a shop with no page as not there, dimmed and not choosable, with its suggested pages', () => {
-    const row = rowFor('dunnes', {...unlinked('dunnes'), candidates: 2});
+    const row = rowFor('aldi', {...unlinked('aldi'), candidates: 2});
 
     expect(row).toMatchObject({
       state: 'not_linked',

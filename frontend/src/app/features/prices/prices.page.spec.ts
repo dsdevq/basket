@@ -20,7 +20,6 @@ async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
 const LIDL: ProductStore = {
   store: 'lidl',
   name: 'Lidl',
-  readBy: 'nightly',
   listing: null,
   price: null,
   lastPaid: {state: 'not_connected', price: null, paidOn: null},
@@ -28,7 +27,6 @@ const LIDL: ProductStore = {
 const ALDI: ProductStore = {
   store: 'aldi',
   name: 'Aldi',
-  readBy: 'pc',
   listing: null,
   price: null,
   lastPaid: null,
@@ -36,7 +34,6 @@ const ALDI: ProductStore = {
 const TESCO: ProductStore = {
   store: 'tesco',
   name: 'Tesco',
-  readBy: 'pc',
   listing: null,
   price: null,
   lastPaid: null,
@@ -171,7 +168,6 @@ describe('PricesPage', () => {
     expect(text).toContain('Seen 4 Nov');
     expect(text).not.toContain('No page linked yet');
     expect(text).toContain('1 shop with no page linked yet');
-    expect(text).not.toContain('Waiting for the next PC read');
     expect(text).not.toContain('unavailable');
     expect(text).toContain('Last paid: not yet connected');
   });
@@ -183,7 +179,6 @@ describe('PricesPage', () => {
         {
           store: 'lidl',
           name: 'Lidl',
-          readBy: 'nightly',
           catalog: health(),
           lastRun: {
             finishedAt: '2026-11-05T03:00:00Z',
@@ -196,7 +191,6 @@ describe('PricesPage', () => {
         {
           store: 'aldi',
           name: 'Aldi',
-          readBy: 'pc',
           catalog: health(),
           lastRun: {
             finishedAt: '2026-11-05T03:00:00Z',
@@ -224,11 +218,10 @@ describe('PricesPage', () => {
           {
             store: 'lidl',
             name: 'Lidl',
-            readBy: 'nightly',
             catalog: health({live: 3554, discontinued: 12, discontinuedOnShelf: 1}),
             lastRun: null,
           },
-          {store: 'tesco', name: 'Tesco', readBy: 'pc', catalog: neverSwept(), lastRun: null},
+          {store: 'tesco', name: 'Tesco', catalog: neverSwept(), lastRun: null},
         ],
       });
 
@@ -258,14 +251,12 @@ describe('PricesPage', () => {
           {
             store: 'lidl',
             name: 'Lidl',
-            readBy: 'nightly',
             catalog: health({state: 'stale'}),
             lastRun: null,
           },
           {
             store: 'aldi',
             name: 'Aldi',
-            readBy: 'nightly',
             catalog: health({
               state: 'fresh',
               lastSweep: {

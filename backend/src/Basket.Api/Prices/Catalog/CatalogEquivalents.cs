@@ -57,7 +57,7 @@ public static class CatalogEquivalents
         var offered = new List<(StoreProduct Row, MatchVerdict Verdict)>();
         if (searchable)
         {
-            foreach (var store in Stores.All.Where(s => s != source.Store))
+            foreach (var store in Stores.Listed.Where(s => s != source.Store))
             {
                 foreach (var row in await CatalogRows.NarrowAsync(db, store, facts, ct, source.Name))
                 {
@@ -74,7 +74,7 @@ public static class CatalogEquivalents
         var prices = await CatalogEndpoints.LatestPricesAsync(db, ids, ct);
         var sourceCompare = Compare(source, prices.GetValueOrDefault(source.Id), today, null);
 
-        var stores = Stores.All.Where(s => s != source.Store).Select(store =>
+        var stores = Stores.Listed.Where(s => s != source.Store).Select(store =>
         {
             var items = offered
                 .Where(o => o.Row.Store == store)

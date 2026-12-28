@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Basket.Api.Data;
+using Basket.Api.Prices;
 using Hangfire;
 using Hangfire.Common;
 using Hangfire.PostgreSql;
@@ -94,7 +95,7 @@ public static class FleetQueue
     public static async Task<FleetQueueRecord> ReviewAsync(AppDbContext db, DateTimeOffset now, int stalledAfterHours, CancellationToken ct)
     {
         var open = await db.MatchCandidates.AsNoTracking()
-            .Where(c => c.Status == CandidateStatus.Proposed)
+            .Where(c => c.Status == CandidateStatus.Proposed && Stores.Listed.Contains(c.Store))
             .Select(c => new { c.ProductId, c.Store, c.ProposedAt })
             .ToListAsync(ct);
         var ids = open.Select(c => c.ProductId).Distinct().ToList();

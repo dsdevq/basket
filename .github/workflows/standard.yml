@@ -24,7 +24,7 @@ jobs:
     with:
       # Above 1,000 lines by design: the screen list is one table, and it may not grow past this length.
       k3-exceptions: |
-        frontend/e2e/support/screens.ts=1265
+        frontend/e2e/support/screens.ts=1133
       # Basket has a user interface (section 9).
       ui: true
       waivers: |

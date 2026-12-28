@@ -526,7 +526,6 @@ describe('ListPage', () => {
       return {
         store,
         name: store === 'aldi' ? 'Aldi' : 'Lidl',
-        readBy: 'nightly',
         listing: null,
         price: null,
         lastPaid: null,

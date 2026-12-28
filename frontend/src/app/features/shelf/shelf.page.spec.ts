@@ -28,7 +28,6 @@ function entry(store: StoreId, linked: boolean, imageUrl: string | null = null):
   return {
     store,
     name: store[0]?.toUpperCase() + store.slice(1),
-    readBy: 'pc',
     listing: linked
       ? {url: `https://example.test/${store}`, title: null, checkedAt: null, error: null, imageUrl}
       : null,
@@ -43,14 +42,14 @@ function product(
   shops: StoreId[],
   imageUrl: string | null = null
 ): Product {
-  const all: StoreId[] = ['lidl', 'aldi', 'tesco', 'dunnes'];
+  const all: StoreId[] = ['lidl', 'aldi'];
   return {id, name, stores: all.map(shop => entry(shop, shops.includes(shop), imageUrl))};
 }
 
 const PRODUCTS = [
-  product('milk', 'Whole milk 2L', ['lidl', 'tesco']),
-  product('bread', 'Sliced pan', ['tesco']),
-  product('butter', 'Butter', ['tesco']),
+  product('milk', 'Whole milk 2L', ['lidl']),
+  product('bread', 'Sliced pan', ['lidl']),
+  product('butter', 'Butter', ['lidl']),
   product('eggs', 'Eggs', ['aldi']),
 ];
 
@@ -221,7 +220,7 @@ describe('ShelfPage', () => {
   it('shows only the products a shop has a page for when that shop is picked', async () => {
     const {names, choose} = await render();
 
-    await choose('Tesco');
+    await choose('Lidl');
 
     const cards = names();
     expect(cards).toHaveLength(3);
@@ -233,8 +232,8 @@ describe('ShelfPage', () => {
     const {host} = await render(
       [],
       [
-        product('milk', 'Whole milk 2L', ['tesco'], 'https://img.test/milk.jpg'),
-        product('bread', 'Sliced pan', ['tesco']),
+        product('milk', 'Whole milk 2L', ['lidl'], 'https://img.test/milk.jpg'),
+        product('bread', 'Sliced pan', ['lidl']),
       ]
     );
 
@@ -246,13 +245,13 @@ describe('ShelfPage', () => {
 
   it('puts a tapped product on the list with the shop it was picked from, and a second tap adds nothing', async () => {
     const {fixture, listApi, choose, tap, host} = await render();
-    await choose('Tesco');
+    await choose('Lidl');
 
     await tap(0);
     await tap(0);
 
     expect(listApi.addProduct).toHaveBeenCalledTimes(1);
-    expect(listApi.addProduct).toHaveBeenCalledWith('milk', 'tesco');
+    expect(listApi.addProduct).toHaveBeenCalledWith('milk', 'lidl');
     fixture.detectChanges();
     expect(host.querySelectorAll('bk-shelf-card')[0]?.textContent).toContain('On the list');
     expect(host.querySelectorAll('bk-shelf-card')[1]?.textContent).not.toContain('On the list');
@@ -260,16 +259,16 @@ describe('ShelfPage', () => {
 
   it('adds three products from one shop in three taps, without any typing', async () => {
     const {listApi, choose, tap, host} = await render();
-    await choose('Tesco');
+    await choose('Lidl');
 
     await tap(0);
     await tap(1);
     await tap(2);
 
     expect(listApi.addProduct.mock.calls).toEqual([
-      ['milk', 'tesco'],
-      ['bread', 'tesco'],
-      ['butter', 'tesco'],
+      ['milk', 'lidl'],
+      ['bread', 'lidl'],
+      ['butter', 'lidl'],
     ]);
     expect(host.querySelector('input')).toBeNull();
   });
@@ -314,12 +313,12 @@ describe('ShelfPage', () => {
   });
 
   it('treats a line from another shop as a different pick', async () => {
-    const {listApi, choose, tap} = await render([line('x', 'milk', 'lidl')]);
-    await choose('Tesco');
+    const {listApi, choose, tap} = await render([line('x', 'milk', 'aldi')]);
+    await choose('Lidl');
 
     await tap(0);
 
-    expect(listApi.addProduct).toHaveBeenCalledWith('milk', 'tesco');
+    expect(listApi.addProduct).toHaveBeenCalledWith('milk', 'lidl');
   });
 
   it('says what is missing for a shop with no products, and for an empty shelf', async () => {
@@ -327,9 +326,9 @@ describe('ShelfPage', () => {
     expect(empty.host.textContent).toContain('The shelf is empty');
     TestBed.resetTestingModule();
 
-    const noDunnes = await render();
-    await noDunnes.choose('Dunnes');
-    expect(noDunnes.host.textContent).toContain('Nothing at Dunnes yet');
+    const noAldi = await render([], [product('milk', 'Whole milk 2L', ['lidl'])]);
+    await noAldi.choose('Aldi');
+    expect(noAldi.host.textContent).toContain('Nothing at Aldi yet');
   });
 
   it('shows an error with a retry when the products do not load', async () => {

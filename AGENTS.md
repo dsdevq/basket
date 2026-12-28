@@ -2,7 +2,7 @@
 
 ## What this is
 
-A grocery app over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping list, nightly prices and loyalty cards, for one household. Its scope is in [VISION.md](VISION.md); [CONTEXT.md](CONTEXT.md) holds the domain words. The repository is public, so no secret, token or plaintext env file is ever committed; deploy secrets are SOPS + age in `docker/.env.sops`, and `.env*` is git-ignored.
+A grocery app over Lidl and Aldi in Dublin, with Lidl first: one shared shopping list, nightly prices and loyalty cards, for one household. Its scope is in [VISION.md](VISION.md); [CONTEXT.md](CONTEXT.md) holds the domain words. The repository is public, so no secret, token or plaintext env file is ever committed; deploy secrets are SOPS + age in `docker/.env.sops`, and `.env*` is git-ignored.
 
 ## Commands
 
@@ -11,7 +11,7 @@ A grocery app over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping l
 ```bash
 # Setup:
 docker compose -f docker/docker-compose.dev.yml up -d      # dev Postgres on 127.0.0.1:55432
-( cd frontend && npm ci )                                    # and ( cd pc-reader && npm ci )
+( cd frontend && npm ci )
 
 # Check (the one command that runs what CI runs, in CI's order; Docker or a local Postgres 17 needed):
 .devclaw/verify
@@ -25,7 +25,6 @@ scripts/test-backend.sh                                      # backend against a
 BASKET_TEST_POSTGRES="Host=localhost;Port=55432;Username=basket;Password=basket-dev;Database=postgres" \
   dotnet test backend/Basket.sln                             # against the dev database
 ( cd frontend && npm run e2e )                               # Playwright, on the prod build
-( cd pc-reader && npm run typecheck && npm test )
 
 # Deploy: none by hand. Every push to main that passes CI deploys the image CI published (.github/workflows/deploy.yml).
 ```
@@ -37,11 +36,11 @@ basket is public and meant for other people too. Design features and architectur
 ## Where truth lives
 
 - Domain words and their meanings: [CONTEXT.md](CONTEXT.md).
-- Each rule behind a behaviour (matching, plan, promotions, auth, ingest), and why: [docs/decisions.md](docs/decisions.md). Read it before changing one.
+- Each rule behind a behaviour (matching, plan, promotions, auth, sweeps), and why: [docs/decisions.md](docs/decisions.md). Read it before changing one.
 - Deploy, secrets, first start and the tailnet address: [docs/vps-setup.md](docs/vps-setup.md).
-- What is built and how to run it: [README.md](README.md). The PC reader: [pc-reader/README.md](pc-reader/README.md).
+- What is built and how to run it: [README.md](README.md).
 - CI: `.github/workflows/ci.yml`. The gold standard's checks: `.github/workflows/standard.yml` on every pull request, `.github/workflows/health.yml` (community profile and Scorecard) on main and weekly, `.github/workflows/codeql.yml` for code scanning.
-- Code: `backend/src/Basket.Api/` (.NET 10 minimal API; modules Auth, Lists, Cards, Prices with Ingest and Promotions, Matching, Plan, Scorecard, LidlPlus, Preferences, Walk, Data for EF Core and Postgres, Infrastructure); `backend/tests/Basket.Tests` (xUnit, recorded shop pages in `Fixtures`); `frontend/` (Angular on lifekit-common, phone-first with bottom sheets); `docker/` (one image, the API serves the Angular build).
+- Code: `backend/src/Basket.Api/` (.NET 10 minimal API; modules Auth, Lists, Cards, Prices with Sweeps and Promotions, Matching, Plan, Scorecard, LidlPlus, Preferences, Walk, Data for EF Core and Postgres, Infrastructure); `backend/tests/Basket.Tests` (xUnit, recorded shop pages in `Fixtures`); `frontend/` (Angular on lifekit-common, phone-first with bottom sheets); `docker/` (one image, the API serves the Angular build).
 - Design: the library's. A finding in a lifekit-common component, token or page template is fixed there, never excepted here.
 
 ## Held paths
@@ -65,5 +64,5 @@ None yet. The shared smoke job is waived in `.github/workflows/standard.yml` unt
 - EF Core migrations in `backend/src/Basket.Api/Data/Migrations` are additive and run on app start, so a deploy migrates. Name them `<yyyyMMddHHmmss>_<Name>`, ordered after the latest on main. Never `docker compose down -v`: it deletes the database.
 - A script that starts a container sources `scripts/container-reaper.sh`. A container started by hand (a live API to try against) gets `--rm --label basket.run=manual` and is removed with `docker rm -f` when done.
 - Tests never hit a shop: parsers are tested on the recorded pages in `backend/tests/Basket.Tests/Fixtures`.
-- Conventional commits (`feat(list): …`, `fix(pc-reader): …`). `CHANGELOG.md` is written by release-please; never edit it by hand.
+- Conventional commits (`feat(list): …`, `fix(plan): …`). `CHANGELOG.md` is written by release-please; never edit it by hand.
 - `.devclaw/verify` skips the screen baseline comparisons off x86_64 Linux, because the CI images settle them; CI is the gate for those.

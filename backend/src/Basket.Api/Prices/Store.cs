@@ -18,6 +18,12 @@ public static partial class Stores
 {
     public static IReadOnlyList<Store> All { get; } = [Store.Lidl, Store.Aldi, Store.Tesco, Store.Dunnes];
 
+    /// <summary>
+    /// The shops the lists, the Plan, By shop and the comparison show. Tesco and Dunnes are left out since the owner's
+    /// PC stopped reading them (the Lidl-first vision): their rows stay in the database and in <see cref="All"/>, unshown.
+    /// </summary>
+    public static IReadOnlyList<Store> Listed { get; } = [Store.Lidl, Store.Aldi];
+
     /// <summary>The shop named by <paramref name="value"/> (any case), as it appears in an address or a posted batch.</summary>
     public static bool TryParse(string? value, out Store store)
     {
@@ -33,6 +39,13 @@ public static partial class Stores
 
         return false;
     }
+
+    /// <summary>
+    /// <see cref="TryParse"/> for a door that takes a shop from a new request: a shop left off <see cref="Listed"/> is refused,
+    /// so Tesco and Dunnes can be read back from old rows but never added, linked or proposed.
+    /// </summary>
+    public static bool TryParseListed(string? value, out Store store) =>
+        TryParse(value, out store) && Listed.Contains(store);
 
     /// <summary>The lower-case name a shop goes by in addresses and in the API (<c>tesco</c>).</summary>
     public static string Slug(this Store store) => store.ToString().ToLowerInvariant();
@@ -54,17 +67,6 @@ public static partial class Stores
         Store.Dunnes => "www.dunnesstoresgrocery.com",
         _ => throw new ArgumentOutOfRangeException(nameof(store)),
     };
-
-    /// <summary>
-    /// Who reads this shop's prices: <c>nightly</c> (the VPS job) or <c>pc</c> (an ordinary browser on the owner's home
-    /// connection, writing through the token-signed ingest endpoint, <c>POST /api/ingest/prices</c>). tesco.ie and www.aldi.ie answer the VPS with
-    /// "Access Denied" (checked 2026-11-05) and dunnesstoresgrocery.com with Cloudflare's challenge (checked 2026-11-08);
-    /// basket does not try to get round either. A shop read by <c>pc</c> also posts its whole catalog to
-    /// <c>POST /api/ingest/catalog</c>; a <c>nightly</c> shop's catalog is read by the server in process through the same
-    /// <c>CatalogRecorder</c>. Aldi is <c>nightly</c> too: its product API on asl.api.aldi.ie is open to the server, only www.aldi.ie is not
-    /// (<c>AldiCatalogSource</c>, docs/decisions.md).
-    /// </summary>
-    public static string ReadBy(this Store store) => store is Store.Lidl or Store.Aldi ? "nightly" : "pc";
 
     /// <summary>The card whose price counts for this shop (Q7 of the plan).</summary>
     public static string LoyaltyScheme(this Store store) => store switch

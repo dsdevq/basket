@@ -1,19 +1,8 @@
 using Basket.Api.Data;
 using Basket.Api.Matching;
-using Basket.Api.Prices.Ingest;
 using Microsoft.EntityFrameworkCore;
 
 namespace Basket.Api.Prices.Catalog;
-
-public sealed record CatalogIngestRequest(string? Store, IReadOnlyList<CatalogItem?>? Items);
-
-public sealed record CatalogCompleteRequest(string? Store, int? Seen, DateTimeOffset? StartedAt);
-
-/// <summary>A reader tells basket that a shop refused it and the sweep that began at <c>StartedAt</c> stopped there; <c>Reason</c> is what the reader saw.</summary>
-public sealed record CatalogBlockedRequest(string? Store, DateTimeOffset? StartedAt, string? Reason);
-
-/// <summary>What a refused sweep left: the products it listed before the refusal (kept) and the live catalog after it.</summary>
-public sealed record CatalogBlockedResponse(string Store, int Listed, int Live);
 
 /// <summary>
 /// How a closed sweep ended. <see cref="Guarded"/> is true when too little of the known catalog was seen and nothing was
@@ -22,87 +11,13 @@ public sealed record CatalogBlockedResponse(string Store, int Listed, int Live);
 public sealed record CatalogCompleteResponse(string Store, int Seen, int PreviousLive, int Discontinued, bool Guarded, string Outcome);
 
 /// <summary>
-/// The HTTP door of the combined catalog, beside <see cref="PriceIngest"/> and written the same way: each product stands
-/// alone, a bad one is rejected with a stable reason and the others are kept. The shop is one value for the whole batch.
-/// Products are dated by the server's clock, never the poster's, and written through <see cref="CatalogRecorder"/>, the same
-/// path the server's own sweeps use. A sweep is closed by <see cref="CloseAsync"/>, which then hands the shop to <see cref="ServerCandidates"/>.
+/// Closes the server's sweeps of a shop: a sweep that saw too little of the known catalog must not delist the rest. Products are written through <see cref="CatalogRecorder"/>, the same path the nightly reads use.
+/// A sweep is closed by <see cref="CloseAsync"/>, which then hands the shop to <see cref="ServerCandidates"/>.
 /// </summary>
-public sealed class CatalogIngest(AppDbContext db, CatalogRecorder recorder, TimeProvider clock, ServerCandidates? candidates = null)
+public sealed class CatalogIngest(AppDbContext db, TimeProvider clock, ServerCandidates? candidates = null)
 {
-    public const int MaxBatch = PriceIngest.MaxBatch;
-
     /// <summary>A sweep that saw less than this share of the shop's known live products must not delist the rest: it half-failed.</summary>
     public const int DiscontinueGuardPercent = 90;
-
-    /// <summary>How far back a sweep may have started (the slowest PC sweep takes hours) and how far ahead a poster's clock may run.</summary>
-    public static readonly TimeSpan MaxSweepAge = TimeSpan.FromHours(24);
-
-    public static readonly TimeSpan ClockSkew = TimeSpan.FromMinutes(5);
-
-    public static class Reasons
-    {
-        public const string UnknownStore = PriceIngest.Reasons.UnknownStore;
-        public const string StoreNotIngested = PriceIngest.Reasons.StoreNotIngested;
-        public const string Duplicate = PriceIngest.Reasons.Duplicate;
-    }
-
-    /// <summary>The shops that may post a catalog: the ones read from the PC. The server reads the others itself.</summary>
-    public static bool Accepts(Store store) => store.ReadBy() == "pc";
-
-    public async Task<IngestResponse> IngestAsync(string? storeName, IReadOnlyList<CatalogItem?> items, CancellationToken ct)
-    {
-        var results = new IngestItemResult[items.Count];
-        string? shopReason = null;
-        Store store = default;
-        if (!Stores.TryParse(storeName, out store))
-        {
-            shopReason = Reasons.UnknownStore;
-        }
-        else if (!Accepts(store))
-        {
-            shopReason = Reasons.StoreNotIngested;
-        }
-
-        if (shopReason is not null)
-        {
-            for (var i = 0; i < items.Count; i++)
-            {
-                results[i] = new IngestItemResult(i, false, shopReason);
-            }
-
-            return Respond(results);
-        }
-
-        var readings = new List<CatalogReading>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        for (var i = 0; i < items.Count; i++)
-        {
-            if (!CatalogReading.TryCreate(store, items[i]!, out var reading, out var reason))
-            {
-                results[i] = new IngestItemResult(i, false, reason);
-            }
-            else if (!seen.Add(reading!.ExternalId))
-            {
-                // The first of a repeated id stands; a batch that lists a product twice is a reader bug worth seeing.
-                results[i] = new IngestItemResult(i, false, Reasons.Duplicate);
-            }
-            else
-            {
-                results[i] = new IngestItemResult(i, true, null);
-                readings.Add(reading);
-            }
-        }
-
-        await recorder.RecordAsync(store, readings, clock.GetUtcNow(), ct);
-        await db.SaveChangesAsync(ct);
-        return Respond(results);
-    }
-
-    private static IngestResponse Respond(IngestItemResult[] results)
-    {
-        var accepted = results.Count(r => r.Accepted);
-        return new IngestResponse(accepted, results.Length - accepted, results);
-    }
 
     /// <summary>
     /// Closes a sweep of <paramref name="store"/> that began at <paramref name="startedAt"/>. Products the sweep did not list
@@ -129,39 +44,6 @@ public sealed class CatalogIngest(AppDbContext db, CatalogRecorder recorder, Tim
         await db.SaveChangesAsync(ct);
 
         return new CatalogCompleteResponse(store.Slug(), seen, close.PreviousLive, close.Discontinued, !close.Passes, close.Outcome.ToString());
-    }
-
-    /// <summary>
-    /// Records that <paramref name="store"/> refused the reader part way (or at its first page) and the sweep stopped, as one
-    /// <c>price_pull_run</c> row of kind <see cref="RunKind.Sweep"/> and outcome <see cref="PullOutcome.Blocked"/>, so the shop's
-    /// catalog health shows a stalled row instead of a silent miss. Nothing is delisted (a refused sweep is never closed); the
-    /// products it listed before the refusal stay and are looked at by the matcher, as a partial sweep's are.
-    /// </summary>
-    public async Task<CatalogBlockedResponse> BlockedAsync(Store store, DateTimeOffset startedAt, string? reason, CancellationToken ct)
-    {
-        var shop = db.StoreProducts.Where(p => p.Store == store);
-        var listed = await shop.CountAsync(p => p.LastSeenAt >= startedAt, ct);
-        var live = await shop.CountAsync(p => p.DiscontinuedAt == null, ct);
-        var why = UserNames.Clean(reason, 160) ?? "no reason given";
-        db.PricePullRuns.Add(new PricePullRun
-        {
-            Id = Guid.NewGuid(),
-            Store = store,
-            StartedAt = startedAt,
-            FinishedAt = clock.GetUtcNow(),
-            Outcome = PullOutcome.Blocked,
-            Kind = RunKind.Sweep,
-            Listings = live,
-            Read = listed,
-            Message = PriceRecorder.Truncate($"The shop refused the PC reader and the catalog sweep stopped ({why}); nothing was marked discontinued.", 500),
-        });
-        await db.SaveChangesAsync(ct);
-        if (listed > 0)
-        {
-            await MatchAsync(store, ct);
-        }
-
-        return new CatalogBlockedResponse(store.Slug(), listed, live);
     }
 
     /// <summary>

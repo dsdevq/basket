@@ -20,8 +20,6 @@ public sealed class AuthOptions
     /// <summary>Requests per minute per client address on the sign-in endpoints.</summary>
     public int AuthRequestsPerMinute { get; set; } = 20;
 
-    /// <summary>Requests per minute per client address on the price ingest endpoint (one batch a night is the norm).</summary>
-    public int IngestRequestsPerMinute { get; set; } = 30;
 
     public string PublicOrigin => Origins[0].TrimEnd('/');
 

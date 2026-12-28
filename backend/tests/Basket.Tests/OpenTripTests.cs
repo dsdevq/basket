@@ -110,14 +110,14 @@ public sealed class OpenTripTests
         var line = await PickAsync(owner, milk, null);
         await TickAsync(owner, line);
 
-        var changed = await owner.PatchAsJsonAsync($"/api/list/items/{line}/bought-at", new { store = "dunnes" });
+        var changed = await owner.PatchAsJsonAsync($"/api/list/items/{line}/bought-at", new { store = "aldi" });
 
         changed.StatusCode.Should().Be(HttpStatusCode.OK);
-        (await changed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("boughtStore").GetString().Should().Be("dunnes");
+        (await changed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("boughtStore").GetString().Should().Be("aldi");
         factory.Clock.Advance(TimeSpan.FromMinutes(1));
         await TickAsync(her, line);
         var recorded = (await OpenTripsAsync(factory)).Single().Items.Single();
-        recorded.BoughtStore.Should().Be(Store.Dunnes, "a second phone ticking the same line does not undo the change");
+        recorded.BoughtStore.Should().Be(Store.Aldi, "a second phone ticking the same line does not undo the change");
         recorded.CheckedAt.Should().BeCloseTo(factory.Clock.GetUtcNow(), TimeSpan.FromMilliseconds(1));
     }
 
@@ -184,7 +184,7 @@ public sealed class OpenTripTests
         var (owner, _) = await factory.OwnerAsync();
         var milk = await SeedMilkAtLidlAsync(factory);
         await TickAsync(owner, await PickAsync(owner, milk, null));
-        await owner.PatchAsJsonAsync($"/api/list/items/{(await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("id").GetGuid()}/bought-at", new { store = "tesco" });
+        await owner.PatchAsJsonAsync($"/api/list/items/{(await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("id").GetGuid()}/bought-at", new { store = "lidl" });
         await TickAsync(owner, await AddAsync(owner, "Bread"));
         factory.Clock.Advance(TimeSpan.FromHours(1));
 
@@ -194,7 +194,7 @@ public sealed class OpenTripTests
         (await OpenTripsAsync(factory)).Should().BeEmpty("closing the trip leaves no open one until something is ticked");
         var tripId = (await closed.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid();
         var saved = await factory.WithDb(db => db.TripItems.AsNoTracking().Where(i => i.TripId == tripId).OrderBy(i => i.Text).ToListAsync());
-        saved.Select(i => (i.Text, i.BoughtStore)).Should().Equal(("Bread", null), ("Whole milk 2L", Store.Tesco));
+        saved.Select(i => (i.Text, i.BoughtStore)).Should().Equal(("Bread", null), ("Whole milk 2L", Store.Lidl));
         saved.Should().OnlyContain(i => i.ListItemId == null, "the lines left the list");
 
         await TickAsync(owner, await AddAsync(owner, "Rice"));

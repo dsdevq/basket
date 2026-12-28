@@ -1,9 +1,8 @@
 namespace Basket.Api.Data;
 
 /// <summary>
-/// A credential for the PC-side price reader, issued by the owner. It has one scope: posting Tesco, Aldi and Dunnes price
-/// readings to <c>/api/ingest/prices</c>. It reads nothing and opens no other endpoint. Only the SHA-256 of the token
-/// is stored, so a database read never yields a usable token; revoking deletes the row.
+/// A credential the owner issued for the PC-side price reader, removed on the Lidl-first vision. Nothing issues or checks
+/// one now: the table stays with its rows (a later change drops it).
 /// </summary>
 public sealed class IngestToken
 {

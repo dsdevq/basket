@@ -137,7 +137,7 @@ public static class ListEndpoints
 
             if (request.Store is not null)
             {
-                if (!Stores.TryParse(request.Store, out var parsed))
+                if (!Stores.TryParseListed(request.Store, out var parsed))
                 {
                     return Results.Json(new { error = "store_unknown", message = "basket does not know that shop." }, statusCode: 400);
                 }
@@ -420,7 +420,7 @@ public static class ListEndpoints
     /// <summary>The person changes where a ticked item was bought, when it was not the shop the plan suggested.</summary>
     private static async Task<IResult> SetBoughtAt(Guid id, SetBoughtAtRequest request, AppDbContext db, CancellationToken ct)
     {
-        if (!Stores.TryParse(request.Store, out var shop))
+        if (!Stores.TryParseListed(request.Store, out var shop))
         {
             return Results.Json(new { error = "store_unknown", message = "basket does not know that shop." }, statusCode: 400);
         }

@@ -1,5 +1,5 @@
 # Basket
-A grocery app for one household over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping list, nightly price readings, loyalty cards. The glossary covers the shopping, product and price domain, not sign-in or deploy.
+A grocery app for one household over Lidl and Aldi in Dublin, with Tesco and Dunnes left out since the PC reader was removed and Centra since its offers were dropped: one shared shopping list, nightly price readings, loyalty cards. The glossary covers the shopping, product and price domain, not sign-in or deploy.
 
 ## Language
 
@@ -16,7 +16,7 @@ The household's set of known **Products**, shown as tiles where products are pic
 One thing the household buys, named in their own words. Shops' own pages hang off it as **Store listings**.
 
 **Store**:
-One of the shops basket reads (`Store`: Lidl, Aldi, Tesco, Dunnes). The UI says "shop". Centra was removed (docs/decisions.md); its stored rows keep the `Centra` name and are read by nothing.
+One of the shops basket reads (`Store`: Lidl, Aldi, Tesco, Dunnes). The lists show Lidl and Aldi. The UI says "shop". Centra was removed (docs/decisions.md); its stored rows keep the `Centra` name and are read by nothing.
 _Avoid_: shop, chain (see flagged ambiguities)
 
 **Store listing**:
@@ -27,7 +27,7 @@ _Avoid_: listing page, shop page
 One product in one shop's combined **Catalog** (`StoreProduct`), whether or not anyone buys it, keyed by the shop's own id.
 
 **Catalog**:
-The combined store catalog: every product of every shop, filled by **Sweeps** and the PC reader. Search and equivalents read it.
+The combined store catalog: every product of every shop, filled by **Sweeps**. Search and equivalents read it.
 
 **Sweep**:
 A nightly job that lists a shop's whole catalog (the Lidl catalog sweep, the Aldi sweep inside the price pull).
@@ -74,14 +74,11 @@ A shop's loyalty card kept once for the household (`LoyaltyCard`), its number en
 **Lidl Plus**:
 Lidl's loyalty service, connected by pasting a token once; its receipts become closed trips and its coupons can price the Lidl line.
 
-**PC reader**:
-The Node program on the owner's PC (`pc-reader/`) that reads shop pages the server cannot reach and posts them to the ingest endpoint.
-
-**Ingest token**:
-A write-only credential for the PC reader (`IngestToken`); it can post price readings and read nothing.
+**PC reader** (removed):
+The Node program on the owner's PC that read Tesco and Dunnes pages. Removed on the Lidl-first vision; its **Ingest token** table (`IngestToken`) stays with its old rows.
 
 **Fleet**:
-The org's machine identity (`fleet-agent`), whose scopes (e.g. `basket:catalog-read`) let automation call basket's machine endpoints.
+The org's machine identity (`fleet-agent`), whose scope `basket:catalog-add` lets automation add products to the catalog and link their pages.
 
 ## Relationships
 - A **Product** has one **Store listing** per **Store** at most, and many **Aliases** and **Match candidates**.
@@ -90,7 +87,7 @@ The org's machine identity (`fleet-agent`), whose scopes (e.g. `basket:catalog-r
 - "Done shopping" closes the open **Trip** into **History**.
 - The **Plan** is computed from the **List**, the latest **Price observations** and the confirmed **Equivalents**.
 - A **Loyalty card** belongs to one **Store**, one per shop.
-- The **PC reader** posts prices with an **Ingest token**; the **Fleet** uses scoped machine endpoints.
+- The **Fleet** uses scoped machine endpoints (catalog add only, since the PC reader was removed).
 - **Most bought** and **Usually bought** are counted from **History**; nothing is stored for them.
 
 ## Flagged ambiguities

@@ -20,8 +20,7 @@ public sealed record CandidateResponse(Guid Id, string Store, string Url, string
 /// <summary>
 /// Deterministic candidate matching. A shop's search results are posted against a product; each is checked by
 /// <see cref="CandidateMatcher"/> and the ones that pass are stored as proposals, apart from the confirmed listings. The
-/// app never fetches the other shops' search itself (tesco.ie, aldi.ie and the Dunnes grocery site refuse the VPS): the
-/// PC reader, or a person, brings the results.
+/// app never fetches a shop's search itself (aldi.ie refuses the VPS), so a person brings the results.
 /// </summary>
 public static class MatchEndpoints
 {
@@ -34,8 +33,8 @@ public static class MatchEndpoints
     public static void MapMatchEndpoints(this IEndpointRouteBuilder api)
     {
         var products = api.MapGroup("/products");
-        // Same two scopes as the rest of the catalog: reading proposals is catalog-read, writing them or a barcode is
-        // catalog-add. Confirming a proposal is a person's act and has no route here.
+        // Reading proposals needs a signed-in person; writing them or a barcode is basket:catalog-add. Confirming a proposal is a
+        // person's act and has no route here.
         products.MapGet("/{id:guid}/candidates", GetCandidates).RequireAuthorization(Policies.CatalogRead);
         products.MapPost("/{id:guid}/candidates", Propose).RequireAuthorization(Policies.CatalogAdd);
         products.MapPut("/{id:guid}/barcode", SetBarcode).RequireAuthorization(Policies.CatalogAdd);
@@ -53,7 +52,7 @@ public static class MatchEndpoints
         }
 
         var open = await db.MatchCandidates.AsNoTracking()
-            .Where(c => c.ProductId == id && c.Status == CandidateStatus.Proposed && Stores.All.Contains(c.Store))
+            .Where(c => c.ProductId == id && c.Status == CandidateStatus.Proposed && Stores.Listed.Contains(c.Store))
             .ToListAsync(ct);
         var ordered = open
             .OrderBy(c => c.Store)
@@ -66,9 +65,9 @@ public static class MatchEndpoints
 
     private static async Task<IResult> Propose(Guid id, ProposeRequest request, AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        if (!Stores.TryParse(request.Store, out var store))
+        if (!Stores.TryParseListed(request.Store, out var store))
         {
-            return Results.Json(new { error = "unknown_store", message = "Name one of lidl, aldi, tesco or dunnes." }, statusCode: 400);
+            return Results.Json(new { error = "unknown_store", message = "Name one of lidl or aldi." }, statusCode: 400);
         }
 
         if (request.Results is not { Count: > 0 and <= MaxResults } results)
@@ -166,7 +165,7 @@ public static class MatchEndpoints
     /// </summary>
     private static async Task<IResult> Confirm(Guid id, Guid candidateId, AppDbContext db, ServerCandidates candidates, TimeProvider clock, CancellationToken ct)
     {
-        var candidate = await db.MatchCandidates.SingleOrDefaultAsync(c => c.Id == candidateId && c.ProductId == id && c.Status == CandidateStatus.Proposed, ct);
+        var candidate = await db.MatchCandidates.SingleOrDefaultAsync(c => c.Id == candidateId && c.ProductId == id && c.Status == CandidateStatus.Proposed && Stores.Listed.Contains(c.Store), ct);
         if (candidate is null)
         {
             return Results.NotFound();

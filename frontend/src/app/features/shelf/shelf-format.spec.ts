@@ -27,7 +27,6 @@ function entry(
   return {
     store,
     name,
-    readBy: store === 'lidl' ? 'nightly' : 'pc',
     listing: listing && {
       url: `https://example.test/${store}`,
       title: null,
@@ -41,7 +40,7 @@ function entry(
 }
 
 function product(id: string, stores: ProductStore[]): Product {
-  const all: StoreId[] = ['lidl', 'aldi', 'tesco', 'dunnes'];
+  const all: StoreId[] = ['lidl', 'aldi'];
   return {
     id,
     name: `Product ${id}`,
@@ -52,36 +51,24 @@ function product(id: string, stores: ProductStore[]): Product {
 describe('shelf tiles', () => {
   const milk = product('milk', [
     entry('lidl', {price: price({best: 1.29, price: 1.29}), imageUrl: 'https://img.test/lidl.jpg'}),
-    entry('tesco', {price: price({best: 1.89}), imageUrl: 'https://img.test/tesco.jpg'}),
+    entry('aldi', {price: price({best: 1.89}), imageUrl: 'https://img.test/aldi.jpg'}),
   ]);
-  const bread = product('bread', [entry('tesco', {price: price({best: 1.85})})]);
-  const eggs = product('eggs', [entry('aldi', {})]);
+  const bread = product('bread', [entry('aldi', {price: price({best: 1.85})})]);
+  const eggs = product('eggs', [entry('lidl', {})]);
   const nothing = product('nothing', []);
   const all = [milk, bread, eggs, nothing];
 
-  it('offers All and the four shops, in that order', () => {
-    expect(SHELF_OPTIONS.map(option => option.value)).toEqual([
-      'all',
-      'lidl',
-      'aldi',
-      'tesco',
-      'dunnes',
-    ]);
-    expect(SHELF_OPTIONS.map(option => option.label)).toEqual([
-      'All',
-      'Lidl',
-      'Aldi',
-      'Tesco',
-      'Dunnes',
-    ]);
+  it('offers All and the two shops shown, in that order', () => {
+    expect(SHELF_OPTIONS.map(option => option.value)).toEqual(['all', 'lidl', 'aldi']);
+    expect(SHELF_OPTIONS.map(option => option.label)).toEqual(['All', 'Lidl', 'Aldi']);
   });
 
   it("keeps only the products a shop has a page for, drawn with that shop's reading and photo", () => {
-    const tiles = shelfTiles(all, 'tesco');
+    const tiles = shelfTiles(all, 'aldi');
 
     expect(tiles.map(tile => tile.product.id)).toEqual(['milk', 'bread']);
-    expect(tiles[0]?.entry?.store).toBe('tesco');
-    expect(tiles[0]?.imageUrl).toBe('https://img.test/tesco.jpg');
+    expect(tiles[0]?.entry?.store).toBe('aldi');
+    expect(tiles[0]?.imageUrl).toBe('https://img.test/aldi.jpg');
     expect(tiles[1]?.imageUrl).toBeNull();
   });
 
@@ -91,7 +78,7 @@ describe('shelf tiles', () => {
     expect(tiles.map(tile => tile.product.id)).toEqual(['milk', 'bread', 'eggs', 'nothing']);
     expect(tiles[0]?.entry?.store).toBe('lidl');
     expect(tiles[0]?.imageUrl).toBe('https://img.test/lidl.jpg');
-    expect(tiles[2]?.entry?.store).toBe('aldi');
+    expect(tiles[2]?.entry?.store).toBe('lidl');
     expect(tiles[3]?.entry).toBeNull();
   });
 
@@ -125,7 +112,7 @@ describe('shelf tiles', () => {
   });
 
   it('records the selected shop on a pick, and none on All', () => {
-    expect(pickStore('tesco')).toBe('tesco');
+    expect(pickStore('aldi')).toBe('aldi');
     expect(pickStore('all')).toBeNull();
   });
 
@@ -173,7 +160,7 @@ describe('shelf tiles', () => {
 describe('card price', () => {
   it('shows the card price, the struck old price, the promo, how long it lasts and when it was read', () => {
     const card = cardPrice(
-      entry('tesco', {
+      entry('aldi', {
         price: price({
           price: 2.15,
           wasPrice: 2.35,
@@ -184,7 +171,7 @@ describe('card price', () => {
           best: 1.89,
         }),
       }),
-      'tesco'
+      'aldi'
     );
 
     expect(card).toEqual({
@@ -228,7 +215,7 @@ describe('card price', () => {
   });
 
   it('says no price has been read for a page that has none yet', () => {
-    const card = cardPrice(entry('tesco', {}), 'tesco');
+    const card = cardPrice(entry('aldi', {}), 'aldi');
 
     expect(card).toMatchObject({
       main: '—',

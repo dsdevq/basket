@@ -158,7 +158,7 @@ public static class PlanBuilder
         }
 
         var comparison = PromotionBuilder.Compare(product, listings, latest, today, null, coupons);
-        var stores = Stores.All
+        var stores = Stores.Listed
             .Select(store => Entry(store, product, listings, latest, comparison))
             .OfType<PlanStorePrice>()
             .ToList();
@@ -170,7 +170,7 @@ public static class PlanBuilder
             stores = stores.Select(s => s.Store == best ? s with { Best = true } : s).ToList();
         }
 
-        var lastPaid = Stores.All
+        var lastPaid = Stores.Listed
             .Select(store => paid is not null && paid.TryGetValue((product.Id, store), out var row)
                 ? new PlanPaid(store.Slug(), store.DisplayName(), row.Price, row.PaidOn)
                 : null)
@@ -322,14 +322,14 @@ public static class PlanBuilder
             return (PlanFlags.NotComparable, null);
         }
 
-        // Equal unit prices share a place; the sort is stable and the shops come in their fixed order (Lidl, Aldi, Tesco, Dunnes), so the first of them is named.
+        // Equal unit prices share a place; the sort is stable and the shops come in their fixed order (Lidl, Aldi), so the first of them is named.
         var first = priced.OrderBy(s => s.Offer!.Rank).First();
         return (null, first.Store);
     }
 
     private static PlanCoverage Coverage(IReadOnlyList<PlanItem> items, WalkOrders? walk)
     {
-        var counts = Stores.All
+        var counts = Stores.Listed
             .Select(store => (Slug: store.Slug(), Count: items.Count(i => PricedAt(i, store.Slug()))))
             .ToList();
         var covering = items.Count == 0 ? [] : counts.Where(c => c.Count == items.Count).Select(c => c.Slug).ToList();

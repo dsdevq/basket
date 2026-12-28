@@ -1,10 +1,10 @@
 # basket
 
-Grocery app over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping list, nightly prices and loyalty cards.
+Grocery app for the Lidl shop in Dublin, with Aldi's price beside it: one shared shopping list, nightly prices and loyalty cards.
 
 Its scope and measures are in [VISION.md](VISION.md): the list, Lidl Plus receipts and an Aldi price beside Lidl's.
 
-Built for one household first. On the phone it keeps one shared shopping list: ticking an item records it in the open trip at the shop it was bought at, and "Done shopping" closes the trip into History. The Plan tab shows the best shop for each line, the Shelf tab keeps the products the household buys, and the shops' prices are read every night. The four shops' loyalty cards are kept as barcodes for the till. It does not order or pay for groceries, and it is not a service for other households. Matching is covered in [docs/decisions.md](docs/decisions.md).
+Built for one household first. On the phone it keeps one shared shopping list: ticking an item records it in the open trip at the shop it was bought at, and "Done shopping" closes the trip into History. The Plan tab shows the best shop for each line, the Shelf tab keeps the products the household buys, and the Lidl and Aldi prices are read every night. The loyalty cards of the four shops are kept as barcodes for the till. It does not order or pay for groceries, and it is not a service for other households. Matching is covered in [docs/decisions.md](docs/decisions.md).
 
 ## Install
 
@@ -13,7 +13,6 @@ Needs the .NET 10 SDK, Node 22 and Docker. The `@lifekit-hq/*` packages install 
 ```sh
 docker compose -f docker/docker-compose.dev.yml up -d   # Postgres on 127.0.0.1:55432
 ( cd frontend && npm ci )
-( cd pc-reader && npm ci )
 ```
 
 ## Usage
@@ -25,7 +24,7 @@ dotnet run --project backend/src/Basket.Api             # API on http://localhos
 
 Sign-in is only through the org account (lifekit, OpenID Connect). Without the five `Auth:Oidc` values set (see `docker/.env.example`), nobody can sign in, so a local run needs them to reach the app.
 
-The code is in `backend/` (.NET 10 minimal API), `frontend/` (Angular on [lifekit-common](https://github.com/lifekit-hq/lifekit-common)), `pc-reader/` (the Node program that reads the shops the server cannot reach) and `docker/` (one image, the production compose project). The rules behind each behaviour are in [docs/decisions.md](docs/decisions.md), and the VPS runbook (secrets, first start, the tailnet address) in [docs/vps-setup.md](docs/vps-setup.md).
+The code is in `backend/` (.NET 10 minimal API), `frontend/` (Angular on [lifekit-common](https://github.com/lifekit-hq/lifekit-common)) and `docker/` (one image, the production compose project). The rules behind each behaviour are in [docs/decisions.md](docs/decisions.md), and the VPS runbook (secrets, first start, the tailnet address) in [docs/vps-setup.md](docs/vps-setup.md).
 
 ## Status
 
@@ -41,7 +40,6 @@ Tiers: production is in weekly use; experimental is built but not yet answering;
 | Sign-in through the org identity provider | production |
 | Your preferences (theme mode and seed colour) per account | production |
 | Lidl Plus receipts and coupons, once Lidl Plus is connected | experimental |
-| Tesco and Dunnes prices read from the owner's PC by `pc-reader` (being removed) | out of scope |
 | Shelf matching across shops, with suggestions confirmed by hand | experimental |
 | Scorecard of shop savings and the typical walk order of each shop | frozen |
 

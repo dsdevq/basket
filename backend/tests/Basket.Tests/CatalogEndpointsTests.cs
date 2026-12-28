@@ -144,8 +144,8 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
     {
         var owner = await SeedAsync();
         await AddAsync(Store.Lidl, "Milk Chocolate Biscuits");
-        await AddAsync(Store.Tesco, "Chocolate Milk Drink");
-        await AddAsync(Store.Dunnes, "Dark Chocolate Bar");
+        await AddAsync(Store.Aldi, "Chocolate Milk Drink");
+        await AddAsync(Store.Lidl, "Dark Chocolate Bar");
         await AddAsync(Store.Lidl, "Whole Milk");
 
         Names(await JsonAsync(await owner.GetAsync("/api/catalog/search?q=choc"))).Should().BeEquivalentTo("Milk Chocolate Biscuits", "Chocolate Milk Drink", "Dark Chocolate Bar");
@@ -156,7 +156,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
     public async Task Search_stems_words_the_way_the_index_does()
     {
         var owner = await SeedAsync();
-        await AddAsync(Store.Tesco, "Plum Tomatoes");
+        await AddAsync(Store.Aldi, "Plum Tomatoes");
 
         Names(await JsonAsync(await owner.GetAsync("/api/catalog/search?q=tomato"))).Should().Equal("Plum Tomatoes");
         Names(await JsonAsync(await owner.GetAsync("/api/catalog/search?q=tomatoes"))).Should().Equal("Plum Tomatoes");
@@ -168,7 +168,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
         var owner = await SeedAsync();
         await AddAsync(Store.Lidl, "Almond Chocolate Bar");
         await AddAsync(Store.Aldi, "Zesty Chocolate Chocolate Cake");
-        await AddAsync(Store.Tesco, "Berry Chocolate Bar");
+        await AddAsync(Store.Aldi, "Berry Chocolate Bar");
 
         Names(await JsonAsync(await owner.GetAsync("/api/catalog/search?q=chocolate")))
             .Should().Equal("Zesty Chocolate Chocolate Cake", "Almond Chocolate Bar", "Berry Chocolate Bar");
@@ -235,8 +235,8 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
     public async Task Search_leaves_out_what_the_shops_no_longer_list()
     {
         var owner = await SeedAsync();
-        await AddAsync(Store.Dunnes, "Digestive Biscuits", change: p => p.DiscontinuedAt = Seen);
-        await AddAsync(Store.Dunnes, "Oat Biscuits");
+        await AddAsync(Store.Lidl, "Digestive Biscuits", change: p => p.DiscontinuedAt = Seen);
+        await AddAsync(Store.Lidl, "Oat Biscuits");
 
         Names(await JsonAsync(await owner.GetAsync("/api/catalog/search?q=biscuits"))).Should().Equal("Oat Biscuits");
     }
@@ -299,7 +299,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
     {
         var owner = await SeedAsync();
         var product = await AddAsync(
-            Store.Tesco,
+            Store.Aldi,
             "Chocolate Milk Drink",
             price: 2.50m,
             priced: p =>
@@ -413,7 +413,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
     public async Task Detail_still_answers_a_product_the_shops_stopped_listing()
     {
         var owner = await SeedAsync();
-        var product = await AddAsync(Store.Dunnes, "Digestive Biscuits", change: p => p.DiscontinuedAt = Seen);
+        var product = await AddAsync(Store.Lidl, "Digestive Biscuits", change: p => p.DiscontinuedAt = Seen);
 
         var response = await owner.GetAsync($"/api/catalog/{product.Id}");
 
@@ -444,32 +444,14 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
-    public async Task A_fleet_token_with_the_catalog_read_scope_reads_search_and_detail()
+    public async Task A_fleet_token_cannot_read_search_or_detail()
     {
         await SeedAsync();
         var product = await AddAsync(Store.Lidl, "Whole Milk");
-        var fleet = Fleet(FleetScopes.PriceIngest, FleetScopes.CatalogRead);
+        var fleet = Fleet("fleet:read");
 
-        var search = await fleet.GetAsync("/api/catalog/search?q=milk");
-        var detail = await fleet.GetAsync($"/api/catalog/{product.Id}");
-
-        search.StatusCode.Should().Be(HttpStatusCode.OK);
-        Names(await JsonAsync(search)).Should().Equal("Whole Milk");
-        detail.StatusCode.Should().Be(HttpStatusCode.OK);
-    }
-
-    [Theory]
-    [InlineData(FleetScopes.PriceIngest)]
-    [InlineData(FleetScopes.CatalogAdd)]
-    [InlineData("fleet:read")]
-    public async Task A_fleet_token_without_the_catalog_read_scope_is_forbidden(string scope)
-    {
-        await SeedAsync();
-        var product = await AddAsync(Store.Lidl, "Whole Milk");
-        var fleet = Fleet(scope);
-
-        (await fleet.GetAsync("/api/catalog/search?q=milk")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await fleet.GetAsync($"/api/catalog/{product.Id}")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await fleet.GetAsync("/api/catalog/search?q=milk")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await fleet.GetAsync($"/api/catalog/{product.Id}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

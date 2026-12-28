@@ -43,7 +43,7 @@ public sealed class AldiCatalogSourceTests : IClassFixture<BasketFactory>
             var source = new AldiCatalogSource(
                 fetcher,
                 recorder,
-                new CatalogIngest(db, recorder, _factory.Clock),
+                new CatalogIngest(db, _factory.Clock),
                 db,
                 _factory.Clock,
                 NullLogger<AldiCatalogSource>.Instance);
@@ -68,10 +68,8 @@ public sealed class AldiCatalogSourceTests : IClassFixture<BasketFactory>
         _factory.WithDb(db => db.StoreProducts.Where(p => p.Store == Store.Aldi).OrderBy(p => p.ExternalId).ToListAsync());
 
     [Fact]
-    public async Task Aldi_is_read_by_the_nightly_job_and_the_source_sweeps_a_catalog()
+    public async Task The_source_sweeps_a_catalog()
     {
-        Store.Aldi.ReadBy().Should().Be("nightly");
-        Store.Tesco.ReadBy().Should().Be("pc");
         (await SweepAsync(Range(), s => Task.FromResult(s.SweepsCatalog))).Should().BeTrue();
     }
 

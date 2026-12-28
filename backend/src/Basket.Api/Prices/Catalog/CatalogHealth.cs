@@ -29,23 +29,19 @@ public sealed record CatalogHealthResponse(
 /// <summary>
 /// The health of each shop's catalog, worked out from the <c>price_pull_run</c> rows of kind <see cref="RunKind.Sweep"/> (the rows
 /// written before the kind column existed have none and are skipped) and the catalog tables. Nothing is guessed: a shop with no
-/// sweep row says <c>never</c>. The sweeps themselves run elsewhere (the server's own for Lidl and Aldi, the PC reader's through
-/// <c>POST /api/ingest/catalog/complete</c> for Tesco and Dunnes); this only reads what they left.
+/// sweep row says <c>never</c>. The sweeps themselves are run by the server's own jobs (see <c>CatalogIngest</c>); this only
+/// reads what they left.
 /// </summary>
 public static class CatalogHealth
 {
     /// <summary>A sweep that listed less than this share of the last good one's count is flagged.</summary>
     public const int ShrinkPercent = CatalogIngest.DiscontinueGuardPercent;
 
-    /// <summary>A shop the server sweeps every night is stale after two days; one the PC reads about weekly, after nine.</summary>
+    /// <summary>A shop the server sweeps every night is stale after two days.</summary>
     public const int NightlyStaleDays = 2;
-
-    public const int PcStaleDays = 9;
 
     /// <summary>How far back the sweep rows are read: far past the longest stale limit, so the table's growth never grows the query.</summary>
     public static readonly TimeSpan Window = TimeSpan.FromDays(90);
-
-    public static int StaleAfterDays(Store store) => store.ReadBy() == "pc" ? PcStaleDays : NightlyStaleDays;
 
     public static async Task<Dictionary<Store, CatalogHealthResponse>> ForAllAsync(AppDbContext db, DateTimeOffset now, CancellationToken ct)
     {
@@ -69,7 +65,7 @@ public static class CatalogHealth
                 .ToListAsync(ct))
             .ToDictionary(c => c.Store, c => c.Count);
 
-        return Stores.All.ToDictionary(
+        return Stores.Listed.ToDictionary(
             store => store,
             store => Build(
                 store,
@@ -86,7 +82,7 @@ public static class CatalogHealth
     public static CatalogHealthResponse Build(
         Store store, IReadOnlyList<SweepRun> sweeps, int live, int discontinued, int discontinuedOnShelf, DateTimeOffset now)
     {
-        var limit = StaleAfterDays(store);
+        var limit = NightlyStaleDays;
         var ordered = sweeps.OrderByDescending(r => r.FinishedAt).ToList();
         var last = ordered.FirstOrDefault();
         if (last is null)

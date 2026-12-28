@@ -44,13 +44,9 @@ export interface Paid {
   readonly paidOn: string | null;
 }
 
-/** `nightly`: the server reads it every night. `pc`: read by a browser on the owner's PC when it is on. */
-export type ReadBy = 'nightly' | 'pc';
-
 export interface ProductStore {
   readonly store: StoreId;
   readonly name: string;
-  readonly readBy: ReadBy;
   readonly listing: Listing | null;
   readonly price: Price | null;
   readonly lastPaid: Paid | null;
@@ -114,7 +110,7 @@ export interface SweepRun {
 
 /**
  * How a shop's catalog is doing. `never`: no sweep is recorded (nothing is guessed). `stale`: no complete sweep within `staleAfterDays`
- * (2 for a shop the server sweeps, 9 for one the PC reads). `shrunk`: the latest sweep listed under 90% of the last complete one.
+ * (two days after the last complete sweep). `shrunk`: the latest sweep listed under 90% of the last complete one.
  * `discontinuedOnShelf` counts the shelf's pages the shop no longer lists.
  */
 export interface CatalogHealth {
@@ -131,7 +127,6 @@ export interface CatalogHealth {
 export interface StoreStatus {
   readonly store: StoreId;
   readonly name: string;
-  readonly readBy: ReadBy;
   readonly catalog: CatalogHealth;
   readonly lastRun: {
     readonly finishedAt: string;

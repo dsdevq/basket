@@ -158,15 +158,15 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
-        Guid tescoTrip = Guid.Empty;
+        Guid aldiTrip = Guid.Empty;
         Guid unrecordedTrip = Guid.Empty;
         await factory.WithDb(async db =>
         {
-            tescoTrip = Guid.NewGuid();
+            aldiTrip = Guid.NewGuid();
             unrecordedTrip = Guid.NewGuid();
-            db.Trips.Add(new Trip { Id = tescoTrip, ClosedAt = Monday.AddHours(-3) });
+            db.Trips.Add(new Trip { Id = aldiTrip, ClosedAt = Monday.AddHours(-3) });
             db.Trips.Add(new Trip { Id = unrecordedTrip, ClosedAt = Monday.AddHours(-1) });
-            db.TripItems.Add(new TripItem { Id = Guid.NewGuid(), TripId = tescoTrip, Text = "Tea bags", CheckedAt = Monday.AddHours(-3), BoughtStore = Store.Tesco });
+            db.TripItems.Add(new TripItem { Id = Guid.NewGuid(), TripId = aldiTrip, Text = "Tea bags", CheckedAt = Monday.AddHours(-3), BoughtStore = Store.Aldi });
             db.TripItems.Add(new TripItem { Id = Guid.NewGuid(), TripId = unrecordedTrip, Text = "Whole milk 2L", CheckedAt = Monday.AddHours(-1) });
             await db.SaveChangesAsync();
             return 0;
@@ -184,7 +184,7 @@ public sealed class LidlReceiptTests
         other.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("text").GetString()).Should().Equal("Tea bags");
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        (await db.TripItems.AsNoTracking().SingleAsync(i => i.Text == "Tea bags")).BoughtStore.Should().Be(Store.Tesco);
+        (await db.TripItems.AsNoTracking().SingleAsync(i => i.Text == "Tea bags")).BoughtStore.Should().Be(Store.Aldi);
         (await db.TripItems.AsNoTracking().SingleAsync(i => i.Text == "Whole milk 2L")).BoughtStore.Should().Be(Store.Lidl);
     }
 
@@ -391,9 +391,9 @@ public sealed class LidlReceiptTests
 
         (await owner.PostAsJsonAsync("/api/list/items", new { productId = bread, store = "lidl" })).StatusCode.Should().Be(HttpStatusCode.Created);
 
-        var tesco = await owner.PostAsJsonAsync("/api/list/items", new { productId = bread, store = "tesco" });
-        tesco.StatusCode.Should().Be(HttpStatusCode.BadRequest);
-        (await tesco.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Be("not_sold_there");
+        var aldi = await owner.PostAsJsonAsync("/api/list/items", new { productId = bread, store = "aldi" });
+        aldi.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        (await aldi.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString().Should().Be("not_sold_there");
     }
 
     [Fact]

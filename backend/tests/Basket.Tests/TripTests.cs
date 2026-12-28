@@ -26,7 +26,7 @@ public sealed class TripTests
         (await client.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items").EnumerateArray()
         .Select(i => i.GetProperty("text").GetString()!).ToArray();
 
-    /// <summary>Whole milk linked at Tesco and Aldi, the way the Shelf offers it.</summary>
+    /// <summary>Whole milk linked at Lidl and Aldi, the way the Shelf offers it.</summary>
     private static async Task<Guid> SeedMilkAsync(BasketFactory factory) =>
         await factory.WithDb(async db =>
         {
@@ -34,7 +34,7 @@ public sealed class TripTests
             var milk = new Product { Id = Guid.NewGuid(), Name = "Whole milk 2L", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by };
             db.Products.Add(milk);
             db.StoreListings.AddRange(
-                new StoreListing { Id = Guid.NewGuid(), ProductId = milk.Id, Store = Store.Tesco, Url = "https://www.tesco.ie/groceries/en-IE/products/254317390", AddedAt = DateTimeOffset.UtcNow },
+                new StoreListing { Id = Guid.NewGuid(), ProductId = milk.Id, Store = Store.Lidl, Url = "https://www.lidl.ie/p/item/p254317390", AddedAt = DateTimeOffset.UtcNow },
                 new StoreListing { Id = Guid.NewGuid(), ProductId = milk.Id, Store = Store.Aldi, Url = "https://www.aldi.ie/product/clonbawn-protein-milk-000000000000422541", AddedAt = DateTimeOffset.UtcNow });
             await db.SaveChangesAsync();
             return milk.Id;
@@ -263,7 +263,7 @@ public sealed class TripTests
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
         var milk = await SeedMilkAsync(factory);
-        var picked = await (await PickAsync(owner, milk, "tesco")).Content.ReadFromJsonAsync<JsonElement>();
+        var picked = await (await PickAsync(owner, milk, "lidl")).Content.ReadFromJsonAsync<JsonElement>();
         await TickAsync(owner, picked.GetProperty("id").GetGuid());
         await TickAsync(owner, await AddAsync(owner, "Bread"));
         var tripId = await CloseAsync(owner);
@@ -274,10 +274,10 @@ public sealed class TripTests
         reload.StatusCode.Should().Be(HttpStatusCode.OK);
         var items = await ItemsAsync(owner);
         items.Select(i => i.GetProperty("text").GetString()).Should().BeEquivalentTo("Whole milk 2L", "Bread");
-        items.Select(Identity).Should().BeEquivalentTo(new[] { (milk.ToString(), "tesco"), ((string?)null, (string?)null) });
+        items.Select(Identity).Should().BeEquivalentTo(new[] { (milk.ToString(), "lidl"), ((string?)null, (string?)null) });
 
         // The Shelf tile now finds the open line instead of adding a second one.
-        var tap = await PickAsync(owner, milk, "tesco");
+        var tap = await PickAsync(owner, milk, "lidl");
         tap.StatusCode.Should().Be(HttpStatusCode.OK);
         (await tap.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid()
             .Should().Be(items.Single(i => i.GetProperty("productId").ValueKind == JsonValueKind.String).GetProperty("id").GetGuid());
@@ -327,13 +327,13 @@ public sealed class TripTests
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
         var milk = await SeedMilkAsync(factory);
-        foreach (var shop in new[] { "tesco", "aldi" })
+        foreach (var shop in new[] { "lidl", "aldi" })
         {
             await TickAsync(owner, (await (await PickAsync(owner, milk, shop)).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
         }
 
         var tripId = await CloseAsync(owner);
-        await PickAsync(owner, milk, "tesco");
+        await PickAsync(owner, milk, "lidl");
         await factory.WithDb(async db =>
         {
             await db.ListItems.ExecuteUpdateAsync(s => s.SetProperty(i => i.Text, "Milk, renamed"));
@@ -344,7 +344,7 @@ public sealed class TripTests
 
         body.GetProperty("added").GetInt32().Should().Be(1);
         body.GetProperty("alreadyOnList").GetInt32().Should().Be(1);
-        (await ItemsAsync(owner)).Select(Identity).Should().BeEquivalentTo(new[] { (milk.ToString(), "tesco"), (milk.ToString(), "aldi") });
+        (await ItemsAsync(owner)).Select(Identity).Should().BeEquivalentTo(new[] { (milk.ToString(), "lidl"), (milk.ToString(), "aldi") });
     }
 
     [Fact]
@@ -354,13 +354,13 @@ public sealed class TripTests
         var (owner, _) = await factory.OwnerAsync();
         var (her, _) = await factory.MemberAsync("Her");
         var milk = await SeedMilkAsync(factory);
-        await TickAsync(owner, (await (await PickAsync(owner, milk, "tesco")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+        await TickAsync(owner, (await (await PickAsync(owner, milk, "lidl")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
         var tripId = await CloseAsync(owner);
 
         var results = await Task.WhenAll(owner.PostAsync($"/api/trips/{tripId}/reload", null), her.PostAsync($"/api/trips/{tripId}/reload", null));
 
         results.Should().OnlyContain(r => r.StatusCode == HttpStatusCode.OK);
-        (await ItemsAsync(owner)).Select(Identity).Should().Equal((milk.ToString(), "tesco"));
+        (await ItemsAsync(owner)).Select(Identity).Should().Equal((milk.ToString(), "lidl"));
     }
 
     [Fact]
@@ -369,7 +369,7 @@ public sealed class TripTests
         await using var factory = new BasketFactory();
         var (owner, _) = await factory.OwnerAsync();
         var milk = await SeedMilkAsync(factory);
-        await TickAsync(owner, (await (await PickAsync(owner, milk, "tesco")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
+        await TickAsync(owner, (await (await PickAsync(owner, milk, "lidl")).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetGuid());
         var tripId = await CloseAsync(owner);
         await factory.WithDb(async db =>
         {
@@ -412,7 +412,7 @@ public sealed class TripTests
         var (owner, _) = await factory.OwnerAsync();
         var milk = await SeedMilkAsync(factory);
         await AddAsync(owner, "Oat drink");
-        (await PickAsync(owner, milk, "tesco")).EnsureSuccessStatusCode();
+        (await PickAsync(owner, milk, "lidl")).EnsureSuccessStatusCode();
         foreach (var item in await ItemsAsync(owner))
         {
             await TickAsync(owner, item.GetProperty("id").GetGuid());

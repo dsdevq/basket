@@ -308,11 +308,11 @@ public sealed class ProductAliasTests : IClassFixture<BasketFactory>
     public async Task An_english_name_makes_the_server_propose_a_page_the_product_name_alone_missed()
     {
         var (owner, _, _) = await SeedAsync();
-        var item = new CatalogItem("254300011", "https://www.tesco.ie/groceries/en-IE/products/254300011", "Fresh Whole Milk", null, "2 L", Category: null, ImageUrl: "https://images.example.test/p.jpg", Price: 1.49m);
-        CatalogReading.TryCreate(Store.Tesco, item, out var reading, out var reason).Should().BeTrue(reason);
+        var item = new CatalogItem("254300011", "https://www.lidl.ie/p/item/p254300011", "Fresh Whole Milk", null, "2 L", Category: null, ImageUrl: "https://images.example.test/p.jpg", Price: 1.49m);
+        CatalogReading.TryCreate(Store.Lidl, item, out var reading, out var reason).Should().BeTrue(reason);
         await _factory.WithDb(async db =>
         {
-            await new CatalogRecorder(db, new PriceRecorder(db)).RecordAsync(Store.Tesco, [reading!], _factory.Clock.GetUtcNow(), CancellationToken.None);
+            await new CatalogRecorder(db, new PriceRecorder(db)).RecordAsync(Store.Lidl, [reading!], _factory.Clock.GetUtcNow(), CancellationToken.None);
             await db.SaveChangesAsync();
             return 0;
         });
@@ -323,6 +323,6 @@ public sealed class ProductAliasTests : IClassFixture<BasketFactory>
         // Adding the name looks again, so the proposal appears without waiting for a sweep.
         await AddAliasAsync(owner, id, "Whole milk 2L");
 
-        (await ProposedAsync()).Should().ContainSingle().Which.Should().Be("https://www.tesco.ie/groceries/en-IE/products/254300011");
+        (await ProposedAsync()).Should().ContainSingle().Which.Should().Be("https://www.lidl.ie/p/item/p254300011");
     }
 }

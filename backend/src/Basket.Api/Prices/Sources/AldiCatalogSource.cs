@@ -13,7 +13,7 @@ namespace Basket.Api.Prices.Sources;
 /// <c>www.aldi.ie</c> is not). One request for the category tree, then the range sixty products at a time until
 /// <c>totalCount</c>, through the polite fetcher: honest user agent, a gap between requests, and a 403 or 429 ends the sweep
 /// with no retry. Every page is recorded in the combined catalog as it arrives (so a refusal half way keeps what was read), a
-/// finished sweep delists what Aldi no longer lists (behind the same 90 percent guard as the PC reader's), and a linked product's
+/// finished sweep delists what Aldi no longer lists (behind the same 90 percent guard as every sweep), and a linked product's
 /// price comes out of the same read, so Aldi pages are never opened one by one. When the range is longer than the request budget a
 /// sweep starts where the last one stopped (the offset is kept on its run row) and wraps to the start of the range, so each
 /// product is read at least every second night. Every night that read rows hands Aldi to candidate matching, whole or not.
