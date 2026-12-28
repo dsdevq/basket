@@ -218,14 +218,6 @@ const SUGGESTIONS_SHOWN = 4;
         @if (reads(); as read) {
           <cmn-list-section heading="basket reads" class="mb-cmn-2 block" card>
             <cmn-list-item-row [label]="read.text" [sublabel]="read.detail" data-testid="reading" />
-            @for (match of read.matches; track match.productId) {
-              <cmn-list-item-row
-                [label]="match.name"
-                [sublabel]="match.sublabel"
-                [action]="true"
-                (activated)="addMatch(match.productId)"
-              />
-            }
           </cmn-list-section>
         }
         @if (suggestions().length) {
@@ -384,10 +376,14 @@ export class ListPage implements OnInit {
     if (!query) {
       return [];
     }
-    return shelfTiles(
-      this.prices.products().filter(product => productMatches(product, query)),
-      'all'
-    ).slice(0, SUGGESTIONS_SHOWN);
+    // The products the server's reading found (through the language packs) come first, then the ones whose names contain the words.
+    const read = new Set(this.reading()?.matches.map(match => match.productId));
+    const products = this.prices.products();
+    const matching = [
+      ...products.filter(product => read.has(product.id)),
+      ...products.filter(product => !read.has(product.id) && productMatches(product, query)),
+    ];
+    return shelfTiles(matching, 'all').slice(0, SUGGESTIONS_SHOWN);
   });
 
   /**
@@ -405,12 +401,7 @@ export class ListPage implements OnInit {
     ]
       .filter(Boolean)
       .join(' · ');
-    const matches = read.matches.map(match => ({
-      productId: match.productId,
-      name: match.name,
-      sublabel: match.kind === 'possible' ? 'Could be this' : 'Looks like this',
-    }));
-    return detail || matches.length ? {text: read.text, detail: detail || null, matches} : null;
+    return detail ? {text: read.text, detail} : null;
   });
 
   /** Pull to refresh on this tab root: the shell's pull gesture calls it and waits for the promise. */
@@ -467,10 +458,18 @@ export class ListPage implements OnInit {
     return name ? `Also called “${name}”` : null;
   }
 
-  /** One tap on a suggestion puts the product on the list as its own line, with its photo. */
+  /**
+   * One tap on a suggestion puts the product on the list as its own line, with its photo, and keeps the quantity and note the
+   * "basket reads" panel showed for the typed words.
+   */
   protected async addSuggestion(product: Product): Promise<void> {
+    const read = this.reads() ? this.reading() : null;
     if (await this.store.addProduct(product.id, null)) {
       this.text.reset('');
+      const line = this.store.toBuy().find(item => item.productId === product.id && !item.store);
+      if (line && read) {
+        await this.store.setDetails(line, read.quantity, read.note);
+      }
     }
   }
 
@@ -485,13 +484,6 @@ export class ListPage implements OnInit {
       this.toast.info(`Added as ${product.name}`, {
         action: {label: 'Undo', run: () => this.remove(line)},
       });
-    }
-  }
-
-  /** The tap on a "basket reads" product: that product goes on the list, as a Shelf pick does. */
-  protected async addMatch(productId: string): Promise<void> {
-    if (await this.store.addProduct(productId, null)) {
-      this.text.reset('');
     }
   }
 

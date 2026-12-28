@@ -144,6 +144,7 @@ public static class ListEndpoints
         string? text;
         int? quantity = null;
         string? note = null;
+        ListWords.Reader? reader = null;
         Store? shop = null;
         var linkedTo = request.ProductId;
         if (request.ProductId is { } productId)
@@ -199,7 +200,8 @@ public static class ListEndpoints
             else if (text is not null)
             {
                 // An amount ("2 kg") goes to the note and a count ("2 pcs") to the quantity; a known name still links to its product.
-                var read = (await ListWords.LoadAsync(db, ct)).Interpret(text);
+                reader = await ListWords.LoadAsync(db, ct);
+                var read = reader.Interpret(text);
                 if (UserNames.Clean(read.Text, ListItem.MaxTextLength) is { } kept)
                 {
                     text = kept;
@@ -258,7 +260,7 @@ public static class ListEndpoints
         }
 
         var created = ToResponse(await Project(db, item.Id).SingleAsync(ct));
-        if ((await ListWords.SuggestAsync(db, [created], ct)).TryGetValue(item.Id, out var suggestion))
+        if (linkedTo is null && reader?.SuggestionFor(item.Text) is { } suggestion)
         {
             created = created with { Suggestion = suggestion };
         }
@@ -403,7 +405,7 @@ public static class ListEndpoints
         }
 
         string? remembered = null;
-        if (request.Remember == true && UserNames.Clean(line.Text, ProductAlias.MaxLength) is { } words && ProductAliases.Normalize(words) != ProductAliases.Normalize(product.Name))
+        if (request.Remember == true && UserNames.Clean(line.Text, ProductAlias.MaxLength) is { } words && ProductAliases.Normalize(words).Length > 0 && ProductAliases.Normalize(words) != ProductAliases.Normalize(product.Name))
         {
             var known = await ProductAliases.FindAsync(db, words, ct);
             if (known is { } other && other.ProductId != productId)

@@ -915,6 +915,19 @@ export async function signedIn(page: Page): Promise<void> {
   await page.route('**/api/lidl-plus/coupons', r =>
     r.fulfill({json: {state: 'connected', fresh: true, coupons: [], activated: 0, refused: 0}})
   );
+  // English on and Ukrainian off, as a household that never chose a pack.
+  await page.route('**/api/household-settings', r =>
+    r.fulfill({
+      json: {
+        region: 'ie',
+        regionName: 'Ireland',
+        packs: [
+          {id: 'en', name: 'English', enabled: true},
+          {id: 'uk', name: 'Ukrainian', enabled: false},
+        ],
+      },
+    })
+  );
   // The account's appearance: nothing saved yet, so every screen follows the system.
   await page.route('**/api/me/preferences', r =>
     r.fulfill({json: {appearance: {theme: 'system'}}})

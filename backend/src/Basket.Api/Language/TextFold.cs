@@ -3,8 +3,8 @@ using System.Text;
 
 namespace Basket.Api.Language;
 
-/// <summary>One word of typed text: <see cref="Original"/> as typed, <see cref="Folded"/> for comparison, and where it sits in the text.</summary>
-public readonly record struct Token(string Original, string Folded, int Start, int Length, bool IsNumber);
+/// <summary>One word of typed text: <see cref="Original"/> as typed and <see cref="Folded"/> for comparison.</summary>
+public readonly record struct Token(string Original, string Folded, bool IsNumber);
 
 /// <summary>
 /// Folds typed words so the same word in another letter case, accent, apostrophe or Unicode form compares equal, for any script.
@@ -13,7 +13,7 @@ public readonly record struct Token(string Original, string Folded, int Start, i
 public static class TextFold
 {
     /// <summary>
-    /// Lower case, compatibility forms composed, apostrophes dropped, hyphens as spaces, and accents removed from Latin and Greek
+    /// Lower case, compatibility forms composed, apostrophes dropped, punctuation and symbols as spaces, and accents removed from Latin and Greek
     /// letters. Cyrillic keeps its letters (Ukrainian й and ї are not accented и and і) and loses only the stress mark; the marks of
     /// other scripts (Devanagari vowel signs, say) carry meaning and stay.
     /// </summary>
@@ -54,7 +54,18 @@ public static class TextFold
             }
         }
 
-        return string.Join(' ', sb.ToString().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // Anything that is not a letter, digit or mark separates words, so "free-range eggs" and "Сир (твердий)" fold to the same
+        // key whether the whole line or its tokens are folded.
+        for (var i = 0; i < sb.Length; i++)
+        {
+            var category = CharUnicodeInfo.GetUnicodeCategory(sb[i]);
+            if (!char.IsLetterOrDigit(sb[i]) && category is not (UnicodeCategory.NonSpacingMark or UnicodeCategory.SpacingCombiningMark or UnicodeCategory.EnclosingMark) && !char.IsSurrogate(sb[i]))
+            {
+                sb[i] = ' ';
+            }
+        }
+
+        return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>
@@ -91,7 +102,7 @@ public static class TextFold
                 }
 
                 var number = text[start..i];
-                tokens.Add(new Token(number, number.Replace(',', '.'), start, i - start, true));
+                tokens.Add(new Token(number, number.Replace(',', '.'), true));
             }
             else if (char.IsLetter(c))
             {
@@ -105,7 +116,7 @@ public static class TextFold
                 var folded = Fold(word);
                 if (folded.Length > 0)
                 {
-                    tokens.Add(new Token(word, folded, start, i - start, false));
+                    tokens.Add(new Token(word, folded, false));
                 }
             }
             else

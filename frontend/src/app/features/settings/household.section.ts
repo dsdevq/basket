@@ -22,12 +22,14 @@ import {HouseholdApi, type HouseholdSettings} from './household.api';
       <cmn-alert title="Household settings did not load. Check your connection." variant="error" />
     }
     @if (settings(); as current) {
-      <cmn-list-section heading="Region" card>
-        <cmn-list-item-row [label]="current.regionName" sublabel="Shops, currency and time zone" />
-      </cmn-list-section>
+      @if (current.regionName) {
+        <cmn-list-section heading="Region" card>
+          <cmn-list-item-row [label]="current.regionName" />
+        </cmn-list-section>
+      }
       <cmn-list-section heading="Language packs" card data-testid="language-packs">
         @for (pack of current.packs; track pack.id) {
-          <cmn-list-item-row [label]="pack.name" sublabel="Grocery words, units and counts">
+          <cmn-list-item-row [label]="pack.name">
             <cmn-checkbox
               [checked]="pack.enabled"
               [label]="(pack.enabled ? 'Turn off ' : 'Turn on ') + pack.name"

@@ -28,7 +28,7 @@ public static class ProductAliases
     /// <summary>The words folded for comparison: letter case, accents, apostrophes and Unicode forms do not tell two names apart (<see cref="TextFold.Fold"/>).</summary>
     public static string Normalize(string cleaned) => TextFold.Fold(cleaned);
 
-    /// <summary>The alias whose words are exactly <paramref name="text"/> (any letter case), or null. Used to link a typed line.</summary>
+    /// <summary>The alias whose words are <paramref name="text"/> once folded (any letter case, accent, apostrophe or punctuation), or null. Used to link a typed line.</summary>
     public static async Task<ProductAlias?> FindAsync(AppDbContext db, string? text, CancellationToken ct)
     {
         var cleaned = UserNames.Clean(text, ListItem.MaxTextLength);
@@ -105,6 +105,11 @@ public static class ProductAliases
         }
 
         var key = Normalize(cleaned);
+        if (key.Length == 0)
+        {
+            return (null, Results.Json(new { error = "alias_required", message = "Type the other name with letters or digits." }, statusCode: 400));
+        }
+
         if (key == Normalize(product.Name))
         {
             return (null, Results.Json(new { error = "alias_is_name", message = $"That is already the name of {product.Name}." }, statusCode: 409));

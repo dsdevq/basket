@@ -1,6 +1,7 @@
 {
   "id": "en",
   "name": "English",
+  "default": true,
   "words": {},
   "amounts": {
     "kg": "kg", "kilo": "kg", "kilos": "kg", "kilogram": "kg", "kilograms": "kg",

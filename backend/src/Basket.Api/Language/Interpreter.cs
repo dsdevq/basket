@@ -29,8 +29,6 @@ public sealed record Interpretation(string Text, int? Quantity, string? Note, IR
 /// </summary>
 public static class Interpreter
 {
-    public const int MaxQuantity = 99;
-
     private const int MaxMatches = 3;
 
     public static Interpretation Interpret(
@@ -60,7 +58,7 @@ public static class Interpreter
                 used[i] = used[i + 1] = true;
             }
             else if (packs.Any(p => p.IsCount(word)) && quantity is null
-                && int.TryParse(tokens[i].Folded, out var count) && count is >= 1 and <= MaxQuantity)
+                && int.TryParse(tokens[i].Folded, out var count) && count is >= 1 and <= Data.ListItem.MaxQuantity)
             {
                 quantity = count;
                 used[i] = used[i + 1] = true;
@@ -118,7 +116,7 @@ public static class Interpreter
 
         // Each typed word is the English words the packs give it, or itself; both sides are cut to a stem so "egg" meets "eggs".
         var typed = words
-            .Select(w => (Word: w.Folded, Keys: Keys(w.Folded, packs, endings)))
+            .Select(w => (Word: w.Folded, Keys: Keys(w.Folded, packs)))
             .ToList();
 
         var scored = new List<(Candidate Candidate, int Hits, int Size, List<string> Misses)>();
@@ -132,9 +130,10 @@ public static class Interpreter
             var best = (Hits: 0, Size: int.MaxValue, Misses: new List<string>());
             foreach (var name in new[] { candidate.Name }.Concat(candidate.Aliases))
             {
-                var nameWords = TextFold.Tokenize(name).Select(t => LanguagePack.Stem(t.Folded, endings)).ToHashSet();
-                var hits = typed.Where(t => t.Keys.Count > 0 && t.Keys.All(nameWords.Contains)).ToList();
-                var size = nameWords.Count;
+                var nameTokens = TextFold.Tokenize(name);
+                var nameWords = nameTokens.SelectMany(t => LanguagePack.Stems(t.Folded, endings)).ToHashSet();
+                var hits = typed.Where(t => t.Keys.Count > 0 && t.Keys.All(k => LanguagePack.Stems(k, endings).Overlaps(nameWords))).ToList();
+                var size = nameTokens.Count;
                 if (hits.Count > best.Hits || (hits.Count == best.Hits && hits.Count > 0 && size < best.Size))
                 {
                     best = (hits.Count, size, typed.Except(hits).Select(t => t.Word).ToList());
@@ -161,10 +160,9 @@ public static class Interpreter
             .ToList();
     }
 
-    private static List<string> Keys(string folded, IReadOnlyCollection<LanguagePack> packs, List<string> endings)
+    private static List<string> Keys(string folded, IReadOnlyCollection<LanguagePack> packs)
     {
         var english = packs.Select(p => p.Translate(folded)).FirstOrDefault(t => t is not null);
-        var source = english is null ? [folded] : TextFold.Tokenize(english).Select(t => t.Folded).ToList();
-        return source.Select(k => LanguagePack.Stem(k, endings)).ToList();
+        return english is null ? [folded] : TextFold.Tokenize(english).Select(t => t.Folded).ToList();
     }
 }

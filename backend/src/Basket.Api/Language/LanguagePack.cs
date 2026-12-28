@@ -22,6 +22,9 @@ public sealed class PackFile
 
     /// <summary>Inflection endings, so "яйця" and "яйцем" are one word. Only a word with at least <see cref="LanguagePack.MinStem"/> letters left is cut.</summary>
     public List<string> Endings { get; set; } = [];
+
+    /// <summary>Whether a household that never chose has this pack on. English ships on, since its unit and count words ("2 kg") are what product names use.</summary>
+    public bool Default { get; set; }
 }
 
 /// <summary>A pack read for use: every word folded, with an index by stem for words in a form the pack does not list.</summary>
@@ -33,26 +36,27 @@ public sealed class LanguagePack
     private readonly Dictionary<string, string> _wordsByStem = [];
     private readonly Dictionary<string, string> _amounts = [];
     private readonly HashSet<string> _counts = [];
-    private readonly HashSet<string> _amountStems = [];
-    private readonly HashSet<string> _countStems = [];
 
     public LanguagePack(PackFile file)
     {
         Id = file.Id;
         Name = file.Name;
+        Default = file.Default;
         Endings = file.Endings.Select(TextFold.Fold).Where(e => e.Length > 0).Distinct().OrderByDescending(e => e.Length).ToList();
         foreach (var (word, key) in file.Words)
         {
             var folded = TextFold.Fold(word);
             _words.TryAdd(folded, key);
-            _wordsByStem.TryAdd(Stem(folded, Endings), key);
+            foreach (var stem in Stems(folded, Endings))
+            {
+                _wordsByStem.TryAdd(stem, key);
+            }
         }
 
         foreach (var (word, key) in file.Amounts)
         {
             var folded = TextFold.Fold(word);
             _amounts.TryAdd(folded, key);
-            _amountStems.Add(folded);
         }
 
         foreach (var word in file.Counts)
@@ -65,30 +69,41 @@ public sealed class LanguagePack
 
     public string Name { get; }
 
+    public bool Default { get; }
+
     public IReadOnlyList<string> Endings { get; }
 
     /// <summary>The English words a folded word means in this pack, exact first and then by stem; null when the pack does not know it.</summary>
-    public string? Translate(string folded) =>
-        _words.TryGetValue(folded, out var exact) ? exact
-        : _wordsByStem.TryGetValue(Stem(folded, Endings), out var byStem) ? byStem
-        : null;
+    public string? Translate(string folded)
+    {
+        if (_words.TryGetValue(folded, out var exact))
+        {
+            return exact;
+        }
+
+        return Stems(folded, Endings).Select(stem => _wordsByStem.GetValueOrDefault(stem)).FirstOrDefault(words => words is not null);
+    }
 
     public string? AmountUnit(string folded) => _amounts.GetValueOrDefault(folded);
 
     public bool IsCount(string folded) => _counts.Contains(folded);
 
-    /// <summary>The word without its longest listed ending, when at least <see cref="MinStem"/> letters stay.</summary>
-    public static string Stem(string folded, IEnumerable<string> endings)
+    /// <summary>
+    /// The word and the word cut by each listed ending that leaves at least <see cref="MinStem"/> letters, so "apples" meets "apple"
+    /// (cut by s) and "apple" meets "apples" whichever ending a language lists.
+    /// </summary>
+    public static HashSet<string> Stems(string folded, IEnumerable<string> endings)
     {
+        var stems = new HashSet<string> { folded };
         foreach (var ending in endings)
         {
             if (folded.Length - ending.Length >= MinStem && folded.EndsWith(ending, StringComparison.Ordinal))
             {
-                return folded[..^ending.Length];
+                stems.Add(folded[..^ending.Length]);
             }
         }
 
-        return folded;
+        return stems;
     }
 }
 
@@ -98,8 +113,6 @@ public sealed class LanguagePack
 /// </summary>
 public static class LanguagePacks
 {
-    public const string English = "en";
-
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { ReadCommentHandling = JsonCommentHandling.Skip };
 
     private static readonly Lazy<IReadOnlyDictionary<string, LanguagePack>> Loaded = new(Load);

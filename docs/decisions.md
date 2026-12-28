@@ -3070,9 +3070,9 @@ and message (a paste box) were not chosen and are not built.
   words (`counts`) and its inflection `endings`. A pack holds public grocery words only, never a household's own lines. Adding a
   language is adding a folder; no code changes (`LanguageTests` builds a French pack from a `PackFile` to show it). Shipped: `en`
   (unit and count words) and `uk` (Ukrainian, the first language pack).
-- **Packs are on by a household setting.** One row in the new table `household_setting` (migration `20261228100000_HouseholdSetting`,
-  additive) holds the enabled pack ids; a household that never chose has `en` only. `GET` and `PUT /api/household-settings` read and
-  set them; the response also names the region (Ireland until the region setting exists). Settings, under More, lists the region and
+- **Packs are on by a household setting.** One row in the new table `household_setting` (migration `20261228211821_HouseholdSetting`,
+  additive) holds the enabled pack ids; a household that never chose has the packs whose `pack.json` says `"default": true` (`en`). `GET` and `PUT /api/household-settings` read and
+  set them; the owner only, as with the rest of the Workspace settings. The response also names the region, read from the `Household:Region` configuration until the region setting exists. Settings, under More, lists the region and
   the packs with a tick each.
 - **An amount goes to the note, a count to the quantity.** A number then a unit word ("2 kg", "2 кг") is an amount and becomes the
   note; a number then a count word ("2 pcs", "2 шт", "2 пачки") becomes the quantity (1 to 99). A line with nothing taken out stays
@@ -3080,7 +3080,7 @@ and message (a paste box) were not chosen and are not built.
 - **Matching.** Each typed word is the English words the enabled packs give it, or itself; typed words and product names (and
   confirmed names) are cut to a stem with the packs' endings and compared. A product fits when at least half the typed words are in
   one of its names. A confirmed name that equals the whole line is **known**: the line links on Add, with Undo, as before. One
-  product fitting clearly better than the rest is **likely**: the line is added as typed and asks "Is this <product>?". Products
+  product fitting clearly better than the rest is **likely**: the line is added with its leftover words moved to the note, and asks "Is this <product>?". Products
   fitting equally are **possible**: offered while typing, never asked about. A product's own name alone is likely, not known, so
   two products that read alike are never linked unasked.
 - **Yes and No.** Yes is `PUT /api/list/items/{id}/product` with `remember`: it links and saves the words as an alias (at most 20 a
@@ -3088,6 +3088,6 @@ and message (a paste box) were not chosen and are not built.
   never asked again. The question shows on the line and in its "more" sheet. A receipt pair from `GET /api/alias-proposals` is asked
   the same way on a line whose words equal the pair's.
 - **While typing**, `GET /api/list/interpret?text=` returns what basket reads (text, quantity, note and up to three products); the
-  composer shows it under "basket reads".
+  composer shows the quantity and note under "basket reads" and lists the products it found first under "On your Shelf"; a tap on one keeps that quantity and note.
 - **Aliases saved before this change** keep the lowercase-only key they were saved with, which equals the new fold for any name with
   no accent or apostrophe; production held none when this was written.

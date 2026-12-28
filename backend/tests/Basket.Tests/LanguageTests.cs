@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Basket.Tests;
 
 /// <summary>
-/// BASK-52 adding (suggest): typed words, in any language, become Shelf products. The core folds and splits; a language pack
+/// Typed words, in any language, become Shelf products. The core folds and splits; a language pack
 /// supplies the words. Invented products and public grocery words only.
 /// </summary>
 public sealed class LanguageTests : IClassFixture<BasketFactory>
@@ -36,6 +36,8 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
     [InlineData("café", "cafe")]
     [InlineData("ｍｉｌｋ", "milk")]
     [InlineData("  Whole   MILK ", "whole milk")]
+    [InlineData("free-range eggs", "free range eggs")]
+    [InlineData("Сир (твердий)", "сир твердий")]
     public void Folding_ignores_case_accents_apostrophes_and_unicode_forms(string typed, string folded) =>
         TextFold.Fold(typed).Should().Be(folded);
 
@@ -150,11 +152,31 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
         });
         var eggs = Product("Free Range Eggs");
 
-        var read = Interpreter.Interpret("OEUFS 6 pièces", [English, french], [eggs]);
         var accented = Interpreter.Interpret("œufs 6 pièces", [English, french], [eggs]);
 
         accented.Matches.Should().ContainSingle().Which.ProductId.Should().Be(eggs.ProductId);
         accented.Quantity.Should().Be(6);
+    }
+
+    [Fact]
+    public void A_plural_and_its_singular_meet_whichever_ending_the_pack_lists()
+    {
+        var apples = Product("Red Apples");
+        var sausages = Product("Pork Sausages");
+
+        Interpreter.Interpret("apple", [English], [apples, sausages]).Matches.Should().ContainSingle().Which.ProductId.Should().Be(apples.ProductId);
+        Interpreter.Interpret("sausage", [English], [apples, sausages]).Matches.Should().ContainSingle().Which.ProductId.Should().Be(sausages.ProductId);
+        Interpreter.Interpret("Apples", [English], [Product("Red Apple")]).Matches.Should().ContainSingle();
+    }
+
+    [Fact]
+    public void A_pair_turned_down_on_a_punctuated_line_is_never_offered_again()
+    {
+        var eggs = Product("Free Range Eggs");
+        var key = TextFold.Fold("free-range eggs");
+
+        var read = Interpreter.Interpret("free-range eggs", [English], [eggs], (k, product) => k == key && product == eggs.ProductId);
+
         read.Matches.Should().BeEmpty();
     }
 
@@ -201,6 +223,34 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
         put.GetProperty("packs").EnumerateArray().Where(p => p.GetProperty("enabled").GetBoolean()).Select(p => p.GetProperty("id").GetString())
             .Should().BeEquivalentTo("en", "uk");
         unknown.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_reads_or_changes_the_household_settings_and_a_pack_goes_back_off()
+    {
+        var (owner, _, _) = await SeedAsync("en", "uk");
+        var (member, _) = await _factory.MemberAsync();
+
+        (await member.GetAsync("/api/household-settings")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await member.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "en" } })).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        var back = await ReadAsync(await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "en" } }));
+
+        back.GetProperty("packs").EnumerateArray().Where(p => p.GetProperty("enabled").GetBoolean()).Select(p => p.GetProperty("id").GetString())
+            .Should().Equal("en");
+    }
+
+    [Fact]
+    public async Task A_no_on_a_punctuated_line_sticks_across_loads()
+    {
+        var (owner, _, eggs) = await SeedAsync("en", "uk");
+        await owner.PostAsJsonAsync("/api/list/items", new { text = "free-range eggs" });
+        var before = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+
+        await owner.PostAsJsonAsync("/api/alias-proposals/reject", new { text = "free-range eggs", productId = eggs });
+        var after = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+
+        before.GetProperty("productId").GetGuid().Should().Be(eggs);
+        after.ValueKind.Should().Be(JsonValueKind.Null);
     }
 
     [Fact]

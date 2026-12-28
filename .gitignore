@@ -30,3 +30,4 @@ frontend/public/whats-new.json
 
 # devclaw verify caches
 .devclaw/cache/
+__pycache__/

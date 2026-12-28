@@ -22,6 +22,10 @@ public static class ListWords
     {
         public Interpretation Interpret(string? text) =>
             Interpreter.Interpret(text, Packs, Candidates, (key, product) => Rejected.Contains((key, product)));
+
+        /// <summary>The product a typed line probably is, when one fits clearly: what the List asks "Is this …?" about.</summary>
+        public Suggestion? SuggestionFor(string text) =>
+            Interpret(text).Matches is [{ Kind: not MatchKind.Possible } first, ..] ? new Suggestion(first.ProductId, first.Name) : null;
     }
 
     public static async Task<Reader> LoadAsync(AppDbContext db, CancellationToken ct)
@@ -49,9 +53,9 @@ public static class ListWords
         var reader = await LoadAsync(db, ct);
         foreach (var item in typed)
         {
-            if (reader.Interpret(item.Text).Matches is [{ Kind: not MatchKind.Possible } first, ..])
+            if (reader.SuggestionFor(item.Text) is { } suggestion)
             {
-                result[item.Id] = new Suggestion(first.ProductId, first.Name);
+                result[item.Id] = suggestion;
             }
         }
 

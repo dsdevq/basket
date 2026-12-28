@@ -1,3 +1,4 @@
+using Basket.Api.Auth;
 using Basket.Api.Data;
 using Basket.Api.Language;
 using Microsoft.EntityFrameworkCore;
@@ -6,44 +7,40 @@ namespace Basket.Api.Settings;
 
 public sealed record PackResponse(string Id, string Name, bool Enabled);
 
-/// <summary>The household settings: the region (Ireland until the region setting lands) and every language pack shipped, on or off.</summary>
+/// <summary>The household settings: the region (from configuration until the region setting lands) and every language pack shipped, on or off.</summary>
 public sealed record HouseholdSettingsResponse(string Region, string RegionName, IReadOnlyList<PackResponse> Packs);
 
 public sealed record UpdateHouseholdSettingsRequest(IReadOnlyList<string>? Packs);
 
-/// <summary><c>GET</c> and <c>PUT /api/household-settings</c>. A person who is signed in may read and change them; there is one household.</summary>
+/// <summary><c>GET</c> and <c>PUT /api/household-settings</c>, for the owner like the rest of the Workspace settings; there is one household.</summary>
 public static class HouseholdSettings
 {
-    /// <summary>Until the region setting exists, every household is in Ireland.</summary>
-    private const string RegionId = "ie";
-
-    private const string RegionName = "Ireland";
-
     public static void MapHouseholdSettingsEndpoints(this IEndpointRouteBuilder api)
     {
-        var group = api.MapGroup("/household-settings");
+        var group = api.MapGroup("/household-settings").RequireAuthorization(Policies.Owner);
         group.MapGet("/", Get);
         group.MapPut("/", Put);
     }
 
-    /// <summary>The packs that are on. A household that never chose has English only, whose unit and count words ("2 kg", "2 pcs") every list reads.</summary>
+    /// <summary>The packs that are on. A household that never chose has the packs that declare themselves on by default.</summary>
     public static async Task<IReadOnlyList<LanguagePack>> EnabledPacksAsync(AppDbContext db, CancellationToken ct)
     {
         var stored = await db.HouseholdSettings.AsNoTracking().Select(s => s.Packs).SingleOrDefaultAsync(ct);
-        var ids = stored is null ? [LanguagePacks.English] : stored.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        var ids = stored is null ? LanguagePacks.All.Where(p => p.Default).Select(p => p.Id) : stored.Split(',', StringSplitOptions.RemoveEmptyEntries);
         return ids.Select(LanguagePacks.Find).OfType<LanguagePack>().ToList();
     }
 
-    private static async Task<HouseholdSettingsResponse> ReadAsync(AppDbContext db, CancellationToken ct)
+    private static async Task<HouseholdSettingsResponse> ReadAsync(AppDbContext db, IConfiguration config, CancellationToken ct)
     {
         var on = (await EnabledPacksAsync(db, ct)).Select(p => p.Id).ToHashSet();
         var packs = LanguagePacks.All.OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => new PackResponse(p.Id, p.Name, on.Contains(p.Id))).ToList();
-        return new HouseholdSettingsResponse(RegionId, RegionName, packs);
+        // The region is configuration until the region setting replaces it; the core holds no country.
+        return new HouseholdSettingsResponse(config["Household:Region:Id"] ?? string.Empty, config["Household:Region:Name"] ?? string.Empty, packs);
     }
 
-    private static async Task<IResult> Get(AppDbContext db, CancellationToken ct) => Results.Ok(await ReadAsync(db, ct));
+    private static async Task<IResult> Get(AppDbContext db, IConfiguration config, CancellationToken ct) => Results.Ok(await ReadAsync(db, config, ct));
 
-    private static async Task<IResult> Put(UpdateHouseholdSettingsRequest request, AppDbContext db, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> Put(UpdateHouseholdSettingsRequest request, AppDbContext db, IConfiguration config, TimeProvider clock, CancellationToken ct)
     {
         if (request.Packs is null)
         {
@@ -76,6 +73,6 @@ public static class HouseholdSettings
             }
         }
 
-        return Results.Ok(await ReadAsync(db, ct));
+        return Results.Ok(await ReadAsync(db, config, ct));
     }
 }

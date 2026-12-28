@@ -4,7 +4,7 @@ import {ToastService} from '@lifekit-hq/ui';
 import {HouseholdApi, type HouseholdSettings} from './household.api';
 import {HouseholdSectionComponent} from './household.section';
 
-/** BASK-52 adding: Settings under More lists the region and the language packs, and turning one on is one tap. */
+/** Settings under More lists the region and the language packs, and turning one on is one tap. */
 const SETTINGS: HouseholdSettings = {
   region: 'ie',
   regionName: 'Ireland',

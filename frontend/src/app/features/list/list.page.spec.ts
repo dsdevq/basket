@@ -65,6 +65,7 @@ interface Harness {
     linkProduct: ReturnType<typeof vi.fn>;
     rejectSuggestion: ReturnType<typeof vi.fn>;
     read: ReturnType<typeof vi.fn>;
+    setDetails: ReturnType<typeof vi.fn>;
   };
   readonly pricesApi: {rejectAliasProposal: ReturnType<typeof vi.fn>};
   readonly habitsApi: {all: ReturnType<typeof vi.fn>};
@@ -104,6 +105,7 @@ async function render(
       ),
     rejectSuggestion: vi.fn().mockResolvedValue(undefined),
     read: vi.fn().mockResolvedValue({text: '', quantity: null, note: null, matches: []}),
+    setDetails: vi.fn(),
   };
   const pricesApi = {
     all: vi.fn().mockResolvedValue({products, stores: []}),
@@ -712,7 +714,7 @@ describe('ListPage', () => {
       expect(h.api.linkProduct).toHaveBeenCalledWith('t1', 'milk', true);
     });
 
-    it('shows what basket reads while typing: the quantity, the note and the product that fits', async () => {
+    it('shows what basket reads while typing, and a tap on the product keeps the quantity and note', async () => {
       const h = await render([], [], [milk]);
       h.api.read.mockResolvedValue({
         text: 'молоко',
@@ -720,6 +722,7 @@ describe('ListPage', () => {
         note: '1 л',
         matches: [{productId: 'milk', name: 'Whole Milk', kind: 'likely'}],
       });
+      h.api.setDetails.mockResolvedValue(item('new-milk', 'Whole Milk', {productId: 'milk'}));
 
       await typeText(h, 'молоко 2 шт 1 л');
 
@@ -729,7 +732,18 @@ describe('ListPage', () => {
         expect(read?.textContent).toContain('Quantity 2');
         expect(read?.textContent).toContain('Note: 1 л');
       });
-      expect(h.host.textContent).toContain('Whole Milk');
+      const rows = h.host.querySelectorAll(
+        'cmn-list-section[heading="On your Shelf"] cmn-list-item-row'
+      );
+      expect(rows).toHaveLength(1);
+      expect(h.host.textContent?.match(/Whole Milk/g)).toHaveLength(1);
+      h.host
+        .querySelector<HTMLElement>('cmn-list-section[heading="On your Shelf"] button')
+        ?.click();
+      await settle(h.fixture);
+
+      expect(h.api.addProduct).toHaveBeenCalledWith('milk', null);
+      expect(h.api.setDetails).toHaveBeenCalledWith('new-milk', 2, '1 л');
     });
   });
 
