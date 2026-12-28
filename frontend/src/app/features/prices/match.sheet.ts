@@ -31,6 +31,8 @@ function basisText(basis: MatchBasis): string {
       return 'Same name and size';
     case 'generic':
       return 'Same kind and size, other label';
+    case 'receipt':
+      return 'Every word of the receipt name';
     default:
       return 'Close name, size not stated';
   }

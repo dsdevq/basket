@@ -60,9 +60,9 @@ export interface ProductStore {
 
 /**
  * Why the matcher suggested a page: the same barcode, the same name and size, the same kind of product and size once each shop's own
- * label is left out, or a close name with no size to check.
+ * label is left out, a close name with no size to check, or every word of a receipt name (Aldi only).
  */
-export type MatchBasis = 'barcode' | 'name_size' | 'generic' | 'name';
+export type MatchBasis = 'barcode' | 'name_size' | 'generic' | 'name' | 'receipt';
 
 /** A page in a shop that may be the product's equivalent there, waiting for a person's yes or no. */
 export interface Candidate {

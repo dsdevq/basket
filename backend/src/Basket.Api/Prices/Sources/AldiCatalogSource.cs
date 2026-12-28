@@ -16,7 +16,7 @@ namespace Basket.Api.Prices.Sources;
 /// finished sweep delists what Aldi no longer lists (behind the same 90 percent guard as the PC reader's), and a linked product's
 /// price comes out of the same read, so Aldi pages are never opened one by one. When the range is longer than the request budget a
 /// sweep starts where the last one stopped (the offset is kept on its run row) and wraps to the start of the range, so each
-/// product is read at least every second night.
+/// product is read at least every second night. Every night that read rows hands Aldi to candidate matching, whole or not.
 /// </summary>
 public sealed partial class AldiCatalogSource(
     IPageFetcher fetcher,
@@ -222,6 +222,9 @@ public sealed partial class AldiCatalogSource(
         else
         {
             await RecordSweepAsync(startedAt, PullOutcome.Partial, seen.Count, message, resume, ct);
+            // One night reads at most 3,600 of the 4,500 or so rows, so a whole sweep is rare; the rows this night read are new to
+            // the shelf all the same, and a closed sweep is not the only night worth matching after.
+            await sweeps.MatchAsync(Store.Aldi, ct);
         }
 
         var results = new Dictionary<Guid, ListingPull>();

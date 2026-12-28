@@ -2220,14 +2220,14 @@ The match sheet only ever had what a person or the PC reader posted to `POST /ap
   that product, every shop. (2) A listing is confirmed (a person pastes a page, or accepts a proposal): that product, the shops where it
   still has no confirmed page, now that it may know a barcode, a size and a category. (3) A sweep is closed
   (`CatalogIngest.CloseAsync`, which the PC reader's `.../complete`, the Lidl sweep and the Aldi sweep all close through, and only when the
-  sweep touched a product; a Lidl sweep that ended `Partial` after reading something also runs it, through `CatalogIngest.MatchAsync`, without delisting): every product with an open gap in that shop, in batches of 25 products, one save per product. An open gap is a shop where
+  sweep touched a product; a Lidl sweep that ended `Partial` after reading something also runs it, through `CatalogIngest.MatchAsync`, without delisting, and since the receipt-name rule below so does an Aldi night that ended `Partial` after reading something): every product with an open gap in that shop, in batches of 25 products, one save per product. An open gap is a shop where
   the product has no confirmed page. A failure is logged and swallowed per product: a proposal is a convenience, it must not fail the
   add, the confirm or the closing of a sweep. The whole run is inside that guard, the id and batch loads included. A product the user deletes takes its proposals with it, as before.
 - **What a run looks at.** SQL narrows each shop's live (not discontinued) rows to (a) those with the product's barcode, plus (b) those that
   state the product's size (unit, amount and pack count all equal) and whose name holds the product's first generic word (the kind of
   thing: milk, beans). At most 300 rows per shop, in name order. The matcher judges what is left. A
-  product with neither a barcode nor a size gets nothing from the server (the search endpoint still serves it): no size, no cheap and
-  safe way to narrow tens of thousands of rows. A product's size is the one in its name, else the one of a confirmed page's catalog row; its
+  product with neither a barcode nor a size gets nothing from the server in the other shops (the search endpoint still serves it): no size, no cheap and
+  safe way to narrow tens of thousands of rows. In Aldi it is narrowed by its words instead (receipt-name rule, below). A product's size is the one in its name, else the one of a confirmed page's catalog row; its
   barcode is its own, else a confirmed page's; its category is a confirmed page's. A page a machine linked and no person confirmed is not
   evidence of anything.
 - **Matcher: generic names, brand-agnostic.** After the old name-and-size rule finds nothing, both names are compared again with each
@@ -2243,7 +2243,7 @@ The match sheet only ever had what a person or the PC reader posted to `POST /ap
   again with each shop's own-label words removed, by containment as in the generic rule. It applies only when a label word was actually
   removed from a name: "Whole milk" is still not "Fresh whole milk 2L". Basis stays `name`, score 10-35, below a strict name-only
   match (40-45) and any name-and-size match; the match sheet needs no change. It is a proposal a person confirms and nothing auto-links
-  (a loose word check once matched "7up Free" to 56 rows). Tests in `MatcherTests`.
+  (a loose word check once matched "7up Free" to 56 rows). Tests in `MatcherTests`. **Changed for Aldi by the receipt-name rule below:** the label-removal rule stays for every shop, but in Aldi a size-less name is judged by the stricter, word-by-word receipt rule too.
 - **Matcher: size and pack rules unchanged and tested in the new rule.** `6 x 330 ml` is not `330 ml`, not `1980 ml`, not `4 x 330 ml`
   and not `6 pack`; the same multipack written two ways (`6 x 330ml`, `6x33cl`) is the same size. A catalog row's size comes from its
   own fields (`size_amount`, `size_unit`, `size_packs`), with the name as the fallback, and is compared as if the name stated it.
@@ -2812,3 +2812,38 @@ week's offer plus the last price paid.
   price per pack; a weighed line from before is therefore compared per pack until its next receipt refreshes the row.
 - **Not changed.** The promotions, the Scorecard and the Shelf still read only fresh shelf readings; the paid price stays on the
   Shelf and Prices pages as before.
+
+## Aldi proposals for Lidl receipt names (2026-12-28, issue 180 and issue 9 rules changed)
+
+Owner's ask: audit what basket has against what it is for. The audit found that only 3 of the 30 most-bought products had an Aldi
+proposal, though Aldi sells most of them. Two causes, both fixed here: Aldi matching ran only when a whole Aldi night closed, and none
+had since Nov 18; and a product with no barcode and no size in its name (25 of the 30) was never looked at. No model in the app, a person
+confirms every match; this is a proposal rule.
+
+- **Aldi matching runs after every Aldi night that read rows, partial ones included.** One night reads at most 60 pages of 60 (3,600)
+  of about 4,580 products, so a whole night is rare. `AldiCatalogSource` hands the shop to `CatalogIngest.MatchAsync` when a night ends
+  `Partial` with rows read, as the Lidl sweep already did. A night that read nothing (`Failed`) still matches nothing. Delisting is
+  unchanged: only a whole night, behind the 90 percent guard.
+- **A name is also narrowed by its words** (`CatalogRows.NarrowByWordsAsync`), Aldi only, for every product with no barcode (all 300 on
+  the shelf have none): the live Aldi rows whose `search_vector` (the existing GIN index on name and brand) matches every word of the
+  name as a prefix, best `ts_rank` first, at most 300. Each word also matches the table's abbreviations for it, because Postgres stems
+  "yogurt" and "yoghurt" apart. The old narrowing by barcode and size stays and the rows of both are judged. The ask was this for size-less
+  names; sized ones are included because the old narrowing, which needs the shop's own spelling of the first word, missed "Tomatoes 6 pack"
+  against Aldi's "Salad Tomatos 6 Pack" and cannot offer another size at all.
+- **The receipt-name rule** (`CandidateMatcher.EvaluateReceipt`, basis `receipt`). Every word of the product must be a word of the
+  candidate's title, after a fixed table: LSE, loose, fresh, original, premium and classic dropped; HP is protein, Funsize mini, Barn egg,
+  Strawb strawberry, Choc chocolate, Yog and Yoghurt yogurt, Peri piri; plurals `-ies` to `y`, `-oes` to `o`, a trailing `s` dropped. The
+  shop may add words (brand, label, filler), never leave one of ours out. A name Lidl cut at 30 characters (its receipt limit) matches
+  its last word as the start of a word ("Elderflowe" is "Elderflower"). A leading count ("18 Medium Eggs") is read as the size, a count in
+  front of a word only. A count never matches a weight or a volume. The table is short on purpose, read off real receipt lines; a wrong
+  guess costs one "no" on the match sheet.
+- **Rank.** Word overlap first (the product's words over the title's words), so "NATURE'S PICK Red Pepper" ranks above "Tomato & Red
+  Pepper Dip". Then same size: a page whose stated size equals the product's ranks one point above one that states none; a different
+  size of the same unit (18 eggs against a 12 pack) is proposed, but scored 5-29, below every same-size page (30-61). Where the old rules
+  also pass (barcode, name and size), the higher score wins.
+- **Aldi only.** Other shops keep the old rules; the receipt rule is not run for them. The cap of 5 open proposals per product and shop,
+  rejected pages never proposed again, a confirmed page never touched, and confirmation as a person's act are all unchanged: the rule
+  writes through `CandidateBook` like every other.
+- **Match sheet.** The new basis reads "Every word of the receipt name". No endpoint, schema or migration changes (`basis` is a string).
+- **Tests.** `ReceiptNameTests` in `MatcherTests.cs`: real receipt names against real Aldi titles. `ServerCandidatesTests`: a partial
+  Aldi night proposes, another shop does not get the receipt rule, a rejected page does not come back.

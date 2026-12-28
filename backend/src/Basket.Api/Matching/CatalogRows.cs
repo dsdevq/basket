@@ -10,8 +10,8 @@ namespace Basket.Api.Matching;
 /// comparing or what a row is called.
 /// <para>
 /// A row is worth comparing when it has the product's barcode, or when it states the product's size (amount, unit and pack count)
-/// and its name holds the product's first generic word (the kind of thing it is). A product with neither a barcode nor a size is
-/// matched by nobody: with tens of thousands of rows there is no cheap, safe way to narrow without one.
+/// and its name holds the product's first generic word (the kind of thing it is). Rows for a name with no barcode are
+/// also found by its words (<see cref="NarrowByWordsAsync"/>), by the one caller that judges those rows by the receipt-name rule.
 /// </para>
 /// </summary>
 public static class CatalogRows
@@ -57,6 +57,30 @@ public static class CatalogRows
         }
 
         return rows.Values.OrderBy(r => r.Name, StringComparer.Ordinal).ThenBy(r => r.Id).ToList();
+    }
+
+    /// <summary>
+    /// The live rows of a shop whose title holds every word of a receipt name (<see cref="CandidateMatcher.ReceiptWords"/>, the last one as
+    /// a word start), found through the catalog's <c>search_vector</c> full-text index, best rank first: the narrowing for a product
+    /// the matcher's narrowing by barcode and size cannot reach. It lets through a superset of what the receipt rule accepts, which then decides.
+    /// </summary>
+    public static async Task<List<StoreProduct>> NarrowByWordsAsync(AppDbContext db, Store store, ProductFacts facts, CancellationToken ct)
+    {
+        var words = CandidateMatcher.ReadReceiptName(facts.Name, facts.Size).Words;
+        if (words.Count == 0)
+        {
+            return [];
+        }
+
+        // Letters and digits only (the matcher's folding), so nothing here is query syntax. Every word is a prefix: Postgres stems both sides,
+        // and a prefix keeps "tomato" finding "tomatoes" and a word Lidl cut short finding the whole word.
+        var query = string.Join(" & ", words.Select(w => "(" + string.Join(" | ", CandidateMatcher.ReceiptSpellings(w).Select(s => s + ":*")) + ")"));
+        return await db.StoreProducts.AsNoTracking()
+            .Where(p => p.Store == store && p.DiscontinuedAt == null && p.SearchVector.Matches(EF.Functions.ToTsQuery("english", query)))
+            .OrderByDescending(p => p.SearchVector.Rank(EF.Functions.ToTsQuery("english", query)))
+            .ThenBy(p => p.Name).ThenBy(p => p.Id)
+            .Take(MaxRowsPerStore)
+            .ToListAsync(ct);
     }
 
     /// <summary>

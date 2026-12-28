@@ -34,6 +34,12 @@ public static class MatchBasis
     /// store brands) are left out: the same kind of product under another shop's label.
     /// </summary>
     public const string Generic = "generic";
+
+    /// <summary>
+    /// Every word of a receipt name is in the title (after the receipt word table), whatever the size: see
+    /// <see cref="CandidateMatcher.EvaluateReceipt"/>. Only proposed for Aldi.
+    /// </summary>
+    public const string Receipt = "receipt";
 }
 
 public sealed record MatchVerdict(string Basis, int Score);
@@ -69,15 +75,18 @@ public static partial class CandidateMatcher
     /// The best verdict over several names of one product (its own, then the household's other names for it that have English words):
     /// each is evaluated as <see cref="Evaluate"/> does and the highest score wins. Null when no name matches.
     /// </summary>
-    public static MatchVerdict? EvaluateAny(IReadOnlyList<ProductFacts> names, CandidateFacts candidate)
+    /// <param name="receiptNames">Also try <see cref="EvaluateReceipt"/> for each name; the higher score of the two rules wins.</param>
+    public static MatchVerdict? EvaluateAny(IReadOnlyList<ProductFacts> names, CandidateFacts candidate, bool receiptNames = false)
     {
         MatchVerdict? best = null;
         foreach (var name in names)
         {
-            var verdict = Evaluate(name, candidate);
-            if (verdict is not null && (best is null || verdict.Score > best.Score))
+            foreach (var verdict in receiptNames ? new[] { Evaluate(name, candidate), EvaluateReceipt(name, candidate) } : [Evaluate(name, candidate)])
             {
-                best = verdict;
+                if (verdict is not null && (best is null || verdict.Score > best.Score))
+                {
+                    best = verdict;
+                }
             }
         }
 
