@@ -607,7 +607,7 @@ const PLAN_SPLIT = {
     singleStore: false,
     store: null,
     coveredBy: [],
-    closestStore: 'aldi',
+    closestStore: 'lidl',
     blockers: [
       {itemId: 'plan-Kerrygold butter 227g', text: 'Kerrygold butter 227g', reason: 'out_of_stock'},
     ],
