@@ -312,8 +312,8 @@ public sealed class CatalogEquivalentsTests : IClassFixture<BasketFactory>
         var (member, _) = await _factory.MemberAsync();
 
         (await member.GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.OK);
-        (await Fleet("fleet:read").GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
-        (await Fleet(FleetScopes.CatalogAdd).GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
-        (await Fleet().GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
+        (await Fleet("fleet:read").GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await Fleet(FleetScopes.CatalogAdd).GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await Fleet().GetAsync($"/api/catalog/{source.Id}/equivalents")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 }

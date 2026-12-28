@@ -45,7 +45,7 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
     .getByRole('navigation', {name: 'Primary'})
     .getByRole('button', {name: 'Shelf'})
     .click();
-  await page.getByRole('radio', {name: 'Centra'}).click();
+  await page.getByRole('radio', {name: 'Aldi'}).click();
   const milk = page.locator('bk-shelf-card').filter({hasText: 'Whole milk 2L'});
   await expect(milk).toContainText('On the list');
 

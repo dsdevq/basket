@@ -24,5 +24,3 @@ export interface Member {
   readonly role: Role;
   readonly createdAt: string;
 }
-
-}

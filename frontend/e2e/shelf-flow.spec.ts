@@ -12,7 +12,7 @@ interface Posted {
   readonly store?: string | null;
 }
 
-test('pick Centra, tap three products, and they are on the list with the Centra chip', async ({
+test('pick Aldi, tap three products, and they are on the list with the Aldi chip', async ({
   page,
 }) => {
   await signedIn(page);
@@ -45,15 +45,13 @@ test('pick Centra, tap three products, and they are on the list with the Centra 
   await page.goto('/list');
   await tabs.getByRole('button', {name: 'Shelf'}).click();
   await expect(page).toHaveURL(/\/shelf$/);
-  await page.getByRole('radio', {name: 'Centra'}).click();
+  await page.getByRole('radio', {name: 'Aldi'}).click();
 
   const cards = page.locator('bk-shelf-card');
-  await expect(cards).toHaveCount(3);
-  await expect(cards.filter({hasText: 'Free-range eggs'})).toHaveCount(0);
+  await expect(cards).toHaveCount(4);
   await expect(cards.first()).toContainText('€1.89');
   await expect(cards.first()).toContainText('€2.35');
   await expect(cards.first()).toContainText('Clubcard Price');
-  await expect(cards.nth(2)).toContainText('Out of stock');
 
   for (let i = 0; i < 3; i++) {
     await cards.nth(i).locator('cmn-selectable-card button').click();
@@ -70,16 +68,16 @@ test('pick Centra, tap three products, and they are on the list with the Centra 
   const rows = page.locator('cmn-list-item-row');
   await expect(rows).toHaveCount(3);
   for (const row of await rows.all()) {
-    await expect(row).toContainText('Centra');
+    await expect(row).toContainText('Aldi');
   }
   await expect(page.getByText('Whole milk 2L')).toBeVisible();
 });
 
-// The partner forms the list and compares: the scale button on a tile opens the product at all four shops, a tap on a shop
+// The partner forms the list and compares: the scale button on a tile opens the product at both shops, a tap on a shop
 // puts the line there (its chip), and "Leave it to the plan" puts it on with no shop. Prices are dated 5 Nov in the mock, so
 // the clock sits on 6 Nov: one day old, fresh.
 
-test('the compare sheet shows the four shops with price, day and flags, and a tap on a shop sets its chip', async ({
+test('the compare sheet shows the two shops with price, day and flags, and a tap on a shop sets its chip', async ({
   page,
 }) => {
   await page.clock.setFixedTime(new Date('2026-11-06T10:00:00Z'));
@@ -129,16 +127,16 @@ test('the compare sheet shows the four shops with price, day and flags, and a ta
   await expect(rows.nth(1)).toContainText('Seen 5 Nov');
   await expect(rows.nth(1)).not.toContainText('Old price');
   await expect(rows.nth(2)).toContainText('Aldi');
-  await expect(rows.nth(2)).toContainText('No page there');
+  await expect(rows.nth(2)).toContainText('€1.89');
 
-  await rows.nth(3).locator('button').click();
+  await rows.nth(2).locator('button').click();
   await expect(sheet).toHaveCount(0);
   expect(posted).toEqual([{productId: 'p1', store: 'aldi'}]);
   await expect(milk).toContainText('On the list');
 
-  // Changing its mind moves the line: Lidl is added and the Centra line goes.
+  // Changing its mind moves the line: Lidl is added and the Aldi line goes.
   await milk.getByRole('button', {name: /^Compare Whole milk 2L/}).click();
-  await expect(page.locator('bk-compare-sheet cmn-list-item-row').nth(3)).toContainText(
+  await expect(page.locator('bk-compare-sheet cmn-list-item-row').nth(2)).toContainText(
     'On the list'
   );
   await page.locator('bk-compare-sheet cmn-list-item-row').nth(1).locator('button').click();
@@ -186,7 +184,7 @@ test('the compare sheet flags a price older than three days and leaving it to th
   const rows = page.locator('bk-compare-sheet cmn-list-item-row');
   await expect(rows.nth(1)).toContainText('Old price');
   await expect(rows.nth(1)).toContainText('Seen 5 Nov');
-  await expect(rows.nth(3)).toContainText('Old price');
+  await expect(rows.nth(2)).toContainText('Old price');
 
   await rows.nth(0).locator('button').click();
   await expect(page.locator('bk-compare-sheet')).toHaveCount(0);

@@ -477,7 +477,7 @@ public sealed class MatchingTests : IClassFixture<BasketFactory>
 
         // No token and no Origin: the origin check may answer first (403), as for every other fleet route.
         ((int)(await Fleet().PostAsJsonAsync($"/api/products/{id}/candidates", post)).StatusCode).Should().BeOneOf(401, 403);
-        (await Fleet("fleet:read").GetAsync($"/api/products/{id}/candidates")).StatusCode.Should().Be(HttpStatusCode.OK);
+        (await Fleet("fleet:read").GetAsync($"/api/products/{id}/candidates")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await _factory.WithDb(db => db.MatchCandidates.CountAsync())).Should().Be(0);
     }
 

@@ -450,8 +450,8 @@ public sealed class CatalogEndpointsTests : IClassFixture<BasketFactory>
         var product = await AddAsync(Store.Lidl, "Whole Milk");
         var fleet = Fleet("fleet:read");
 
-        (await fleet.GetAsync("/api/catalog/search?q=milk")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
-        (await fleet.GetAsync($"/api/catalog/{product.Id}")).StatusCode.Should().BeOneOf(HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden);
+        (await fleet.GetAsync("/api/catalog/search?q=milk")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await fleet.GetAsync($"/api/catalog/{product.Id}")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Fact]

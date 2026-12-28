@@ -71,7 +71,6 @@ public static class AuthSetup
                     ClientKey(context),
                     _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 });
             });
-            });
         });
 
         return services;

@@ -248,7 +248,7 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "not.a.jwt");
         var response = await owner.SendAsync(request);
 
-        ((int)response.StatusCode).Should().BeOneOf(401, 403);
+        response.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await _factory.WithDb(db => db.StoreListings.CountAsync(l => l.Store == Store.Aldi))).Should().Be(0);
     }
 
@@ -345,7 +345,7 @@ public sealed class FleetAgentTests : IClassFixture<BasketFactory>
         plain.Headers.Add("Origin", "https://evil.test");
         var crossSite = await owner.SendAsync(plain);
 
-        ((int)withBadToken.StatusCode).Should().BeOneOf(401, 403);
+        withBadToken.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         crossSite.StatusCode.Should().Be(HttpStatusCode.Forbidden);
         (await _factory.WithDb(db => db.Products.CountAsync())).Should().Be(1);
     }

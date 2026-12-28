@@ -155,7 +155,6 @@ export const PRODUCTS = {
             best: 0.99,
           }),
         }),
-        entry('aldi', null),
         entry('aldi', {
           imageUrl: PHOTO('#ffd9d9'),
           price: price({
@@ -175,7 +174,6 @@ export const PRODUCTS = {
       name: 'Brennans sliced pan 800g',
       stores: [
         entry('lidl', null),
-        entry('aldi', null),
         entry('aldi', {price: price({price: 1.85, best: 1.85})}),
       ],
     },
@@ -185,10 +183,6 @@ export const PRODUCTS = {
       stores: [
         entry('lidl', null),
         entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({price: 2.99, best: 2.99})}),
-        entry('aldi', {
-          imageUrl: PHOTO('#fff1c2'),
-          price: price({state: 'unavailable', inStock: false}),
-        }),
       ],
     },
     {
@@ -197,7 +191,6 @@ export const PRODUCTS = {
       stores: [
         entry('lidl', null),
         entry('aldi', {price: price({state: 'upcoming', price: 2.49, validFrom: '2026-11-12'})}),
-        entry('aldi', null),
       ],
     },
   ],
@@ -212,21 +205,6 @@ export const PRODUCTS = {
       store: 'aldi',
       name: 'Aldi',
       catalog: catalogHealth('fresh', 3554, 40, 1),
-      lastRun: null,
-    },
-    {
-      store: 'aldi',
-      name: 'Centra',
-      catalog: {
-        state: 'never',
-        staleAfterDays: 9,
-        lastSweep: null,
-        lastOkAt: null,
-        live: 0,
-        discontinued: 0,
-        discontinuedOnShelf: 0,
-        shrunk: null,
-      },
       lastRun: null,
     },
   ],
@@ -801,15 +779,6 @@ const BY_SHOP = {
         absent('Bananas', 'unmatched'),
       ],
     }),
-    byShopStore('aldi', {
-      missing: [
-        absent('Whole milk 2L', 'not_linked'),
-        absent('Kerrygold butter 227g', 'not_linked'),
-        absent('Brennans sliced pan 800g', 'not_linked'),
-        absent('Free-range eggs, a dozen', 'not_linked'),
-        absent('Bananas', 'unmatched'),
-      ],
-    }),
   ],
   split: {
     total: 3.9,
@@ -880,14 +849,6 @@ const BY_SHOP_COMPLETE = {
       complete: true,
       cheapest: true,
       oldestSeenOn: '2026-11-06',
-    }),
-    byShopStore('aldi', {
-      missing: [
-        absent('Whole milk 2L', 'not_linked'),
-        absent('Bananas 1kg', 'not_linked'),
-        absent('Brennans sliced pan 800g', 'not_linked'),
-        absent('Cola 2L', 'not_linked'),
-      ],
     }),
   ],
   split: {
