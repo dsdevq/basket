@@ -1,5 +1,5 @@
 # Basket
-A grocery app for one household over Lidl, Aldi, Tesco, Dunnes (and Centra offers) in Dublin: one shared shopping list, nightly price readings, loyalty cards. The glossary covers the shopping, product and price domain, not sign-in or deploy.
+A grocery app for one household over Lidl, Aldi, Tesco and Dunnes in Dublin: one shared shopping list, nightly price readings, loyalty cards. The glossary covers the shopping, product and price domain, not sign-in or deploy.
 
 ## Language
 
@@ -16,7 +16,7 @@ The household's set of known **Products**, shown as tiles where products are pic
 One thing the household buys, named in their own words. Shops' own pages hang off it as **Store listings**.
 
 **Store**:
-One of the shops basket reads (`Store` enum: Lidl, Aldi, Tesco, Dunnes, Centra). The UI says "shop".
+One of the shops basket reads (`Store`: Lidl, Aldi, Tesco, Dunnes). The UI says "shop". Centra was removed (docs/decisions.md); its stored rows keep the `Centra` name and are read by nothing.
 _Avoid_: shop, chain (see flagged ambiguities)
 
 **Store listing**:

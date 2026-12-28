@@ -100,7 +100,7 @@ public static partial class CatalogEndpoints
         // something. The words are letters and digits only, so nothing here can be query syntax.
         var tsQuery = string.Join(" & ", tokens.Select(t => t + ":*"));
         var matches = db.StoreProducts.AsNoTracking()
-            .Where(p => p.DiscontinuedAt == null && p.SearchVector.Matches(EF.Functions.ToTsQuery(TsConfig, tsQuery)));
+            .Where(p => p.DiscontinuedAt == null && Stores.All.Contains(p.Store) && p.SearchVector.Matches(EF.Functions.ToTsQuery(TsConfig, tsQuery)));
         if (shop is { } only)
         {
             matches = matches.Where(p => p.Store == only);
@@ -122,7 +122,7 @@ public static partial class CatalogEndpoints
 
     private static async Task<IResult> GetAsync(Guid id, AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        var product = await db.StoreProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+        var product = await db.StoreProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && Stores.All.Contains(p.Store), ct);
         if (product is null)
         {
             return Results.NotFound();
@@ -154,7 +154,7 @@ public static partial class CatalogEndpoints
 
     private static async Task<IResult> EquivalentsAsync(Guid id, AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
-        var product = await db.StoreProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id, ct);
+        var product = await db.StoreProducts.AsNoTracking().SingleOrDefaultAsync(p => p.Id == id && Stores.All.Contains(p.Store), ct);
         return product is null ? Results.NotFound() : Results.Ok(await CatalogEquivalents.BuildAsync(db, product, PriceRecorder.DublinDay(clock.GetUtcNow()), ct));
     }
 

@@ -182,9 +182,8 @@ public sealed class CatalogIngest(AppDbContext db, CatalogRecorder recorder, Tim
     /// Aldi sweep, whose run row is the job's). Marks the products and returns what happened; the run row is the caller's.
     /// </summary>
     /// <param name="guarded">
-    /// False for a shop whose one page is the whole truth and turns over by design (Centra's weekly offers: about half the page is new
-    /// every other Wednesday, which the 90 percent guard would read as a sweep that lost half the shop). The sweep still has to
-    /// have listed something, so an empty or unreadable page delists nothing.
+    /// False for a shop whose listing turns over by design, so the 90 percent guard would read a healthy turnover as a sweep that
+    /// lost half the shop. The sweep still has to have listed something, so an empty or unreadable page delists nothing.
     /// </param>
     public async Task<CatalogClose> CloseAsync(Store store, int seen, DateTimeOffset startedAt, CancellationToken ct, bool guarded = true)
     {
