@@ -235,7 +235,7 @@ public sealed partial class LidlReceiptImport(
         trip.Total = total;
         var paidOn = PriceRecorder.DublinDay(receipt.Date);
         var newProducts = new List<Product>();
-        var bought = new Dictionary<Guid, decimal>();
+        var bought = new Dictionary<Guid, (decimal Price, bool IsWeight)>();
         var items = new List<TripItem>();
 
         // A line scanned twice is one line of the trip; the paid price is the last scan's.
@@ -260,7 +260,7 @@ public sealed partial class LidlReceiptImport(
                 // Already a line of the trip, either scanned twice or ticked off the list that day: the tick stays.
                 if (product is not null)
                 {
-                    bought[product.Id] = PaidEach(line);
+                    bought[product.Id] = (PaidEach(line), IsPerKilo(line));
                 }
 
                 continue;
@@ -277,7 +277,7 @@ public sealed partial class LidlReceiptImport(
             });
             if (product is not null)
             {
-                bought[product.Id] = PaidEach(line);
+                bought[product.Id] = (PaidEach(line), IsPerKilo(line));
             }
         }
 
@@ -292,19 +292,20 @@ public sealed partial class LidlReceiptImport(
         var sameDay = await db.PaidPrices
             .Where(p => p.Store == Store.Lidl && p.PaidOn == paidOn && boughtIds.Contains(p.ProductId))
             .ToDictionaryAsync(p => p.ProductId, ct);
-        foreach (var (productId, price) in bought)
+        foreach (var (productId, (price, isWeight)) in bought)
         {
             if (sameDay.TryGetValue(productId, out var existing))
             {
                 if (existing.PaidAt is not { } at || receipt.Date > at)
                 {
                     existing.Price = price;
+                    existing.IsWeight = isWeight;
                     existing.PaidAt = receipt.Date;
                 }
             }
             else
             {
-                db.PaidPrices.Add(new PaidPrice { Id = Guid.NewGuid(), ProductId = productId, Store = Store.Lidl, PaidOn = paidOn, Price = price, PaidAt = receipt.Date });
+                db.PaidPrices.Add(new PaidPrice { Id = Guid.NewGuid(), ProductId = productId, Store = Store.Lidl, PaidOn = paidOn, Price = price, IsWeight = isWeight, PaidAt = receipt.Date });
             }
         }
 
@@ -360,10 +361,12 @@ public sealed partial class LidlReceiptImport(
     [GeneratedRegex(@"\bdeposit\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex DepositWord();
 
+    private static bool IsPerKilo(LidlReceiptLine line) => line is { IsWeight: true, UnitPrice: > 0 };
+
     /// <summary>What one cost: the line's amount over its quantity, or the price per kilo for a weighed line.</summary>
     private static decimal PaidEach(LidlReceiptLine line)
     {
-        var each = line is { IsWeight: true, UnitPrice: > 0 } ? line.UnitPrice!.Value : line.Amount!.Value / line.Quantity;
+        var each = IsPerKilo(line) ? line.UnitPrice!.Value : line.Amount!.Value / line.Quantity;
         return Math.Min(Math.Round(each, 2), 99_999_999m);
     }
 

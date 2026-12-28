@@ -214,4 +214,7 @@ public sealed class PaidPrice
     public DateTimeOffset? PaidAt { get; set; }
 
     public decimal Price { get; set; }
+
+    /// <summary>True when <see cref="Price"/> is the price of a kilo (a weighed line); null for rows filed before the receipt's weight was kept, which read as a price per pack.</summary>
+    public bool? IsWeight { get; set; }
 }

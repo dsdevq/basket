@@ -227,6 +227,27 @@ describe('plan-format', () => {
       expect(rows.map(r => r.store)).toEqual(['tesco', 'lidl']);
     });
 
+    it('words a last paid price that is the shop price as paid on its day, and draws no second paid line', () => {
+      const lastPaid = entry({
+        basis: 'last_paid',
+        observedOn: '2026-12-21',
+        best: true,
+        offer: offer({
+          kind: 'regular',
+          isPromo: false,
+          deal: 'Last paid',
+          eachPrice: 1.89,
+          unit: null,
+          unitPrice: null,
+        }),
+      });
+      const paidRow = paid({price: 1.89, paidOn: '2026-12-21'});
+      const [row] = planRows(line({stores: [lastPaid], lastPaid: [paidRow]}));
+
+      expect(rowLines(row)).toBe('Last paid 21 Dec');
+      expect(priceText(lastPaid)).toBe('€1.89');
+    });
+
     it('has no rows for a line with neither a reading nor a paid price', () => {
       expect(planRows(line())).toEqual([]);
     });

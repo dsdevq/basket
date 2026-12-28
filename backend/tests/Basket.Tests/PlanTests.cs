@@ -19,12 +19,13 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
 
     public PlanTests(BasketFactory factory) => _factory = factory;
 
-    private sealed class Shelf
+    private sealed class Shelf(DateOnly? today = null)
     {
         private readonly List<Product> _products = [];
         private readonly List<StoreListing> _listings = [];
         private readonly Dictionary<Guid, PriceObservation> _latest = [];
         private readonly List<ListItem> _lines = [];
+        private readonly Dictionary<(Guid, Store), PaidPrice> _paid = [];
 
         public Product Product(string name)
         {
@@ -63,8 +64,18 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
             return line;
         }
 
+        /// <summary>The plan with one open line for the product; the line is added before the plan is built.</summary>
+        public PlanItem PlanFor(Product product)
+        {
+            var line = Line(product);
+            return Build().Items.Single(i => i.Id == line.Id);
+        }
+
+        public void Paid(Product product, decimal price, DateOnly paidOn, bool perKilo = false) =>
+            _paid[(product.Id, Store.Lidl)] = new PaidPrice { Id = Guid.NewGuid(), ProductId = product.Id, Store = Store.Lidl, Price = price, PaidOn = paidOn, IsWeight = perKilo };
+
         public PlanResponse Build() =>
-            PlanBuilder.Build(_lines, _products.ToDictionary(p => p.Id), _listings.ToLookup(l => l.ProductId), _latest, Today);
+            PlanBuilder.Build(_lines, _products.ToDictionary(p => p.Id), _listings.ToLookup(l => l.ProductId), _latest, today ?? Today, _paid);
     }
 
     private static PlanItem Of(PlanResponse plan, ListItem line) => plan.Items.Single(i => i.Id == line.Id);
@@ -685,6 +696,182 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
         groups.Select(g => g.GetProperty("store").GetString()).Should().Equal("aldi", "tesco");
         groups[0].GetProperty("lines").EnumerateArray().Select(l => l.GetProperty("text").GetString()).Should().Equal("Eggs 12 pack", "Butter 250g");
         groups[1].GetProperty("total").GetDecimal().Should().Be(1.00m);
+    }
+
+    // ---- last paid at Lidl as Lidl's price (VISION M2; decisions: Plan, Lidl last paid price) -------------------------
+
+    private static readonly DateOnly Dec28 = new(2026, 12, 28);
+
+    [Fact]
+    public void A_Lidl_price_paid_within_28_days_is_set_against_Aldis_shelf_price_per_pack_when_the_receipt_gives_no_size()
+    {
+        // Real case: Lidl receipt line "Orange Juice Smooth" paid 1.89 on 21 Dec, Aldi's confirmed page reads 2.75 (no size in either name).
+        var shelf = new Shelf(Dec28);
+        var juice = shelf.Product("Orange Juice Smooth");
+        shelf.Read(juice, Store.Aldi, r => r.Price = 2.75m, Dec28);
+        shelf.Paid(juice, 1.89m, new DateOnly(2026, 12, 21));
+        var line = shelf.Line(juice);
+
+        var item = Of(shelf.Build(), line);
+
+        item.BestStore.Should().Be("lidl");
+        item.Flag.Should().BeNull();
+        var lidl = At(item, "lidl");
+        lidl.Basis.Should().Be(PlanBases.LastPaid);
+        lidl.State.Should().Be(PlanStoreStates.Priced);
+        lidl.ObservedOn.Should().Be(new DateOnly(2026, 12, 21));
+        lidl.Offer!.EachPrice.Should().Be(1.89m);
+        At(item, "aldi").Offer!.Rank.Should().Be(2);
+        At(item, "aldi").Basis.Should().Be(PlanBases.Reading);
+    }
+
+    [Fact]
+    public void Aldi_is_best_when_it_is_below_what_was_last_paid_at_Lidl()
+    {
+        var shelf = new Shelf(Dec28);
+        var juice = shelf.Product("Orange Juice Smooth");
+        shelf.Read(juice, Store.Aldi, r => r.Price = 1.59m, Dec28);
+        shelf.Paid(juice, 1.89m, new DateOnly(2026, 12, 21));
+
+        var item = shelf.PlanFor(juice);
+
+        item.BestStore.Should().Be("aldi");
+        At(item, "lidl").Offer!.Rank.Should().Be(2);
+        At(item, "aldi").Offer!.Rank.Should().Be(1);
+    }
+
+    [Fact]
+    public void A_price_paid_29_days_ago_is_history_and_does_not_count_as_Lidls_price()
+    {
+        var shelf = new Shelf(Dec28);
+        var juice = shelf.Product("Orange Juice Smooth");
+        shelf.Read(juice, Store.Aldi, r => r.Price = 2.75m, Dec28);
+        shelf.Paid(juice, 1.89m, Dec28.AddDays(-29));
+
+        var item = shelf.PlanFor(juice);
+
+        item.BestStore.Should().Be("aldi");
+        item.Stores.Should().NotContain(s => s.Store == "lidl");
+        item.LastPaid.Should().ContainSingle().Which.Price.Should().Be(1.89m);
+    }
+
+    [Fact]
+    public void A_price_paid_28_days_ago_still_counts()
+    {
+        var shelf = new Shelf(Dec28);
+        var juice = shelf.Product("Orange Juice Smooth");
+        shelf.Read(juice, Store.Aldi, r => r.Price = 2.75m, Dec28);
+        shelf.Paid(juice, 1.89m, Dec28.AddDays(-28));
+
+        shelf.PlanFor(juice).BestStore.Should().Be("lidl");
+    }
+
+    [Fact]
+    public void A_fresh_Lidl_reading_beats_the_price_last_paid()
+    {
+        var shelf = new Shelf(Dec28);
+        var juice = shelf.Product("Orange Juice Smooth");
+        shelf.Read(juice, Store.Lidl, r => r.Price = 2.19m, Dec28, title: "Orange Juice Smooth 1L");
+        shelf.Read(juice, Store.Aldi, r => r.Price = 2.05m, Dec28, title: "Orange Juice Smooth 1L");
+        shelf.Paid(juice, 1.89m, new DateOnly(2026, 12, 21));
+
+        var item = shelf.PlanFor(juice);
+
+        At(item, "lidl").Basis.Should().Be(PlanBases.Reading);
+        At(item, "lidl").Offer!.EachPrice.Should().Be(2.19m);
+        item.BestStore.Should().Be("aldi");
+    }
+
+    [Fact]
+    public void A_stale_Lidl_reading_is_replaced_by_the_price_last_paid()
+    {
+        var shelf = new Shelf(Dec28);
+        var juice = shelf.Product("Orange Juice Smooth");
+        shelf.Read(juice, Store.Lidl, r => r.Price = 2.19m, Dec28.AddDays(-10));
+        shelf.Read(juice, Store.Aldi, r => r.Price = 2.75m, Dec28);
+        shelf.Paid(juice, 1.89m, new DateOnly(2026, 12, 21));
+
+        var lidl = At(shelf.PlanFor(juice), "lidl");
+
+        lidl.Basis.Should().Be(PlanBases.LastPaid);
+        lidl.Offer!.EachPrice.Should().Be(1.89m);
+    }
+
+    [Fact]
+    public void A_size_in_the_receipt_name_sets_the_price_against_Aldis_price_per_litre()
+    {
+        // Receipt "Whole milk 2L" paid 1.39; Aldi's page is a 1L pack at 0.99. Per litre Lidl is 0.695, Aldi 0.99: Lidl is cheaper
+        // though the pack price is higher.
+        var shelf = new Shelf(Dec28);
+        var milk = shelf.Product("Whole milk 2L");
+        shelf.Read(milk, Store.Aldi, r => r.Price = 0.99m, Dec28, title: "Fresh Whole Milk 1L");
+        shelf.Paid(milk, 1.39m, new DateOnly(2026, 12, 21));
+
+        var item = shelf.PlanFor(milk);
+
+        item.BestStore.Should().Be("lidl");
+        At(item, "lidl").Offer!.UnitPrice.Should().Be(0.70m, "1.39 over 2 l, to the cent");
+        At(item, "lidl").Offer!.Unit.Should().Be("l");
+    }
+
+    [Fact]
+    public void A_sized_receipt_name_against_an_Aldi_page_in_another_kind_of_unit_is_not_comparable()
+    {
+        var shelf = new Shelf(Dec28);
+        var milk = shelf.Product("Whole milk 2L");
+        shelf.Read(milk, Store.Aldi, r => r.Price = 0.99m, Dec28, title: "Whole Milk 6 Pack");
+        shelf.Paid(milk, 1.39m, new DateOnly(2026, 12, 21));
+
+        var item = shelf.PlanFor(milk);
+
+        item.BestStore.Should().BeNull();
+        item.Flag.Should().Be(PlanFlags.NotComparable);
+        item.Stores.Select(s => s.State).Should().OnlyContain(s => s == PlanStoreStates.Priced, "both shops still cover the line");
+    }
+
+    [Fact]
+    public void A_weighed_line_is_a_price_per_kilo_set_against_Aldis_price_per_kilo()
+    {
+        // Receipt: bananas 0.612 kg at 1.69 a kilo (the price kept is 1.69). Aldi sells them at 0.99 for 1 kg.
+        var shelf = new Shelf(Dec28);
+        var bananas = shelf.Product("Bananas");
+        shelf.Read(bananas, Store.Aldi, r => r.Price = 0.99m, Dec28, title: "Bananas 1kg");
+        shelf.Paid(bananas, 1.69m, new DateOnly(2026, 12, 21), perKilo: true);
+
+        var item = shelf.PlanFor(bananas);
+
+        item.BestStore.Should().Be("aldi");
+        At(item, "lidl").Offer!.Unit.Should().Be("kg");
+        At(item, "lidl").Offer!.UnitPrice.Should().Be(1.69m);
+    }
+
+    [Fact]
+    public void A_weighed_line_is_not_set_against_a_pack_price_with_no_kilo_price()
+    {
+        var shelf = new Shelf(Dec28);
+        var bananas = shelf.Product("Bananas");
+        shelf.Read(bananas, Store.Aldi, r => r.Price = 0.99m, Dec28);
+        shelf.Paid(bananas, 1.69m, new DateOnly(2026, 12, 21), perKilo: true);
+
+        var item = shelf.PlanFor(bananas);
+
+        item.BestStore.Should().BeNull();
+        item.Flag.Should().Be(PlanFlags.NotComparable);
+    }
+
+    [Fact]
+    public void A_price_paid_at_Lidl_with_no_other_shop_priced_makes_Lidl_the_best_shop_and_covers_the_line()
+    {
+        var shelf = new Shelf(Dec28);
+        var juice = shelf.Product("Orange Juice Smooth");
+        shelf.Paid(juice, 1.89m, new DateOnly(2026, 12, 21));
+
+        shelf.Line(juice);
+        var plan = shelf.Build();
+
+        plan.Items.Single().BestStore.Should().Be("lidl");
+        plan.Coverage.SingleStore.Should().BeTrue();
+        plan.Coverage.Store.Should().Be("lidl");
     }
 
     [Fact]

@@ -334,6 +334,8 @@ public sealed class LidlReceiptTests
     {
         await using var factory = new BasketFactory();
         var owner = await ConnectedOwnerAsync(factory);
+        // 49 days after the later receipt: past the 28 days a paid price stands in for a Lidl reading.
+        factory.Clock.SetUtcNow(Monday.AddDays(7 + 49));
         factory.Receipts.Add(Weekly("R-1", Monday, milk: 1.29m)).Add(Weekly("R-2", Monday.AddDays(7), milk: 1.39m));
         await PullAsync(factory);
 
@@ -350,7 +352,7 @@ public sealed class LidlReceiptTests
         lastPaid.GetProperty("store").GetString().Should().Be("lidl");
         lastPaid.GetProperty("price").GetDecimal().Should().Be(1.39m);
         lastPaid.GetProperty("paidOn").GetString().Should().Be("2026-11-09");
-        item.GetProperty("flag").GetString().Should().Be("no_price", "a price paid is history, not a shelf price to rank");
+        item.GetProperty("flag").GetString().Should().Be("no_price", "a price paid over 28 days ago is history, not a price to rank");
     }
 
     [Fact]
@@ -427,6 +429,8 @@ public sealed class LidlReceiptTests
         decimal Paid(string name) => LidlOf(products.Single(p => p.GetProperty("name").GetString() == name)).GetProperty("lastPaid").GetProperty("price").GetDecimal();
         Paid("Bananas").Should().Be(1.69m);
         Paid("Cola 1.5L").Should().Be(1.20m, "two for 2.40 is 1.20 each");
+        var weight = await factory.WithDb(db => db.PaidPrices.AsNoTracking().Join(db.Products, p => p.ProductId, p => p.Id, (price, product) => new { product.Name, price.IsWeight }).ToListAsync());
+        weight.Should().BeEquivalentTo(new[] { new { Name = "Bananas", IsWeight = (bool?)true }, new { Name = "Cola 1.5L", IsWeight = (bool?)false } });
     }
 
     [Fact]
