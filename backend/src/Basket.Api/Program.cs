@@ -106,6 +106,7 @@ builder.Services.AddHttpClient<ILidlPlusCoupons, LidlPlusCouponsClient>((service
 });
 builder.Services.AddScoped<LidlCouponService>();
 builder.Services.AddScoped<LidlCouponsJob>();
+builder.Services.AddScoped<ReceiptNamePromotion>();
 builder.Services.AddScoped<LidlReceiptImport>();
 builder.Services.AddScoped<LidlReceiptsJob>();
 builder.Services.AddScoped<PriceIngest>();

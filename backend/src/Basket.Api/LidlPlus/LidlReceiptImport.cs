@@ -26,7 +26,7 @@ public enum ReceiptImportOutcome
 }
 
 /// <param name="Receipts">Receipts filed as trips by this pull.</param>
-/// <param name="Products">Products added to the shelf by this pull.</param>
+/// <param name="Products">Products added to the shelf by this pull, from names now bought on two trips.</param>
 /// <param name="Skipped">Receipts Lidl refused or basket could not read, left for the next pull. They do not use up the pull's limit.</param>
 /// <param name="Waiting">New receipts left unopened because the pull's limit was reached or Lidl stopped answering; the next pull takes them.</param>
 public sealed record ReceiptImportResult(ReceiptImportOutcome Outcome, int Receipts, int Products, int Skipped, int Waiting)
@@ -36,16 +36,16 @@ public sealed record ReceiptImportResult(ReceiptImportOutcome Outcome, int Recei
 
 /// <summary>
 /// Pulls the household's Lidl Plus receipts in, the way the receipts list of the Lidl Plus app shows them: each receipt becomes a
-/// closed trip on the day it was printed, with its lines. A line is matched to a product by its name, letter case aside, and added
-/// to the shelf when no product has that name. The price paid for each product is kept with its day (the plan and the Prices page
+/// closed trip on the day it was printed, with its lines. A line is matched to a product by its name, letter case aside; a name with
+/// no product becomes one once it is on two trips (<see cref="ReceiptNamePromotion"/>). The price paid for each product is kept with its day (the plan and the Prices page
 /// read the latest). A receipt that is already filed is never opened again, so a pull can run any number of times.
 /// </summary>
 public sealed partial class LidlReceiptImport(
     AppDbContext db,
     LidlPlusConnectionService connection,
     ILidlPlusTickets tickets,
+    ReceiptNamePromotion promotion,
     IOptions<LidlPlusOptions> options,
-    TimeProvider clock,
     ILogger<LidlReceiptImport> log)
 {
     // One household, one app instance: a pull that finds another running waits for it and then finds its receipts filed.
@@ -157,19 +157,29 @@ public sealed partial class LidlReceiptImport(
         }
 
         var products = new Dictionary<string, Product>(StringComparer.OrdinalIgnoreCase);
+        var unmatched = new Dictionary<string, List<PaidLine>>(StringComparer.OrdinalIgnoreCase);
         foreach (var product in await db.Products.AsNoTracking().OrderBy(p => p.AddedAt).ThenBy(p => p.Id).ToListAsync(ct))
         {
             products.TryAdd(product.Name, product);
         }
 
         var added = 0;
-        var productsAdded = 0;
         foreach (var receipt in receipts)
         {
-            var (filedNow, newProducts) = await FileReceiptAsync(receipt, products, owner, ct);
+            var (filedNow, names) = await FileReceiptAsync(receipt, products, ct);
             added += filedNow ? 1 : 0;
-            productsAdded += newProducts;
+            if (filedNow)
+            {
+                foreach (var (name, paid) in names)
+                {
+                    unmatched.TryAdd(name, []);
+                    unmatched[name].AddRange(paid);
+                }
+            }
         }
+
+        var promoted = await promotion.PromoteAsync(owner, unmatched, ct);
+        var productsAdded = promoted.ProductsCreated;
 
         log.LogInformation(
             "Lidl Plus receipts: {Outcome}, {Receipts} filed, {Products} products added, {Skipped} unreadable, {Waiting} waiting",
@@ -182,50 +192,41 @@ public sealed partial class LidlReceiptImport(
     }
 
     /// <summary>
-    /// Files one receipt (trip, lines, new products, paid prices) in a single save, so it is there whole or not at all. A save that
+    /// Files one receipt (trip, lines and paid prices) in a single save, so it is there whole or not at all. A save that
     /// loses a race to another pull is looked at again: if that pull filed this receipt its copy stands, if it only took the day's
-    /// paid price, the receipt is built again against what is there now.
+    /// paid price, the receipt is built again against what is there now. Returns the names of its lines that are no product yet.
     /// </summary>
-    private async Task<(bool Filed, int NewProducts)> FileReceiptAsync(
+    private async Task<(bool Filed, Dictionary<string, List<PaidLine>> Unmatched)> FileReceiptAsync(
         LidlReceipt receipt,
         Dictionary<string, Product> products,
-        Guid owner,
         CancellationToken ct)
     {
         var externalId = PriceRecorder.Truncate(receipt.Id, 64);
         for (var attempt = 0; ; attempt++)
         {
-            var newProducts = await StageReceiptAsync(receipt, externalId, products, owner, ct);
+            var unmatched = await StageReceiptAsync(receipt, externalId, products, ct);
             try
             {
                 await db.SaveChangesAsync(ct);
-                return (true, newProducts.Count);
+                return (true, unmatched);
             }
             catch (DbUpdateException ex) when (ListEndpoints.IsUniqueViolation(ex))
             {
-                // The products made for this receipt are not in the database.
                 db.ChangeTracker.Clear();
-                foreach (var product in newProducts)
-                {
-                    products.Remove(product.Name);
-                }
-
                 if (attempt == 1 || await db.Trips.AnyAsync(t => t.Source == TripSources.LidlPlus && t.ExternalId == externalId, ct))
                 {
-                    return (false, 0);
+                    return (false, []);
                 }
             }
         }
     }
 
-    private async Task<List<Product>> StageReceiptAsync(
+    private async Task<Dictionary<string, List<PaidLine>>> StageReceiptAsync(
         LidlReceipt receipt,
         string? externalId,
         Dictionary<string, Product> products,
-        Guid owner,
         CancellationToken ct)
     {
-        var now = clock.GetUtcNow();
         decimal? total = receipt.Total is { } t and >= 0 and < 100_000_000m ? Math.Round(t, 2) : null;
         var (folded, ticked) = await FoldTickOffTripsAsync(receipt, ct);
         var trip = folded ?? new Trip { Id = Guid.NewGuid() };
@@ -234,7 +235,7 @@ public sealed partial class LidlReceiptImport(
         trip.ExternalId = externalId;
         trip.Total = total;
         var paidOn = PriceRecorder.DublinDay(receipt.Date);
-        var newProducts = new List<Product>();
+        var unmatched = new Dictionary<string, List<PaidLine>>(StringComparer.OrdinalIgnoreCase);
         var bought = new Dictionary<Guid, (decimal Price, bool IsWeight)>();
         var items = new List<TripItem>();
 
@@ -247,11 +248,11 @@ public sealed partial class LidlReceiptImport(
                 continue;
             }
 
-            if (!products.TryGetValue(name, out var product) && products.Count < ProductEndpoints.MaxProducts)
+            products.TryGetValue(name, out var product);
+            if (product is null)
             {
-                product = new Product { Id = Guid.NewGuid(), Name = name, AddedAt = now, AddedByUserId = owner };
-                products[name] = product;
-                newProducts.Add(product);
+                unmatched.TryAdd(name, []);
+                unmatched[name].Add(new PaidLine(receipt.Date, PaidEach(line)));
             }
 
             if (items.Any(i => string.Equals(i.Text, name, StringComparison.OrdinalIgnoreCase))
@@ -281,7 +282,6 @@ public sealed partial class LidlReceiptImport(
             }
         }
 
-        db.Products.AddRange(newProducts);
         if (folded is null)
         {
             db.Trips.Add(trip);
@@ -309,7 +309,7 @@ public sealed partial class LidlReceiptImport(
             }
         }
 
-        return newProducts;
+        return unmatched;
     }
 
     /// <summary>

@@ -1185,10 +1185,27 @@ day. Builds on `LidlPlusConnectionService.AccessAsync`; the Lidl Plus offers (#1
   totals did not change. The same name twice on one receipt is one trip line. Quantities are not kept on the trip (the trip has none);
   the price is.
 - **Lines become shelf products by exact name, letter case aside; nothing is guessed.** A line whose name matches a product (any letter
-  case) is that product; otherwise a product with that name is added, recorded against the owner (as the fleet's adds are), up to the
-  existing 300-product guard (past it, the line is still on the trip as text). The receipt's name is Lidl's own ("Whole milk 2L"), not
-  the household's, so a household product with another name stays separate until the owner renames one; matching words to products
-  stays out, as for the plan. A product made this way has no store page, so the nightly price read ignores it.
+  case) is that product. The receipt's name is Lidl's own ("Whole milk 2L"), not the household's, so a household product with another
+  name stays separate until the owner renames one; matching words to products stays out, as for the plan. A product made from a
+  receipt has no store page, so the nightly price read ignores it. A name with no product is made one by the rule below.
+- **A name becomes a product once it is on two trips; the shelf holds 600 (2026-12-28, BASK-34 part 5).** Before, every new name became
+  a product up to a 300-product guard, reached on 2026-11-20; from then on new lines stayed plain text that is never matched or priced
+  (67 of 132 trip lines in the 30 days to 2026-12-27, such as "Diced Chicken Breast Fillets" on 20 trips and "Brown Onions 1Kg"). The
+  guard's stated reason, one nightly request per linked product, no longer holds: only products with a store page are read, and a
+  receipt product has none. So the limit is 600 (`ProductEndpoints.MaxProducts`, also the add endpoint's limit), and a name is a product
+  once it is on two trips (`ReceiptNamePromotion.TripsToBecomeProduct`), so one-off purchases do not fill the shelf; the same name
+  twice on one trip is one trip. Names are compared with letter case aside, on lines of Lidl Plus trips that have no product. When
+  room is short the names on more trips go first, then by name.
+- **Earlier lines are linked, and the link is recorded so it can be undone.** When a name becomes a product, every earlier plain-text
+  line of that name on a receipt trip gets the product and the Lidl shop, as a line filed with a product has. Each pass writes a
+  `receipt_link_run` row (products made, lines linked) and a `receipt_linked_line` row per line (line, run, product). The undo
+  (`ReceiptNamePromotion.UndoAsync(runId)`) sets product and shop back to null on exactly those lines, and only where the line still
+  points at the product the pass gave it; the products stay on the shelf for the owner to delete, and the run is marked undone. There is
+  no screen or route for it: it is run from code against the database. The first pass ever made reads the whole history (the 161 names
+  already on two trips); later passes look only at the names on the receipts pulled that night, so a product the owner deleted is not
+  made again until that name is bought again. A product made from a name starts with the price of its latest trip pulled that night;
+  lines linked from earlier trips carry no price, because the trip keeps none, so a name whose trips were all filed earlier has no
+  last paid price until it is bought again. Migration `20261227235446_ReceiptNameLinks`, additive: two new tables.
 - **Seeded Lidl products appear on the Lidl shelf.** The Shelf's Lidl filter showed only products with a linked Lidl page. It now also
   keeps the products with a known last paid price at that shop, and the card shows what was paid and when ("€2.19 / Last paid 3 Nov")
   instead of a page reading; **All** shows them too. The list endpoint's `not_sold_there` check follows: a shop "sells" a product when its

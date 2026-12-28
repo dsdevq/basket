@@ -65,8 +65,8 @@ public sealed record StoreStatusResponse(string Store, string Name, string ReadB
 
 public static class ProductEndpoints
 {
-    /// <summary>A guard against a runaway client; the nightly pull makes about one request per linked product.</summary>
-    public const int MaxProducts = 300;
+    /// <summary>A guard against a runaway client, and the room for receipt names that become products. Only products with a store page cost the nightly pull a request.</summary>
+    public const int MaxProducts = 600;
 
     private static readonly TimeZoneInfo Dublin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Dublin");
 

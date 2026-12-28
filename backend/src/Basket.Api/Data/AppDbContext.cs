@@ -24,6 +24,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<ProductAlias> ProductAliases => Set<ProductAlias>();
 
     public DbSet<AliasRejection> AliasRejections => Set<AliasRejection>();
+    public DbSet<ReceiptLinkRun> ReceiptLinkRuns => Set<ReceiptLinkRun>();
+    public DbSet<ReceiptLinkedLine> ReceiptLinkedLines => Set<ReceiptLinkedLine>();
 
     public DbSet<StoreListing> StoreListings => Set<StoreListing>();
 
@@ -161,6 +163,24 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             rejection.HasOne<Product>().WithMany().HasForeignKey(r => r.ProductId).OnDelete(DeleteBehavior.Cascade);
             // A pair is turned down once; a second tap on it (two phones) is the same answer.
             rejection.HasIndex(r => new { r.NormalizedText, r.ProductId }).IsUnique();
+        });
+
+        builder.Entity<ReceiptLinkRun>(run =>
+        {
+            run.ToTable("receipt_link_run");
+            run.HasKey(r => r.Id);
+        });
+
+        builder.Entity<ReceiptLinkedLine>(line =>
+        {
+            line.ToTable("receipt_linked_line");
+            line.HasKey(l => l.TripItemId);
+            line.HasOne<TripItem>().WithMany().HasForeignKey(l => l.TripItemId).OnDelete(DeleteBehavior.Cascade);
+            line.HasOne<ReceiptLinkRun>().WithMany().HasForeignKey(l => l.RunId).OnDelete(DeleteBehavior.Cascade);
+            // Deleting the product takes its lines' link away with it: the trip line is then plain text again on its own.
+            line.HasOne<Product>().WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.Cascade);
+            line.HasIndex(l => l.RunId);
+            line.HasIndex(l => l.ProductId);
         });
 
         builder.Entity<StoreListing>(listing =>
