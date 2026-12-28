@@ -61,7 +61,24 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
         public PlanResponse Plan() =>
             PlanBuilder.Build(_lines, _products.ToDictionary(p => p.Id), _listings.ToLookup(l => l.ProductId), _latest, Today);
 
-        public ByShopResponse Build() => ByShopBuilder.Build(Plan());
+        public ByShopResponse Build(WalkOrders? walk = null) => ByShopBuilder.Build(Plan(), walk);
+    }
+
+    private static readonly DateTimeOffset WalkStart = new(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Lidl's drinks-first walk, the shelf order that the seeded order for Lidl does not have.</summary>
+    private static readonly (string Section, int Minute)[] DrinksFirstWalk =
+        [("Drinks", 0), ("Cupboard", 5), ("Fruit & veg", 10), ("Bakery", 15), ("Meat & fish", 20), ("Dairy & eggs", 25)];
+
+    /// <summary>One closed trip at <paramref name="store"/>, each section ticked twice, <paramref name="day"/> days after the start.</summary>
+    private static List<WalkTick> WalkedTrip(int day, Store store, (string Section, int Minute)[] walk)
+    {
+        var trip = Guid.NewGuid();
+        return walk.SelectMany(w => new[]
+        {
+            new WalkTick(trip, store, w.Section, WalkStart.AddDays(day).AddMinutes(w.Minute)),
+            new WalkTick(trip, store, w.Section, WalkStart.AddDays(day).AddMinutes(w.Minute).AddSeconds(40)),
+        }).ToList();
     }
 
     private static ByShopStore At(ByShopResponse response, string store) => response.Stores.Single(s => s.Store == store);
@@ -236,7 +253,7 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
-    public void Each_chain_is_walked_in_its_own_seeded_order()
+    public void Each_chain_is_walked_in_its_own_order()
     {
         var shelf = new Shelf();
         foreach (var store in new[] { Store.Lidl, Store.Aldi })
@@ -246,10 +263,11 @@ public sealed class ByShopTests : IClassFixture<BasketFactory>
             shelf.Categorise(peas, store, "Frozen Food > Peas");
             shelf.Categorise(water, store, "Drinks > Water");
         }
+        var lidlTrips = new[] { 1, 8, 15 }.SelectMany(d => WalkedTrip(d, Store.Lidl, DrinksFirstWalk)).ToList();
 
-        var groups = shelf.Build().Split.Groups;
+        var groups = shelf.Build(WalkOrders.From(lidlTrips)).Split.Groups;
 
-        groups.Single(g => g.Store == "lidl").Lines.Select(l => l.Text).Should().Equal("Frozen peas Lidl", "Spring water Lidl");
+        groups.Single(g => g.Store == "lidl").Lines.Select(l => l.Text).Should().Equal("Spring water Lidl", "Frozen peas Lidl");
         groups.Single(g => g.Store == "aldi").Lines.Select(l => l.Text).Should().Equal("Frozen peas Aldi", "Spring water Aldi");
     }
 
