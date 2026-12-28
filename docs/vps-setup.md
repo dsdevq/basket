@@ -82,11 +82,23 @@ channel. After the owner exists, `BOOTSTRAP_TOKEN` does nothing; remove it from 
 
 ## Self-hosted runner
 
-The deploy workflow runs on `runs-on: [self-hosted, lifekit-vps, basket]`. **No runner is registered for this repo
-yet** - until one is, the deploy job queues and nothing deploys (CI itself runs on GitHub-hosted runners and is
-unaffected). Registering one is a box-side action for the captain/firstmate (same pattern as the finance-sentry runner:
-labels `lifekit-vps` and `basket`, the deploy user, Docker access). The runner needs `docker`, `docker compose`,
-`curl`, `python3`, `sops` and basket's age key, plus the contract checker at `/srv/lifekit-stack/scripts/platform-contract.py`.
+The deploy workflow runs on `runs-on: [self-hosted, lifekit-vps, basket]`. The runner is registered and online as
+`lifekit-vps-basket`, with the labels `lifekit-vps` and `basket`. It runs on the VPS as the standard system service
+`actions.runner.dsdevq-basket.lifekit-vps-basket.service`, installed with the runner's own `svc.sh` and enabled under
+`multi-user.target`, so it is set to start at boot. It shares the restart drop-in with the other runners on the box, which
+lifekit-stack's `install-runner-restart.sh` installs. CI itself runs on GitHub-hosted runners and does not use it.
+
+Check it:
+
+- `systemctl status actions.runner.dsdevq-basket.lifekit-vps-basket.service` shows `active (running)`.
+- `systemctl is-enabled actions.runner.dsdevq-basket.lifekit-vps-basket.service` prints `enabled`.
+- In the repository's Settings > Actions > Runners, `lifekit-vps-basket` is listed as Idle or Active.
+
+Undo it: in the runner's folder (the one holding `svc.sh`), as root, run `./svc.sh stop` and then `./svc.sh uninstall`.
+Deploys then queue until a listener runs again: `./svc.sh install <deploy user>` and `./svc.sh start`, from the same folder.
+These commands do not remove the drop-in, which is shared with the other runners.
+
+The runner needs `docker`, `docker compose`, `curl`, `python3`, `sops` and basket's age key, plus the contract checker at `/srv/lifekit-stack/scripts/platform-contract.py`.
 `sops` and `age` may sit in the deploy user's `~/.local/bin`: a hand-started runner listener has a bare `PATH`, so
 `docker/deploy.sh` appends that directory itself (a system `sops` still wins).
 The workflow logs in to ghcr with `GITHUB_TOKEN`, so the `ghcr.io/dsdevq/basket`
