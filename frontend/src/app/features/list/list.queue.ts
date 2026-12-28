@@ -15,6 +15,12 @@ export type QueuedEdit =
       readonly quantity: number | null;
       readonly note: string | null;
     }
+  | {
+      readonly kind: 'unavailable';
+      readonly id: string;
+      readonly unavailable: boolean;
+      readonly store: StoreId | null;
+    }
   | {readonly kind: 'remove'; readonly id: string};
 
 const LOCAL_PREFIX = 'local-';

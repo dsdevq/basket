@@ -4,7 +4,7 @@ Grocery app for the Lidl shop in Dublin, with Aldi's price beside it: one shared
 
 Its scope and measures are in [VISION.md](VISION.md): the list, Lidl Plus receipts and an Aldi price beside Lidl's.
 
-Built for one household first. On the phone it keeps one shared shopping list: ticking an item records it in the open trip at the shop it was bought at, and "Done shopping" closes the trip into History. The Plan tab shows the best shop for each line, the Shelf tab keeps the products the household buys, and the Lidl and Aldi prices are read every night. The loyalty cards of the four shops are kept as barcodes for the till. It does not order or pay for groceries, and it is not a service for other households. Matching is covered in [docs/decisions.md](docs/decisions.md).
+Built for one household first. On the phone it keeps one shared shopping list: ticking an item records it in the open trip at the shop it was bought at, an item the shop does not have is marked unavailable instead of deleted, and "Done shopping" closes the trip into History. The Plan tab shows the best shop for each line, the Shelf tab keeps the products the household buys, and the Lidl and Aldi prices are read every night. The loyalty cards of the four shops are kept as barcodes for the till. It does not order or pay for groceries, and it is not a service for other households. Matching is covered in [docs/decisions.md](docs/decisions.md).
 
 ## Install
 

@@ -8,8 +8,20 @@ namespace Basket.Api.Lists;
 /// <summary><see cref="ProductId"/> is the Shelf product the line was picked as; null for a typed (free-text) line, which a closed trip offers to promote to the Shelf.</summary>
 public sealed record TripItemResponse(Guid Id, string Text, DateTimeOffset? CheckedAt, Person? CheckedBy, Guid? ProductId);
 
-/// <summary><see cref="Source"/> is null for a trip closed on the list and <c>lidl_plus</c> for one made from a receipt, which also has its <see cref="Total"/>.</summary>
-public sealed record TripResponse(Guid Id, DateTimeOffset ClosedAt, string? Source, decimal? Total, IReadOnlyList<TripItemResponse> Items);
+/// <summary>A line found unavailable on the trip; <see cref="Store"/> is the shop it was not available at, null when none was known.</summary>
+public sealed record UnavailableItemResponse(Guid Id, string Text, DateTimeOffset MarkedAt, Person? MarkedBy, string? Store);
+
+/// <summary>
+/// <see cref="Source"/> is null for a trip closed on the list and <c>lidl_plus</c> for one made from a receipt, which also has its <see cref="Total"/>.
+/// <see cref="Unavailable"/> lists what was marked unavailable on the trip; a receipt has none of its own.
+/// </summary>
+public sealed record TripResponse(
+    Guid Id,
+    DateTimeOffset ClosedAt,
+    string? Source,
+    decimal? Total,
+    IReadOnlyList<TripItemResponse> Items,
+    IReadOnlyList<UnavailableItemResponse> Unavailable);
 
 /// <summary>Done shopping and the history of closed trips. A trip is a copy of the ticked items, filed on the day it was closed.</summary>
 public static class TripEndpoints
@@ -37,19 +49,30 @@ public static class TripEndpoints
                 i.TripId,
                 Item = new TripItemResponse(i.Id, i.Text, i.CheckedAt, c == null ? null : new Person(c.Id, c.DisplayName), i.ProductId),
             }).ToListAsync(ct);
+        var unavailable = (await (
+            from u in db.UnavailableItems.AsNoTracking().Where(u => tripIds.Contains(u.TripId))
+            join m in db.Users on u.MarkedByUserId equals m.Id into markers
+            from m in markers.DefaultIfEmpty()
+            select new { u.TripId, u.Id, u.Text, u.MarkedAt, MarkedBy = m == null ? null : new Person(m.Id, m.DisplayName), u.Store }).ToListAsync(ct))
+            .Select(u => (u.TripId, Item: new UnavailableItemResponse(u.Id, u.Text, u.MarkedAt, u.MarkedBy, u.Store?.Slug())))
+            .ToList();
         return trips.Select(trip => new TripResponse(
             trip.Id,
             trip.ClosedAt!.Value,
             trip.Source,
             trip.Total,
             rows.Where(r => r.TripId == trip.Id).Select(r => r.Item)
-                .OrderBy(i => i.CheckedAt).ThenBy(i => i.Text, StringComparer.Ordinal).ToList())).ToList();
+                .OrderBy(i => i.CheckedAt).ThenBy(i => i.Text, StringComparer.Ordinal).ToList(),
+            unavailable.Where(u => u.TripId == trip.Id).Select(u => u.Item)
+                .OrderBy(i => i.MarkedAt).ThenBy(i => i.Text, StringComparer.Ordinal).ToList())).ToList();
     }
 
     /// <summary>
     /// Closes the open trip: the items ticked since the last one are in it already (each tick recorded one), so closing dates it,
     /// takes the ticked items off the list and starts nothing new; the next tick opens the next trip. What is not ticked stays for
-    /// the next shop (AnyList and OurGroceries do the same). One transaction: the trip is closed exactly when the items left the list.
+    /// the next shop (AnyList and OurGroceries do the same), and that includes the lines marked unavailable: their records stay with
+    /// the trip and the lines are to buy again. A trip with only unavailable lines closes too, so a visit that found nothing is kept.
+    /// One transaction: the trip is closed exactly when the items left the list.
     /// </summary>
     private static async Task<IResult> CloseTrip(AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
@@ -57,7 +80,8 @@ public static class TripEndpoints
         await OpenTrips.LockAsync(db, ct);
 
         var ticked = await db.ListItems.Where(i => i.IsChecked).OrderBy(i => i.CheckedAt).ToListAsync(ct);
-        if (ticked.Count == 0)
+        var missed = await db.UnavailableItems.AnyAsync(u => db.Trips.Any(t => t.Id == u.TripId && t.ClosedAt == null), ct);
+        if (ticked.Count == 0 && !missed)
         {
             return Results.Json(new { error = "nothing_ticked", message = "Tick what you bought first." }, statusCode: 409);
         }
@@ -84,6 +108,7 @@ public static class TripEndpoints
         }));
         trip.ClosedAt = clock.GetUtcNow();
         await db.SaveChangesAsync(ct);
+        await db.UnavailableItems.Where(u => u.TripId == trip.Id).ExecuteUpdateAsync(s => s.SetProperty(u => u.ListItemId, (Guid?)null), ct);
 
         // Someone un-ticking an item behind the lock (nothing does today) makes the delete touch fewer rows than were filed.
         // Then nothing is closed: the trip rolls back and the caller re-reads the list.

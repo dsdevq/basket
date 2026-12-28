@@ -54,7 +54,22 @@ export class ListApi {
     );
   }
 
-  /** Files the ticked items as a trip in the history and takes them off the list. */
+  /**
+   * Marks a line unavailable on this trip, keeping it on the list; `store` is the shop it was not at, or null to let the server
+   * take the line's pick, else the plan's shop. Marking a marked line again changes only its shop.
+   */
+  public markUnavailable(id: string, store: StoreId | null): Promise<ListItem> {
+    return firstValueFrom(
+      this.http.put<ListItem>(`/api/list/items/${id}/unavailable`, {store}, DIRECT)
+    );
+  }
+
+  /** Puts an unavailable line back with what is still to buy. */
+  public clearUnavailable(id: string): Promise<ListItem> {
+    return firstValueFrom(this.http.delete<ListItem>(`/api/list/items/${id}/unavailable`, DIRECT));
+  }
+
+  /** Files the ticked items, and the lines marked unavailable, as a trip in the history and takes the ticked ones off the list. */
   public close(): Promise<unknown> {
     return firstValueFrom(this.http.post('/api/list/close', {}, DIRECT));
   }

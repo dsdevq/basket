@@ -15,18 +15,23 @@ const ITEMS: {
   productId?: string;
   store?: string;
   boughtStore?: string;
+  unavailableStore?: string;
 }[] = [
   {text: 'Milk', checked: false},
   {text: 'Bread', checked: false},
   {text: 'Apples', checked: false},
   {text: 'Rice', checked: true, boughtStore: 'lidl'},
   {text: 'Whole milk 2L', checked: false, productId: 'p1', store: 'aldi'},
+  // Not on the shelf at Lidl this trip: the list sets it aside in its own section.
+  {text: 'Oat milk', checked: false, unavailableStore: 'lidl'},
 ].map((item, i) => ({
   id: `item-${i}`,
   ...item,
   productId: item.productId ?? null,
   store: item.store ?? null,
   boughtStore: item.boughtStore ?? null,
+  unavailable: item.unavailableStore !== undefined,
+  unavailableStore: item.unavailableStore ?? null,
   quantity: null,
   note: null,
   imageUrl: null,
@@ -45,10 +50,23 @@ const TRIPS = {
         {text: 'Sourdough bread', by: 'Anna'},
         {text: 'Bananas', by: 'Ben'},
       ],
+      unavailable: [{text: 'Oat milk', store: 'lidl'}],
     },
-    {id: 'trip-1', closedAt: '2026-10-29T12:00:00Z', items: [{text: 'Rice', by: 'Ben'}]},
+    {
+      id: 'trip-1',
+      closedAt: '2026-10-29T12:00:00Z',
+      items: [{text: 'Rice', by: 'Ben'}],
+      unavailable: [],
+    },
   ].map(trip => ({
     ...trip,
+    unavailable: trip.unavailable.map((item, i) => ({
+      id: `${trip.id}-unavailable-${i}`,
+      text: item.text,
+      markedAt: trip.closedAt,
+      markedBy: {id: 'u1', name: 'Anna'},
+      store: item.store,
+    })),
     items: trip.items.map((item, i) => ({
       id: `${trip.id}-item-${i}`,
       text: item.text,
@@ -161,17 +179,17 @@ export const PRODUCTS = {
     {
       id: 'p2',
       name: 'Brennans sliced pan 800g',
-      stores: [
-        entry('lidl', {}),
-        entry('aldi', null),
-      ],
+      stores: [entry('lidl', {}), entry('aldi', null)],
     },
     {
       id: 'p3',
       name: 'Kerrygold butter 227g',
       stores: [
         entry('lidl', null),
-        entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({state: 'unavailable', inStock: false})}),
+        entry('aldi', {
+          imageUrl: PHOTO('#fff1c2'),
+          price: price({state: 'unavailable', inStock: false}),
+        }),
       ],
     },
     {

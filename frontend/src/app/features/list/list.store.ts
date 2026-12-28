@@ -27,6 +27,7 @@ const MESSAGES = {
   link: 'Could not link that line. Try again.',
   boughtAt: 'Could not change the shop. It is back as it was.',
   details: 'Could not save the quantity and note. They are back as they were.',
+  unavailable: 'Could not mark that item. It is back as it was.',
   remove: 'Could not delete that item.',
   offline: (savedAt: string) =>
     `No signal. Showing the list as it was on ${new Date(savedAt).toLocaleString(culture(), {
@@ -56,7 +57,11 @@ export const ListStore = signalStore(
   {providedIn: 'root'},
   withState<ListState>({items: [], status: 'loading', adding: false, closing: false, queued: []}),
   withComputed(({items}) => ({
+    /** Every line not ticked, the unavailable ones too: what is on the list, as the Shelf and the habits read it. */
     toBuy: computed(() => items().filter(item => !item.checked)),
+    /** What is still to look for in the shop: not ticked and not marked unavailable. */
+    available: computed(() => items().filter(item => !item.checked && !item.unavailable)),
+    unavailable: computed(() => items().filter(item => !item.checked && item.unavailable)),
     done: computed(() => items().filter(item => item.checked)),
   })),
   withComputed(({queued}) => ({
@@ -121,6 +126,10 @@ export const ListStore = signalStore(
             return api.setBoughtAt(edit.id, edit.store);
           case 'details':
             return api.setDetails(edit.id, edit.quantity, edit.note);
+          case 'unavailable':
+            return edit.unavailable
+              ? api.markUnavailable(edit.id, edit.store)
+              : api.clearUnavailable(edit.id);
           case 'remove':
             return api.remove(edit.id).then(() => undefined);
         }
@@ -298,6 +307,8 @@ export const ListStore = signalStore(
                   boughtStore: null,
                   quantity: null,
                   note: null,
+                  unavailable: false,
+                  unavailableStore: null,
                 },
               ]);
             }
@@ -351,6 +362,9 @@ export const ListStore = signalStore(
             checkedBy: checked && me ? {id: me.id, name: me.displayName} : null,
             // The server records the shop at the tick (the pick, else the plan's); until it answers, show the pick.
             boughtStore: checked ? (item.boughtStore ?? item.store) : null,
+            // A ticked line was found after all, so the server drops its unavailable mark.
+            unavailable: checked ? false : item.unavailable,
+            unavailableStore: checked ? null : item.unavailableStore,
           };
           replace(optimistic);
           try {
@@ -432,8 +446,42 @@ export const ListStore = signalStore(
         },
 
         /**
+         * Marks a line unavailable on this trip (`unavailable` true), or puts it back with what is to buy. `shop` is the shop it was
+         * not at; null lets the server take the line's pick, else the plan's shop. Shown at once, kept for later with no signal, and
+         * put back if the server refuses.
+         */
+        async setUnavailable(
+          item: ListItem,
+          unavailable: boolean,
+          shop: StoreId | null = null
+        ): Promise<boolean> {
+          replace({
+            ...item,
+            unavailable,
+            unavailableStore: unavailable ? (shop ?? item.unavailableStore ?? item.store) : null,
+          });
+          try {
+            const {item: answer} = await submit({
+              kind: 'unavailable',
+              id: item.id,
+              unavailable,
+              store: unavailable ? shop : null,
+            });
+            if (answer) {
+              replace(answer);
+            }
+            return true;
+          } catch {
+            replace(item);
+            toast.error(MESSAGES.unavailable);
+            return false;
+          }
+        },
+
+        /**
          * Done shopping: the server files the ticked items as a trip and takes them off the list. The list is
-         * emptied here only after it said yes, then re-read, so what stays is what the server kept.
+         * emptied here only after it said yes, then re-read, so what stays is what the server kept. The lines marked unavailable
+         * stay too, to buy again: their marks went into the trip.
          */
         async closeTrip(): Promise<boolean> {
           if (store.closing()) {
@@ -454,7 +502,14 @@ export const ListStore = signalStore(
               return false;
             }
             await api.close();
-            setItems(store.items().filter(item => !item.checked));
+            setItems(
+              store
+                .items()
+                .filter(item => !item.checked)
+                .map(item =>
+                  item.unavailable ? {...item, unavailable: false, unavailableStore: null} : item
+                )
+            );
             toast.success('Trip saved to History');
             void load(true);
             return true;

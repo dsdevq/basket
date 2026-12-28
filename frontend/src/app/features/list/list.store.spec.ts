@@ -24,6 +24,8 @@ function item(id: string, over: Partial<ListItem> = {}): ListItem {
     boughtStore: null,
     quantity: null,
     note: null,
+    unavailable: false,
+    unavailableStore: null,
     ...over,
   };
 }
@@ -262,6 +264,84 @@ describe('ListStore', () => {
     expect(setDetails).toHaveBeenCalledTimes(2);
   });
 
+  // The owner's ask: in the shop, a line that is not on the shelf is marked unavailable instead of deleted, and stays on the list.
+  describe('unavailable', () => {
+    it('sets a line aside at once, at the shop it was picked from, and keeps the server answer', async () => {
+      const picked = item('a', {productId: 'milk', store: 'aldi'});
+      let resolve!: (value: ListItem) => void;
+      const markUnavailable = vi.fn().mockReturnValue(new Promise<ListItem>(r => (resolve = r)));
+      const {store} = setup({
+        items: vi.fn().mockResolvedValue([picked, item('b')]),
+        markUnavailable,
+      });
+      await store.load();
+
+      const pending = store.setUnavailable(picked, true);
+      expect(store.unavailable().map(i => [i.id, i.unavailableStore])).toEqual([['a', 'aldi']]);
+      expect(store.available().map(i => i.id)).toEqual(['b']);
+      expect(store.toBuy().map(i => i.id)).toEqual(['a', 'b']);
+      resolve({...picked, unavailable: true, unavailableStore: 'lidl'});
+
+      expect(await pending).toBe(true);
+      expect(markUnavailable).toHaveBeenCalledWith('a', null);
+      expect(store.items()[0]).toMatchObject({unavailable: true, unavailableStore: 'lidl'});
+    });
+
+    it('puts the line back and says so when the mark is refused', async () => {
+      const line = item('a');
+      const {store, toast} = setup({
+        items: vi.fn().mockResolvedValue([line]),
+        markUnavailable: vi.fn().mockRejectedValue({status: 409}),
+      });
+      await store.load();
+
+      expect(await store.setUnavailable(line, true, 'aldi')).toBe(false);
+
+      expect(store.items()[0]).toMatchObject({unavailable: false, unavailableStore: null});
+      expect(toast.error).toHaveBeenCalledWith('Could not mark that item. It is back as it was.');
+    });
+
+    it('keeps a mark made with no signal and sends it when the signal is back', async () => {
+      const line = item('a');
+      const markUnavailable = vi
+        .fn()
+        .mockRejectedValueOnce({status: 0})
+        .mockResolvedValue({...line, unavailable: true, unavailableStore: 'lidl'});
+      const {store} = setup({items: vi.fn().mockResolvedValue([line]), markUnavailable});
+      await store.load();
+
+      expect(await store.setUnavailable(line, true, 'lidl')).toBe(true);
+      expect(store.waiting()).toBe(1);
+      expect(store.unavailable().map(i => i.id)).toEqual(['a']);
+
+      await store.load(true);
+      expect(store.waiting()).toBe(0);
+      expect(markUnavailable).toHaveBeenLastCalledWith('a', 'lidl');
+    });
+
+    it('puts a line back with what is to buy, and a tick clears the mark at once', async () => {
+      const marked = item('a', {unavailable: true, unavailableStore: 'lidl'});
+      const other = item('b', {unavailable: true, unavailableStore: 'lidl'});
+      const never = new Promise<ListItem>(() => undefined);
+      const clearUnavailable = vi.fn().mockReturnValue(never);
+      const {store} = setup({
+        items: vi.fn().mockResolvedValue([marked, other]),
+        clearUnavailable,
+        setChecked: vi.fn().mockReturnValue(never),
+      });
+      await store.load();
+
+      void store.setUnavailable(marked, false);
+      void store.toggle(other, true);
+
+      expect(store.items()).toMatchObject([
+        {id: 'a', unavailable: false, unavailableStore: null},
+        {id: 'b', checked: true, unavailable: false, unavailableStore: null},
+      ]);
+      await vi.waitFor(() => expect(clearUnavailable).toHaveBeenCalledWith('a'));
+    });
+  });
+
   it('ignores a refresh that was read before a tick landed', async () => {
     const original = item('a');
     const ticked = {...original, checked: true, checkedAt: '2026-11-03T10:05:00Z', checkedBy: ME};
@@ -405,6 +485,23 @@ describe('ListStore', () => {
       const next = setup({items: vi.fn().mockRejectedValue({status: 0})});
       await next.store.load();
       expect(next.store.items()).toEqual([]);
+    });
+
+    it('keeps the unavailable lines on the list, to buy again, once the trip is filed', async () => {
+      const items = vi
+        .fn()
+        .mockResolvedValueOnce([
+          item('a', {unavailable: true, unavailableStore: 'lidl'}),
+          item('b', {checked: true}),
+        ])
+        .mockRejectedValue({status: 0});
+      const {store} = setup({items, close: vi.fn().mockResolvedValue({})});
+      await store.load();
+
+      await store.closeTrip();
+
+      expect(store.items()).toMatchObject([{id: 'a', unavailable: false, unavailableStore: null}]);
+      expect(store.available().map(i => i.id)).toEqual(['a']);
     });
 
     it('leaves the list as it was when the server refuses', async () => {

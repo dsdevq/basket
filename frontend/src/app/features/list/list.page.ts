@@ -117,9 +117,9 @@ const SUGGESTIONS_SHOWN = 4;
             />
           </cmn-list-section>
         }
-        @if (store.toBuy().length) {
-          <cmn-list-section [heading]="'To buy · ' + store.toBuy().length" card>
-            @for (item of store.toBuy(); track item.id) {
+        @if (store.available().length) {
+          <cmn-list-section [heading]="'To buy · ' + store.available().length" card>
+            @for (item of store.available(); track item.id) {
               <ng-container
                 [ngTemplateOutlet]="row"
                 [ngTemplateOutletContext]="{$implicit: item}"
@@ -145,16 +145,26 @@ const SUGGESTIONS_SHOWN = 4;
             }
           </cmn-list-section>
         }
+        @if (store.unavailable().length) {
+          <cmn-list-section
+            [heading]="'Unavailable · ' + store.unavailable().length"
+            card
+            data-testid="unavailable"
+          >
+            @if (!store.done().length) {
+              <ng-container [ngTemplateOutlet]="doneShopping" />
+            }
+            @for (item of store.unavailable(); track item.id) {
+              <ng-container
+                [ngTemplateOutlet]="row"
+                [ngTemplateOutletContext]="{$implicit: item}"
+              />
+            }
+          </cmn-list-section>
+        }
         @if (store.done().length) {
           <cmn-list-section [heading]="'Ticked · ' + store.done().length" card>
-            <cmn-button
-              [loading]="store.closing()"
-              (clicked)="finish()"
-              cmnListSectionAside
-              variant="primary"
-              icon="CheckCheck"
-              >Done shopping</cmn-button
-            >
+            <ng-container [ngTemplateOutlet]="doneShopping" />
             @for (item of store.done(); track item.id) {
               <ng-container
                 [ngTemplateOutlet]="row"
@@ -195,11 +205,23 @@ const SUGGESTIONS_SHOWN = 4;
       </bk-composer-bar>
     </cmn-page>
 
+    <!-- On the Ticked section, else on Unavailable: a trip that found nothing is closed too. -->
+    <ng-template #doneShopping>
+      <cmn-button
+        [loading]="store.closing()"
+        (clicked)="finish()"
+        cmnListSectionAside
+        variant="primary"
+        icon="CheckCheck"
+        >Done shopping</cmn-button
+      >
+    </ng-template>
+
     <ng-template #row let-item>
       <cmn-list-item-row
         [label]="item.text"
         [sublabel]="sublabel(item)"
-        [dimmed]="item.checked"
+        [dimmed]="item.checked || item.unavailable"
         [swipeLeading]="{
           label: item.checked ? 'Untick' : 'Tick',
           icon: item.checked ? 'Undo' : 'Check',
@@ -411,9 +433,16 @@ export class ListPage implements OnInit {
     void this.store.addProduct(productId, null);
   }
 
-  /** The shop chip of a row: where a ticked line was bought, else the shop an open line was picked from. */
+  /**
+   * The shop chip of a row: where a ticked line was bought, where an unavailable one was not found, else the shop an open line was
+   * picked from.
+   */
   protected shop(item: ListItem): string | null {
-    const store: StoreId | null = item.checked ? item.boughtStore : item.store;
+    const store: StoreId | null = item.checked
+      ? item.boughtStore
+      : item.unavailable
+        ? item.unavailableStore
+        : item.store;
     return store ? shopName(store) : null;
   }
 
@@ -430,17 +459,15 @@ export class ListPage implements OnInit {
     void this.store.remove(item);
   }
 
-  /** Done shopping: after a confirm, the ticked items become a trip in the history and the list starts clean. */
+  /**
+   * Done shopping: after a confirm, the ticked items, and the lines marked unavailable, become a trip in the history. The ticked
+   * items leave the list; the rest stay, the unavailable ones to buy again.
+   */
   protected async finish(): Promise<void> {
-    const ticked = this.store.done().length;
-    const left = this.store.toBuy().length;
     const confirmed = await firstValueFrom(
       this.dialog.confirm({
         title: 'Done shopping?',
-        message:
-          (ticked === 1 ? '1 ticked item goes' : `${ticked} ticked items go`) +
-          ' to History' +
-          (left ? `. The ${left} not ticked stay on the list.` : '. The list will be empty.'),
+        message: this.closingMessage(),
         confirmLabel: 'Done shopping',
       }),
       {defaultValue: false}
@@ -450,6 +477,22 @@ export class ListPage implements OnInit {
         void this.habits.load();
       }
     }
+  }
+
+  /** What Done shopping files and what stays, in the confirm's words. */
+  private closingMessage(): string {
+    const ticked = this.store.done().length;
+    const unavailable = this.store.unavailable().length;
+    const left = this.store.toBuy().length;
+    const filed = [
+      ...(ticked ? [ticked === 1 ? '1 ticked item' : `${ticked} ticked items`] : []),
+      ...(unavailable ? [`${unavailable} marked unavailable`] : []),
+    ].join(' and ');
+    const goes = ticked + unavailable === 1 ? 'goes' : 'go';
+    return (
+      `${filed} ${goes} to History` +
+      (left ? `. The ${left} not ticked stay on the list.` : '. The list will be empty.')
+    );
   }
 
   protected async more(item: ListItem): Promise<void> {
@@ -463,6 +506,27 @@ export class ListPage implements OnInit {
       this.remove(item);
     } else if (action === 'link') {
       this.link(item);
+    } else if (action === 'unavailable') {
+      void this.markUnavailable(item);
+    } else if (action === 'available') {
+      void this.store.setUnavailable(item, false);
+    }
+  }
+
+  /** Sets the line aside as unavailable here, with Undo: in the shop a mis-tap is easy and the row moves out of sight. */
+  private async markUnavailable(item: ListItem): Promise<void> {
+    if (await this.store.setUnavailable(item, true)) {
+      this.toast.info(`${item.text} marked unavailable`, {
+        action: {
+          label: 'Undo',
+          run: () => {
+            const now = this.store.items().find(line => line.id === item.id);
+            if (now?.unavailable) {
+              void this.store.setUnavailable(now, false);
+            }
+          },
+        },
+      });
     }
   }
 

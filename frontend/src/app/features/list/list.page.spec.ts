@@ -45,6 +45,8 @@ function item(id: string, text: string, over: Partial<ListItem> = {}): ListItem 
     boughtStore: null,
     quantity: null,
     note: null,
+    unavailable: false,
+    unavailableStore: null,
     ...over,
   };
 }
@@ -58,6 +60,8 @@ interface Harness {
     remove: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
     addProduct: ReturnType<typeof vi.fn>;
+    markUnavailable: ReturnType<typeof vi.fn>;
+    clearUnavailable: ReturnType<typeof vi.fn>;
   };
   readonly habitsApi: {all: ReturnType<typeof vi.fn>};
   readonly toast: {info: ReturnType<typeof vi.fn>};
@@ -86,6 +90,8 @@ async function render(
       .mockImplementation((productId: string) =>
         Promise.resolve(item(`new-${productId}`, productId, {productId}))
       ),
+    markUnavailable: vi.fn(),
+    clearUnavailable: vi.fn(),
   };
   const habitsApi = {all: vi.fn().mockResolvedValue(habits)};
   const toast = {error: vi.fn(), info: vi.fn(), success: vi.fn()};
@@ -383,19 +389,89 @@ describe('ListPage', () => {
     expect(host.textContent).not.toContain('Spinach');
   });
 
+  // The owner's ask: in the shop, a line that is not on the shelf is marked unavailable instead of deleted, and stays on the list.
+  describe('Unavailable', () => {
+    const more = (host: HTMLElement, text: string): HTMLButtonElement | undefined =>
+      Array.from(host.querySelectorAll('button')).find(
+        b => b.getAttribute('aria-label') === `More for ${text}`
+      );
+
+    it('sets an unavailable line aside in its own section, with the shop it was not at', async () => {
+      const {host} = await render([
+        item('1', 'Spinach'),
+        item('2', 'Whole milk 2L', {unavailable: true, unavailableStore: 'lidl', store: 'tesco'}),
+      ]);
+
+      const text = host.textContent ?? '';
+      expect(text).toContain('To buy · 1');
+      expect(text).toContain('Unavailable · 1');
+      const aside = host.querySelector('[data-testid="unavailable"]');
+      expect(aside?.textContent).toContain('Whole milk 2L');
+      expect(aside?.textContent).toContain('Lidl');
+      expect(aside?.textContent).not.toContain('Tesco');
+      expect(aside?.textContent).not.toContain('Spinach');
+    });
+
+    it('marks a line unavailable through the item sheet, with Undo that puts it back', async () => {
+      const {fixture, api, drawer, toast, host} = await render([item('1', 'Spinach')]);
+      drawer.open.mockReturnValue({afterClosed: () => of('unavailable')});
+      api.markUnavailable.mockResolvedValue(
+        item('1', 'Spinach', {unavailable: true, unavailableStore: 'aldi'})
+      );
+      api.clearUnavailable.mockResolvedValue(item('1', 'Spinach'));
+
+      more(host, 'Spinach')?.click();
+      await settle(fixture);
+      await settle(fixture);
+
+      expect(api.markUnavailable).toHaveBeenCalledWith('1', null);
+      expect(api.remove).not.toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="unavailable"]')?.textContent).toContain('Aldi');
+      expect(toast.info).toHaveBeenCalledWith('Spinach marked unavailable', expect.anything());
+      const undo = (toast.info.mock.calls[0][1] as {action: {run: () => void}}).action;
+      undo.run();
+      await settle(fixture);
+      expect(api.clearUnavailable).toHaveBeenCalledWith('1');
+      expect(host.querySelector('[data-testid="unavailable"]')).toBeNull();
+      expect(host.textContent).toContain('To buy · 1');
+    });
+
+    it('puts a line back with what is to buy through the item sheet', async () => {
+      const {fixture, api, drawer, host} = await render([
+        item('1', 'Spinach', {unavailable: true, unavailableStore: null}),
+      ]);
+      drawer.open.mockReturnValue({afterClosed: () => of('available')});
+      api.clearUnavailable.mockResolvedValue(item('1', 'Spinach'));
+
+      more(host, 'Spinach')?.click();
+      await settle(fixture);
+
+      expect(api.clearUnavailable).toHaveBeenCalledWith('1');
+      expect(host.textContent).toContain('To buy · 1');
+    });
+  });
+
   describe('Done shopping', () => {
     const button = (host: HTMLElement): HTMLButtonElement | undefined =>
       Array.from(host.querySelectorAll('button')).find(b =>
         b.textContent?.includes('Done shopping')
       );
 
-    it('is offered only when something is ticked', async () => {
+    it('is offered once something is ticked', async () => {
       const none = await render([item('1', 'Spinach')]);
       expect(button(none.host)).toBeUndefined();
       TestBed.resetTestingModule();
 
       const some = await render([item('1', 'Spinach'), item('2', 'Butter', {checked: true})]);
       expect(button(some.host)).toBeDefined();
+    });
+
+    it('is offered on the Unavailable section when nothing is ticked, so a trip that found nothing closes', async () => {
+      const {host} = await render([item('1', 'Spinach', {unavailable: true})]);
+
+      expect(host.querySelector('[data-testid="unavailable"]')?.textContent).toContain(
+        'Done shopping'
+      );
     });
 
     it('files the trip after the confirm and leaves the list empty when everything was ticked', async () => {
@@ -438,6 +514,21 @@ describe('ListPage', () => {
 
       expect(dialog.confirm.mock.calls[0][0].message).toContain(
         '1 ticked item goes to History. The 1 not ticked stay on the list.'
+      );
+    });
+
+    it('says the unavailable lines go to History and stay on the list', async () => {
+      const {fixture, dialog, host} = await render([
+        item('1', 'Spinach'),
+        item('2', 'Whole milk 2L', {unavailable: true}),
+        item('3', 'Butter', {checked: true}),
+      ]);
+
+      button(host)?.click();
+      await settle(fixture);
+
+      expect(dialog.confirm.mock.calls[0][0].message).toBe(
+        '1 ticked item and 1 marked unavailable go to History. The 2 not ticked stay on the list.'
       );
     });
 

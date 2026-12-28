@@ -10,14 +10,16 @@ import {
   SkeletonComponent,
 } from '@lifekit-hq/ui';
 
+import {shopName} from '../../core/region/region';
 import {money} from '../prices/price-format';
-import type {Trip, TripItem} from './history.model';
+import type {Trip, TripItem, UnavailableItem} from './history.model';
 import {HistoryStore} from './history.store';
 
 /**
  * Past shopping trips, newest first (AnyList and OurGroceries keep the same history): the day each was closed, what
- * was bought and who ticked it. "Same as last time" puts a trip's items back on the list. A typed one-off offers
- * "Add to shelf", the way Bring! lets a custom item you typed be saved into your own catalogue once you have it.
+ * was bought and who ticked it, then what was marked unavailable and where. "Same as last time" puts a trip's bought items
+ * back on the list. A typed one-off offers "Add to shelf", the way Bring! lets a custom item you typed be saved into your own
+ * catalogue once you have it.
  */
 @Component({
   selector: 'bk-history-page',
@@ -79,17 +81,27 @@ import {HistoryStore} from './history.store';
                   }
                 </cmn-list-item-row>
               }
-              <div class="p-cmn-3">
-                <cmn-button
-                  [loading]="store.reloading() === trip.id"
-                  [disabled]="!!store.reloading()"
-                  (clicked)="reload(trip)"
-                  class="block [&_button]:w-full"
-                  variant="secondary"
-                  icon="RotateCcw"
-                  >Same as last time</cmn-button
-                >
-              </div>
+              @for (item of trip.unavailable; track item.id) {
+                <cmn-list-item-row
+                  [label]="item.text"
+                  [sublabel]="unavailableAt(item)"
+                  [dimmed]="true"
+                  class="[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal [&_.truncate]:break-words"
+                />
+              }
+              @if (trip.items.length) {
+                <div class="p-cmn-3">
+                  <cmn-button
+                    [loading]="store.reloading() === trip.id"
+                    [disabled]="!!store.reloading()"
+                    (clicked)="reload(trip)"
+                    class="block [&_button]:w-full"
+                    variant="secondary"
+                    icon="RotateCcw"
+                    >Same as last time</cmn-button
+                  >
+                </div>
+              }
             </cmn-list-section>
           }
           @if (store.hasMore()) {
@@ -125,8 +137,18 @@ export class HistoryPage implements OnInit {
     void this.router.navigate(['/prices'], {queryParams: {add: item.text}});
   }
 
+  /** "3 items", then "1 unavailable" when something was marked unavailable; a trip that bought nothing names only that. */
   protected count(trip: Trip): string {
-    return trip.items.length === 1 ? '1 item' : `${trip.items.length} items`;
+    const bought = trip.items.length === 1 ? '1 item' : `${trip.items.length} items`;
+    const unavailable = trip.unavailable.length ? [`${trip.unavailable.length} unavailable`] : [];
+    return (trip.items.length || !unavailable.length ? [bought, ...unavailable] : unavailable).join(
+      ' · '
+    );
+  }
+
+  /** The shop it was not on the shelf at, when one was known. */
+  protected unavailableAt(item: UnavailableItem): string {
+    return item.store ? `Unavailable at ${shopName(item.store)}` : 'Unavailable';
   }
 
   /** " · Lidl Plus €12.34" for a trip made from a receipt, nothing for one closed on the list. */

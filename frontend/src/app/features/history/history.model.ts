@@ -1,4 +1,5 @@
 import type {Person} from '../list/list.model';
+import type {StoreId} from '../prices/prices.model';
 
 export interface TripItem {
   readonly id: string;
@@ -10,6 +11,17 @@ export interface TripItem {
   readonly productId: string | null;
 }
 
+/** A line marked unavailable on the trip: not on the shelf at the shop. */
+export interface UnavailableItem {
+  readonly id: string;
+  readonly text: string;
+  readonly markedAt: string;
+  /** Who marked it; null once that person's account is gone. */
+  readonly markedBy: Person | null;
+  /** The shop it was not available at; null when none was known. */
+  readonly store: StoreId | null;
+}
+
 /** A shopping trip closed with "Done shopping". */
 export interface Trip {
   readonly id: string;
@@ -19,6 +31,8 @@ export interface Trip {
   /** What the receipt came to; null for a trip closed on the list, which keeps no prices. */
   readonly total: number | null;
   readonly items: readonly TripItem[];
+  /** What was marked unavailable on the trip; a receipt brings none of its own. */
+  readonly unavailable: readonly UnavailableItem[];
 }
 
 export interface TripPage {

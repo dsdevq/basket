@@ -28,6 +28,13 @@ export interface ListItem {
   readonly quantity: number | null;
   /** A free-text note on the line ("the green ones"); null when there is none. */
   readonly note: string | null;
+  /**
+   * Marked unavailable on this trip (not on the shelf at the shop): still on the list, set aside from what is to buy until Done
+   * shopping files the mark into History. Never true for a ticked line.
+   */
+  readonly unavailable: boolean;
+  /** The shop it was not available at: the pick, else the plan's shop, until the person changes it. Null when none was known. */
+  readonly unavailableStore: StoreId | null;
 }
 
 /** The most packs of one line, as the server accepts. */
