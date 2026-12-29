@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {ITEMS, TRIPS} from './list-fixtures';
+import {routeListData} from './list-fixtures';
 
 // The app as the screen specs see it: one API mock per signed-in or guest visitor, and the list of
 // routed pages. The screen check, the baselines and the route scan all read it, so a new page is
@@ -897,8 +897,7 @@ export interface Route {
 
 export async function signedIn(page: Page): Promise<void> {
   await page.route('**/api/session', r => r.fulfill({json: OWNER}));
-  await page.route('**/api/list', r => r.fulfill({json: {items: ITEMS}}));
-  await page.route('**/api/trips', r => r.fulfill({json: TRIPS}));
+  await routeListData(page);
   await page.route('**/api/trips/habits', r => r.fulfill({json: HABITS}));
   await page.route('**/api/products', r => r.fulfill({json: PRODUCTS}));
   await page.route('**/api/alias-proposals', r => r.fulfill({json: {proposals: []}}));
@@ -914,17 +913,6 @@ export async function signedIn(page: Page): Promise<void> {
   // No coupons listed: the coupons block renders nothing, as it does when Lidl cannot be asked.
   await page.route('**/api/lidl-plus/coupons', r =>
     r.fulfill({json: {state: 'connected', fresh: true, coupons: [], activated: 0, refused: 0}})
-  );
-  // English on and Ukrainian off, as a household that never chose a pack.
-  await page.route('**/api/household-settings', r =>
-    r.fulfill({
-      json: {
-        packs: [
-          {id: 'en', name: 'English', enabled: true},
-          {id: 'uk', name: 'Ukrainian', enabled: false},
-        ],
-      },
-    })
   );
   // The account's appearance: nothing saved yet, so every screen follows the system.
   await page.route('**/api/me/preferences', r =>

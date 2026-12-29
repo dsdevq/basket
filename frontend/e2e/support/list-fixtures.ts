@@ -1,3 +1,5 @@
+import type {Page} from '@playwright/test';
+
 // The shopping list and its trip history as the screen specs' mock API serves them to a signed-in visitor.
 
 export const ITEMS: {
@@ -68,3 +70,19 @@ export const TRIPS = {
   })),
   hasMore: false,
 };
+
+// The routes behind the List and Settings screens. The household has chosen no pack beyond English, so Ukrainian is off.
+export async function routeListData(page: Page): Promise<void> {
+  await page.route('**/api/list', r => r.fulfill({json: {items: ITEMS}}));
+  await page.route('**/api/trips', r => r.fulfill({json: TRIPS}));
+  await page.route('**/api/household-settings', r =>
+    r.fulfill({
+      json: {
+        packs: [
+          {id: 'en', name: 'English', enabled: true},
+          {id: 'uk', name: 'Ukrainian', enabled: false},
+        ],
+      },
+    })
+  );
+}
