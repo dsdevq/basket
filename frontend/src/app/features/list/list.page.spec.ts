@@ -1,214 +1,22 @@
-import {signal} from '@angular/core';
-import {type ComponentFixture, TestBed} from '@angular/core/testing';
-import {provideRouter} from '@angular/router';
-import {CmnDialogService, CmnDrawerService, ToastService} from '@lifekit-hq/ui';
-import {NEVER, of} from 'rxjs';
+import {TestBed} from '@angular/core/testing';
+import {of} from 'rxjs';
 
-import {SessionStore} from '../../core/auth/session.store';
 import {setRegion} from '../../core/region/region';
 import {IRELAND} from '../../core/region/region.fixture';
-import {HabitsApi} from '../habits/habits.api';
-import type {Habit} from '../habits/habits.model';
-import {HistoryApi} from '../history/history.api';
-import {PlanApi} from '../plan/plan.api';
 import type {PlanItem} from '../plan/plan.model';
 import {entry, line as planLine, offer} from '../plan/plan-fixtures';
-import {PricesApi} from '../prices/prices.api';
 import type {AliasProposal, Product, ProductStore} from '../prices/prices.model';
-import {GuessSheetComponent} from './guess.sheet';
-import {ListApi} from './list.api';
-import type {ListItem} from './list.model';
-import {ListPage} from './list.page';
-import {WakeLockService} from './wake-lock.service';
-
-const ANNA = {id: 'u2', name: 'Anna'};
-
-/** Lets pending promises finish. `whenStable` would wait for the page's 15-second refresh timer. */
-async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
-  await new Promise(resolve => setTimeout(resolve, 0));
-  fixture.detectChanges();
-  await Promise.resolve();
-  fixture.detectChanges();
-}
-
-/** `cmn-async-state` keeps a shown skeleton up for a moment, so wait until the loading notice is gone. */
-async function loaded(fixture: ComponentFixture<unknown>): Promise<void> {
-  await vi.waitFor(() => {
-    fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('Loading');
-  });
-}
-
-function item(id: string, text: string, over: Partial<ListItem> = {}): ListItem {
-  return {
-    id,
-    text,
-    checked: false,
-    addedAt: '2026-11-03T10:00:00Z',
-    addedBy: ANNA,
-    checkedAt: null,
-    checkedBy: null,
-    productId: null,
-    store: null,
-    imageUrl: null,
-    boughtStore: null,
-    quantity: null,
-    note: null,
-    unavailable: false,
-    unavailableStore: null,
-    ...over,
-  };
-}
-
-interface Harness {
-  readonly fixture: ComponentFixture<ListPage>;
-  readonly api: {
-    items: ReturnType<typeof vi.fn>;
-    add: ReturnType<typeof vi.fn>;
-    setChecked: ReturnType<typeof vi.fn>;
-    remove: ReturnType<typeof vi.fn>;
-    close: ReturnType<typeof vi.fn>;
-    addProduct: ReturnType<typeof vi.fn>;
-    markUnavailable: ReturnType<typeof vi.fn>;
-    clearUnavailable: ReturnType<typeof vi.fn>;
-    linkProduct: ReturnType<typeof vi.fn>;
-    rejectSuggestion: ReturnType<typeof vi.fn>;
-    read: ReturnType<typeof vi.fn>;
-    guessAvailable: ReturnType<typeof vi.fn>;
-    setDetails: ReturnType<typeof vi.fn>;
-  };
-  readonly pricesApi: {rejectAliasProposal: ReturnType<typeof vi.fn>};
-  readonly habitsApi: {all: ReturnType<typeof vi.fn>};
-  readonly toast: {info: ReturnType<typeof vi.fn>};
-  readonly dialog: {confirm: ReturnType<typeof vi.fn>};
-  readonly drawer: {open: ReturnType<typeof vi.fn>};
-  readonly wakeLock: {hold: ReturnType<typeof vi.fn>; release: ReturnType<typeof vi.fn>};
-  readonly host: HTMLElement;
-}
-
-function habit(productId: string, name: string, boughtIn: number, usual = true): Habit {
-  return {productId, name, boughtIn, lastBoughtAt: '2026-11-05T12:00:00Z', usual};
-}
-
-async function render(
-  items: ListItem[],
-  habits: Habit[] = [],
-  products: Product[] = [],
-  proposals: AliasProposal[] = [],
-  guessOn = false,
-  planItems: PlanItem[] = []
-): Promise<Harness> {
-  const api = {
-    items: vi.fn().mockResolvedValue(items),
-    add: vi.fn(),
-    setChecked: vi.fn(),
-    remove: vi.fn().mockResolvedValue(undefined),
-    close: vi.fn().mockResolvedValue({}),
-    addProduct: vi
-      .fn()
-      .mockImplementation((productId: string) =>
-        Promise.resolve(item(`new-${productId}`, productId, {productId}))
-      ),
-    markUnavailable: vi.fn(),
-    clearUnavailable: vi.fn(),
-    linkProduct: vi
-      .fn()
-      .mockImplementation((id: string, productId: string) =>
-        Promise.resolve(item(id, 'linked', {productId}))
-      ),
-    rejectSuggestion: vi.fn().mockResolvedValue(undefined),
-    read: vi.fn().mockResolvedValue({text: '', quantity: null, note: null, matches: []}),
-    guessAvailable: vi.fn().mockResolvedValue(guessOn),
-    setDetails: vi.fn(),
-  };
-  const pricesApi = {
-    all: vi.fn().mockResolvedValue({products, stores: []}),
-    aliasProposals: vi.fn().mockResolvedValue({proposals}),
-    rejectAliasProposal: vi.fn().mockResolvedValue(undefined),
-  };
-  const habitsApi = {all: vi.fn().mockResolvedValue(habits)};
-  const toast = {error: vi.fn(), info: vi.fn(), success: vi.fn()};
-  // The page's own detail drawer opens through this too: a ref that stays open until the page closes it.
-  const drawer = {open: vi.fn().mockReturnValue({afterClosed: () => NEVER, close: vi.fn()})};
-  const wakeLock = {
-    hold: vi.fn().mockResolvedValue(undefined),
-    release: vi.fn().mockResolvedValue(undefined),
-  };
-  const dialog = {confirm: vi.fn().mockReturnValue(of(true))};
-  TestBed.configureTestingModule({
-    providers: [
-      provideRouter([]),
-      {provide: WakeLockService, useValue: wakeLock},
-      {provide: ListApi, useValue: api},
-      {
-        provide: PlanApi,
-        useValue: {
-          get: vi.fn().mockResolvedValue({
-            asOf: '2026-11-05',
-            staleAfterDays: 3,
-            items: planItems,
-            coverage: null,
-          }),
-        },
-      },
-      {
-        provide: HistoryApi,
-        useValue: {trips: vi.fn().mockResolvedValue({trips: [], hasMore: false})},
-      },
-      {provide: HabitsApi, useValue: habitsApi},
-      {provide: CmnDrawerService, useValue: drawer},
-      {provide: CmnDialogService, useValue: dialog},
-      {provide: PricesApi, useValue: pricesApi},
-      {provide: ToastService, useValue: toast},
-      {
-        provide: SessionStore,
-        useValue: {user: signal({id: 'u1', displayName: 'Denys', role: 'owner'})},
-      },
-    ],
-  });
-  const fixture = TestBed.createComponent(ListPage);
-  fixture.detectChanges();
-  await settle(fixture);
-  await loaded(fixture);
-  return {
-    fixture,
-    api,
-    habitsApi,
-    pricesApi,
-    toast,
-    dialog,
-    drawer,
-    wakeLock,
-    host: fixture.nativeElement as HTMLElement,
-  };
-}
-
-function product(id: string, name: string, aliases: string[] = []): Product {
-  return {
-    id,
-    name,
-    stores: [],
-    aliases: aliases.map((text, index) => ({id: `${id}-a${index}`, text})),
-  };
-}
-
-async function typeText(h: Harness, value: string): Promise<void> {
-  const input = h.host.querySelector<HTMLInputElement>('input[aria-label="Add an item"]');
-  if (!input) {
-    throw new Error('No add field');
-  }
-  input.value = value;
-  input.dispatchEvent(new Event('input'));
-  await settle(h.fixture);
-}
-
-function swipeButton(host: HTMLElement, name: string): HTMLButtonElement {
-  const button = host.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`);
-  if (!button) {
-    throw new Error(`No swipe action named "${name}"`);
-  }
-  return button;
-}
+import {
+  ANNA,
+  habit,
+  type Harness,
+  item,
+  product,
+  render,
+  settle,
+  swipeButton,
+  typeText,
+} from './list.page.harness';
 
 describe('ListPage', () => {
   beforeEach(() => setRegion(IRELAND));
@@ -966,68 +774,6 @@ describe('ListPage', () => {
 
       expect(wakeLock.release).toHaveBeenCalled();
       expect(host.querySelector('[data-testid="shop-header"]')).toBeNull();
-    });
-  });
-
-  describe('Guess', () => {
-    const shelf = product('milk', 'Whole Milk');
-    const nothingRead = {text: 'zorbel', quantity: null, note: null, matches: []};
-
-    it('is hidden when the basket has no provider', async () => {
-      const h = await render([item('1', 'zorbel')], [], [shelf]);
-      h.api.read.mockResolvedValue(nothingRead);
-      await typeText(h, 'zorbel');
-
-      expect(h.host.querySelector('button[aria-label="Guess the product for zorbel"]')).toBeNull();
-      expect(h.host.querySelector('[data-testid="offer-guess"]')).toBeNull();
-    });
-
-    it('shows Guess on an unlinked line and opens the sheet for it', async () => {
-      const h = await render([item('1', 'zorbel')], [], [shelf], [], true);
-      h.drawer.open.mockReturnValue({afterClosed: () => of(false)});
-
-      h.host
-        .querySelector<HTMLButtonElement>('button[aria-label="Guess the product for zorbel"]')
-        ?.click();
-      await settle(h.fixture);
-
-      const [component, config] = h.drawer.open.mock.calls[0] as [
-        unknown,
-        {data: {item: ListItem}},
-      ];
-      expect(component).toBe(GuessSheetComponent);
-      expect(config.data.item.id).toBe('1');
-    });
-
-    it('does not show Guess on a linked line or a ticked one', async () => {
-      const h = await render(
-        [item('1', 'Whole Milk', {productId: 'milk'}), item('2', 'zorbel', {checked: true})],
-        [],
-        [shelf],
-        [],
-        true
-      );
-
-      expect(h.host.querySelector('button[aria-label^="Guess the product for"]')).toBeNull();
-    });
-
-    it('offers Add and guess in the add bar when nothing on the Shelf fits, and guesses the new line', async () => {
-      const h = await render([], [], [shelf], [], true);
-      h.api.read.mockResolvedValue(nothingRead);
-      h.api.add.mockResolvedValue(item('9', 'zorbel'));
-      h.drawer.open.mockReturnValue({afterClosed: () => of(false)});
-
-      await typeText(h, 'zorbel');
-      await vi.waitFor(() => {
-        h.fixture.detectChanges();
-        expect(h.host.querySelector('[data-testid="offer-guess"]')).not.toBeNull();
-      });
-      h.host.querySelector<HTMLButtonElement>('[data-testid="offer-guess"] button')?.click();
-      await settle(h.fixture);
-
-      expect(h.api.add).toHaveBeenCalledWith('zorbel');
-      const config = h.drawer.open.mock.calls[0]?.[1] as {data: {item: ListItem}};
-      expect(config.data.item.id).toBe('9');
     });
   });
 });

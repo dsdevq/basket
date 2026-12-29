@@ -163,3 +163,9 @@ export const PLAN_FOR_LIST = {
     },
   ],
 };
+
+/** Runs a route's own mocks, then swaps the plan for one that prices the list's lines. */
+export async function withListPlan(page: Page, base: (page: Page) => Promise<void>): Promise<void> {
+  await base(page);
+  await page.route('**/api/plan', r => r.fulfill({json: PLAN_FOR_LIST}));
+}

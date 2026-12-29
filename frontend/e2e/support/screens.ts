@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {PLAN_FOR_LIST, routeListData} from './list-fixtures';
+import {routeListData, withListPlan} from './list-fixtures';
 
 // The app as the screen specs see it: one API mock per signed-in or guest visitor, and the list of
 // routed pages. The screen check, the baselines and the route scan all read it, so a new page is
@@ -113,17 +113,17 @@ export const PRODUCTS = {
     {
       id: 'p2',
       name: 'Brennans sliced pan 800g',
-      stores: [entry('lidl', {}), entry('aldi', null)],
+      stores: [
+        entry('lidl', {}),
+        entry('aldi', null),
+      ],
     },
     {
       id: 'p3',
       name: 'Kerrygold butter 227g',
       stores: [
         entry('lidl', null),
-        entry('aldi', {
-          imageUrl: PHOTO('#fff1c2'),
-          price: price({state: 'unavailable', inStock: false}),
-        }),
+        entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({state: 'unavailable', inStock: false})}),
       ],
     },
     {
@@ -932,14 +932,7 @@ async function lifekitSignInOn(page: Page): Promise<void> {
 }
 
 export const ROUTES: readonly Route[] = [
-  {
-    name: 'list',
-    path: '/list',
-    setup: async page => {
-      await signedIn(page);
-      await page.route('**/api/plan', r => r.fulfill({json: PLAN_FOR_LIST}));
-    },
-  },
+  {name: 'list', path: '/list', setup: page => withListPlan(page, signedIn)},
   {name: 'history', path: '/history', setup: signedIn},
   {name: 'shelf', path: '/shelf', setup: signedIn},
   {name: 'plan', path: '/plan', setup: signedIn},
