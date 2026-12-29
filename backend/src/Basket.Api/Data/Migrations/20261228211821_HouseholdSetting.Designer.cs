@@ -1187,6 +1187,59 @@ namespace Basket.Api.Data.Migrations
                     b.ToTable("trip_item", (string)null);
                 });
 
+            modelBuilder.Entity("Basket.Api.Data.UnavailableItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ListItemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("list_item_id");
+
+                    b.Property<DateTimeOffset>("MarkedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("marked_at");
+
+                    b.Property<Guid?>("MarkedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("marked_by_user_id");
+
+                    b.Property<Guid?>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<string>("Store")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("store");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("text");
+
+                    b.Property<Guid>("TripId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("trip_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ListItemId")
+                        .IsUnique()
+                        .HasFilter("list_item_id IS NOT NULL");
+
+                    b.HasIndex("MarkedByUserId");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("TripId");
+
+                    b.ToTable("unavailable_item", (string)null);
+                });
+
             modelBuilder.Entity("Basket.Api.Data.UserPreference", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -1530,6 +1583,30 @@ namespace Basket.Api.Data.Migrations
                     b.HasOne("Basket.Api.Data.ListItem", null)
                         .WithMany()
                         .HasForeignKey("ListItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Basket.Api.Data.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Basket.Api.Data.Trip", null)
+                        .WithMany()
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Basket.Api.Data.UnavailableItem", b =>
+                {
+                    b.HasOne("Basket.Api.Data.ListItem", null)
+                        .WithMany()
+                        .HasForeignKey("ListItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Basket.Api.Data.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("MarkedByUserId")
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Basket.Api.Data.Product", null)
