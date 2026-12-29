@@ -45,9 +45,9 @@ export class HouseholdSectionComponent implements OnInit {
   private readonly api = inject(HouseholdApi);
   private readonly toast = inject(ToastService);
 
-  protected readonly regionName = (): string => activeRegion().name;
   protected readonly settings = signal<HouseholdSettings | null>(null);
   protected readonly failed = signal(false);
+  protected readonly regionName = (): string => activeRegion().name;
 
   public ngOnInit(): void {
     this.api.read().then(
