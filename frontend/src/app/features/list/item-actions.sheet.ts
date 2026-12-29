@@ -81,13 +81,12 @@ export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available' | 'yes'
         }
       }
       @if (data.question; as ask) {
-        <div class="flex items-center justify-between gap-cmn-3" data-testid="sheet-is-this">
-          <p class="min-w-0 text-cmn-base font-medium">Is this {{ ask }}?</p>
-          <div class="flex shrink-0 gap-cmn-2">
-            <cmn-button (clicked)="choose('yes')" variant="secondary" icon="Check">Yes</cmn-button>
-            <cmn-button (clicked)="choose('no')" variant="ghost">No</cmn-button>
-          </div>
-        </div>
+        <cmn-list-item-row [label]="'Is this ' + ask + '?'" data-testid="sheet-is-this">
+          <cmn-button (clicked)="choose('yes')" actions variant="secondary" icon="Check"
+            >Yes</cmn-button
+          >
+          <cmn-button (clicked)="choose('no')" actions variant="ghost">No</cmn-button>
+        </cmn-list-item-row>
       }
       <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-cmn-3">
         <cmn-form-field

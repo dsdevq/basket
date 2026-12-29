@@ -464,9 +464,13 @@ export class ListPage implements OnInit {
    */
   protected async addSuggestion(product: Product): Promise<void> {
     const read = this.reads() ? this.reading() : null;
+    const before = new Set(this.store.items().map(item => item.id));
     if (await this.store.addProduct(product.id, null)) {
       this.text.reset('');
-      const line = this.store.toBuy().find(item => item.productId === product.id && !item.store);
+      // A product already waiting answers with its own line; its quantity and note are the household's, not this reading's.
+      const line = this.store
+        .items()
+        .find(item => !before.has(item.id) && item.productId === product.id);
       if (line && read) {
         await this.store.setDetails(line, read.quantity, read.note);
       }

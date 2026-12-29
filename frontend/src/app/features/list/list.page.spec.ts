@@ -745,6 +745,31 @@ describe('ListPage', () => {
       expect(h.api.addProduct).toHaveBeenCalledWith('milk', null);
       expect(h.api.setDetails).toHaveBeenCalledWith('new-milk', 2, '1 л');
     });
+
+    it('leaves the quantity and note of a product already waiting when its suggestion is tapped', async () => {
+      const waiting = item('w1', 'Whole Milk', {productId: 'milk', quantity: 3, note: 'semi'});
+      const h = await render([waiting], [], [milk]);
+      h.api.addProduct.mockResolvedValue(waiting);
+      h.api.read.mockResolvedValue({
+        text: 'молоко',
+        quantity: 1,
+        note: '1 л',
+        matches: [{productId: 'milk', name: 'Whole Milk', kind: 'likely'}],
+      });
+
+      await typeText(h, 'молоко 1 шт 1 л');
+      await vi.waitFor(() => {
+        h.fixture.detectChanges();
+        expect(h.host.querySelector('[data-testid="reading"]')).not.toBeNull();
+      });
+      h.host
+        .querySelector<HTMLElement>('cmn-list-section[heading="On your Shelf"] button')
+        ?.click();
+      await settle(h.fixture);
+
+      expect(h.api.addProduct).toHaveBeenCalledWith('milk', null);
+      expect(h.api.setDetails).not.toHaveBeenCalled();
+    });
   });
 
   describe('To check', () => {
