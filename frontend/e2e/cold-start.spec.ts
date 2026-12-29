@@ -50,6 +50,8 @@ for (const [name, viewport] of [
           held.push(route);
           return undefined;
         });
+        // Read before the app starts, not part of the data this test slows down.
+        await page.route('**/api/errors/reporter', route => route.fulfill({json: {dsn: null}}));
         await page.route('**/api/session', async route => {
           await new Promise(resolve => setTimeout(resolve, SESSION_DELAY_MS));
           await route.fulfill({

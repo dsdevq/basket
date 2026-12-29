@@ -44,6 +44,11 @@ Change a value with `docker/secrets-edit.sh` (decrypts into `$EDITOR`, re-encryp
 To accept the fleet's machine identity, also add `FLEET_AGENT_AUTHORITY` and `FLEET_AGENT_BACKCHANNEL_AUTHORITY` (not
 secrets; `docker/.env.example` and `docs/decisions.md` "Fleet identity" say what each is). Both empty keeps the path off.
 
+Optional error reporting (docs/decisions.md "Error reporting to the shared tracker"): add `BASKET_ERRORS_DSN` and
+`BASKET_BROWSER_ERRORS_DSN` to `docker/.env.sops` with `docker/secrets-edit.sh`, from the tracker project `basket` that
+lifekit-stack's `scripts/errors/add-project.sh basket` creates. Both empty reports nothing. After a deploy,
+`docker exec basket-app dotnet Basket.Api.dll report-test` sends one test exception.
+
 The app joins the external Docker networks `identity-oidc` and `lifekit-shared` (the box Prometheus scrapes
 `/metrics` over the latter). lifekit-stack's deploy creates both; `deploy.sh` does not, and `up` fails if either is missing.
 

@@ -55,14 +55,38 @@ public sealed partial class OriginCheckMiddleware(RequestDelegate next, IOptions
 }
 
 /// <summary>Response headers for a public surface. The CSP is configuration so the theme script's hash can be pinned in it.</summary>
-public sealed class SecurityHeadersMiddleware(RequestDelegate next, IOptions<SecurityOptions> options)
+public sealed class SecurityHeadersMiddleware(RequestDelegate next, IOptions<SecurityOptions> options, IOptions<ErrorReportingOptions> errors)
 {
+    private readonly string _policy = WithConnectOrigin(options.Value.ContentSecurityPolicy, errors.Value.BrowserOrigin);
+
+    /// <summary>The page's own connect-src plus the tracker's origin, so the browser reporter may post there and nowhere else.</summary>
+    public static string WithConnectOrigin(string policy, string? origin)
+    {
+        if (origin is null)
+        {
+            return policy;
+        }
+
+        var directives = policy.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        var index = directives.FindIndex(d => d.StartsWith("connect-src ", StringComparison.Ordinal));
+        if (index < 0)
+        {
+            directives.Add($"connect-src 'self' {origin}");
+        }
+        else
+        {
+            directives[index] += " " + origin;
+        }
+
+        return string.Join("; ", directives);
+    }
+
     public Task InvokeAsync(HttpContext context)
     {
         context.Response.OnStarting(() =>
         {
             var h = context.Response.Headers;
-            h["Content-Security-Policy"] = options.Value.ContentSecurityPolicy;
+            h["Content-Security-Policy"] = _policy;
             h["X-Content-Type-Options"] = "nosniff";
             h["X-Frame-Options"] = "DENY";
             h["Referrer-Policy"] = "no-referrer";

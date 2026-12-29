@@ -37,6 +37,12 @@ services:
       Anthropic__ApiKey: "${ANTHROPIC_API_KEY:-}"
       Guess__Model: "${GUESS_MODEL:-claude-opus-5-5}"
       Guess__DailyCap: "${GUESS_DAILY_CAP:-20}"
+      # Error reporting to the shared tracker (docs/decisions.md "Error reporting"). Both DSNs are deploy secrets and may be
+      # empty: with Errors__Dsn empty nothing is reported. The release is the deployed commit.
+      Errors__Dsn: "${BASKET_ERRORS_DSN:-}"
+      Errors__BrowserDsn: "${BASKET_BROWSER_ERRORS_DSN:-}"
+      Errors__Release: "${IMAGE_TAG}"
+      Errors__Environment: production
       TZ: Europe/Dublin
     volumes:
       - keys:/keys

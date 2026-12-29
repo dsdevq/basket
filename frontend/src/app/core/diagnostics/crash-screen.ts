@@ -5,6 +5,7 @@ import {
   provideEnvironmentInitializer,
 } from '@angular/core';
 import {NavigationEnd, Router} from '@angular/router';
+import {captureException} from '@sentry/angular';
 import {filter, take} from 'rxjs';
 
 /** The id of the fallback panel; `public/boot-guard.js` draws the same one when the bundle never starts. */
@@ -116,8 +117,12 @@ export function installCrashFallback(win: Window): void {
 export class CrashErrorHandler implements ErrorHandler {
   public handleError(error: unknown): void {
     console.error(error);
-    if (!isHttpFailure(error) && !isAppMounted(document)) {
-      showCrashScreen(document, error);
+    if (!isHttpFailure(error)) {
+      // A no-op until provideErrorReporter has started the SDK, which it does only when the server names an address.
+      captureException(error);
+      if (!isAppMounted(document)) {
+        showCrashScreen(document, error);
+      }
     }
   }
 }

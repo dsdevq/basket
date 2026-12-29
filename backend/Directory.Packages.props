@@ -39,6 +39,10 @@
     <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageVersion Include="Serilog.Formatting.Compact" Version="3.0.0" />
 
+    <!-- Error reporting: unhandled exceptions and Error-level logs go to the shared tracker (docs/decisions.md "Error reporting"). -->
+    <PackageVersion Include="Sentry.AspNetCore" Version="7.1.1" />
+    <PackageVersion Include="Sentry.Serilog" Version="7.1.1" />
+
     <!-- OpenTelemetry: metrics only, served as Prometheus text on /metrics (platform contract). Same lines as finance-sentry. -->
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.20.2" />
