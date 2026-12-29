@@ -3130,3 +3130,27 @@ guess, or none. `GET /api/list/guess` says whether a provider is configured.
   A catalogue product that is not on the Shelf is added first through `POST /api/products` (the app does the two steps in turn).
   **None of these** keeps the line as typed. A failed call (502, 504) or a cap (429) leaves the line untouched and shows the reason.
 
+
+## History and the Shelf, rebuilt to the concept (2026-12-29, BASK-52)
+
+- **History leads with the month's spend.** The lead is what this month's receipts at the main shop came to, and how many receipts
+  (`€212.00 spent at Lidl in December, from 5 receipts`). Only receipts count: a trip ticked on the list keeps no prices. The month
+  is the region's time zone's, the shop and the money sign come from the region, and the page loads older pages until it has reached
+  before the month, so the figure never counts half a month.
+- **One row per trip.** Day, shop, item count and where the lines came from, with the total on the right. The sources are
+  *Loyalty receipt*, *Ticked on the list* and *Receipt to come*: a ticked trip under two days old waits for a receipt only in a
+  household where a receipt has already landed, so a household with no loyalty card never sees it. A trip's shop is the one most
+  of its lines were bought at, else the shop whose loyalty scheme filed the receipt.
+- **A trip opens in a pane or a sheet.** On a PC (1280 px and up) History is lifekit-common's list-and-pane page and the trip opens
+  in the pane, with Up and Down moving the choice and Esc closing it; below that, and on a phone, it opens in a sheet. It lists the
+  lines with their prices, then the list lines that were not bought (the ones marked unavailable), then Same as last time.
+- **Receipt lines keep their price.** `trip_item.price` (nullable, additive migration) is what the line came to on the receipt;
+  `GET /api/trips` returns it with each line, and a line ticked on the list takes the price of the receipt that folds into it.
+  Lines filed before this have none and show no price. A line the till scanned twice is one line with both prices added.
+- **The Shelf searches every name.** The search matches the household's own names (aliases), the Shelf name and each shop's own name
+  and title. The chips are *Usually bought*, *<second shop> cheaper* and *All*; the second shop's name comes from the region and a
+  region with one shop has no cheaper chip. A tile is the first saved name (the shop's name when none), the shop's name under a
+  saved one, the main and second shop's current prices with the lower marked (nothing is marked when one is missing or they are
+  equal), and Add or On the list. Two columns on a phone, five from 1280 px.
+- **Add records no shop, except on the cheaper chip.** An Add from All or Usually bought leaves the shop to the plan, as All did
+  before; one from the second shop's cheaper chip records that shop. The shop filter and the Most bought sort were dropped.

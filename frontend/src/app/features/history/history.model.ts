@@ -9,6 +9,10 @@ export interface TripItem {
   readonly checkedBy: Person | null;
   /** The Shelf product the line was picked as; null for a typed one-off, which can be promoted to the Shelf. */
   readonly productId: string | null;
+  /** What the line came to on the receipt; null for a line ticked on the list, which keeps no prices. */
+  readonly price: number | null;
+  /** The shop it was bought at, when one was known. */
+  readonly store: StoreId | null;
 }
 
 /** A line marked unavailable on the trip: not on the shelf at the shop. */

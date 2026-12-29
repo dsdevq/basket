@@ -114,6 +114,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             item.Property(i => i.Store).HasConversion<string>().HasMaxLength(16);
             item.HasOne<Product>().WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.SetNull);
             item.Property(i => i.BoughtStore).HasConversion<string>().HasMaxLength(16);
+            item.Property(i => i.Price).HasPrecision(10, 2);
             // The list line it records: gone (set null) once the line leaves the list. A line has at most one record in the open trip.
             item.HasOne<ListItem>().WithMany().HasForeignKey(i => i.ListItemId).OnDelete(DeleteBehavior.SetNull);
             item.HasIndex(i => i.ListItemId).IsUnique().HasFilter("list_item_id IS NOT NULL");

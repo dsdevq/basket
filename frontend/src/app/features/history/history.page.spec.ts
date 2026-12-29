@@ -3,7 +3,7 @@ import {Router} from '@angular/router';
 import {ToastService} from '@lifekit-hq/ui';
 
 import {HistoryApi} from './history.api';
-import type {Trip} from './history.model';
+import type {Trip, TripItem} from './history.model';
 import {HistoryPage} from './history.page';
 
 async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
@@ -14,41 +14,49 @@ async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
 }
 
 const ANNA = {id: 'u1', name: 'Anna'};
-const TRIPS: Trip[] = [
-  {
-    id: 't2',
-    closedAt: '2026-11-05T12:00:00Z',
-    source: null,
-    total: null,
-    items: [
-      {
-        id: 'i1',
-        text: 'Whole milk 2L',
-        checkedAt: '2026-11-05T11:00:00Z',
-        checkedBy: ANNA,
-        productId: null,
-      },
-      {
-        id: 'i2',
-        text: 'Bananas',
-        checkedAt: '2026-11-05T11:05:00Z',
-        checkedBy: null,
-        productId: null,
-      },
-    ],
-    unavailable: [],
-  },
-  {
-    id: 't1',
-    closedAt: '2026-10-29T12:00:00Z',
-    source: null,
-    total: null,
-    items: [
-      {id: 'i3', text: 'Rice', checkedAt: '2026-10-29T11:00:00Z', checkedBy: ANNA, productId: null},
-    ],
-    unavailable: [],
-  },
-];
+const NOW = new Date('2026-11-10T09:00:00Z');
+
+function line(id: string, text: string, over: Partial<TripItem> = {}): TripItem {
+  return {
+    id,
+    text,
+    checkedAt: '2026-11-05T11:00:00Z',
+    checkedBy: ANNA,
+    productId: null,
+    price: null,
+    store: null,
+    ...over,
+  };
+}
+
+const RECEIPT: Trip = {
+  id: 't3',
+  closedAt: '2026-11-07T12:00:00Z',
+  source: 'lidl_plus',
+  total: 12.5,
+  items: [
+    line('i4', 'Butter', {checkedBy: null, price: 2.35, store: null}),
+    line('i5', 'Chicken fillets', {checkedBy: null, price: 10.15, store: null}),
+  ],
+  unavailable: [],
+};
+const TICKED: Trip = {
+  id: 't2',
+  closedAt: '2026-11-05T12:00:00Z',
+  source: null,
+  total: null,
+  items: [line('i1', 'Whole milk 2L'), line('i2', 'Bananas', {checkedBy: null})],
+  unavailable: [],
+};
+const OLDER: Trip = {
+  id: 't1',
+  closedAt: '2026-10-29T12:00:00Z',
+  source: null,
+  total: null,
+  items: [line('i3', 'Rice')],
+  unavailable: [],
+};
+const TRIPS: Trip[] = [RECEIPT, TICKED, OLDER];
 
 async function render(trips: Trip[], hasMore = false) {
   const api = {
@@ -72,8 +80,38 @@ async function render(trips: Trip[], hasMore = false) {
   return {fixture, api, router, host: fixture.nativeElement as HTMLElement};
 }
 
+const flat = (node: Element): string => (node.textContent ?? '').replace(/\s+/g, ' ').trim();
+
+/** The trip rows of the list, not the lines inside an opened trip. */
+const tripRows = (host: HTMLElement): HTMLElement[] =>
+  Array.from(host.querySelectorAll<HTMLElement>('cmn-list-item-row')).filter(row =>
+    /\d (Oct|Nov) /.test(flat(row).slice(0, 14))
+  );
+
+/** Opens a trip row; on a PC window the page shows the trip in the pane beside the list. */
+async function openTrip(fixture: ComponentFixture<unknown>, row: HTMLElement | undefined) {
+  row?.querySelector('button')?.click();
+  await settle(fixture);
+  return fixture.nativeElement as HTMLElement;
+}
+
 describe('HistoryPage', () => {
+  const realMatchMedia = window.matchMedia.bind(window);
+
+  beforeEach(() => {
+    // A PC window: the list-and-pane page draws its pane from 1280px, below that the trip opens in a sheet.
+    window.matchMedia = (query: string): MediaQueryList => ({
+      ...realMatchMedia(query),
+      matches: query.includes('1280px'),
+    });
+    // Only the clock: the page's own timers must keep running.
+    vi.useFakeTimers({toFake: ['Date']});
+    vi.setSystemTime(NOW);
+  });
+
   afterEach(() => {
+    window.matchMedia = realMatchMedia;
+    vi.useRealTimers();
     TestBed.resetTestingModule();
   });
 
@@ -83,44 +121,54 @@ describe('HistoryPage', () => {
     expect(host.textContent).toContain('No trips yet');
   });
 
-  it('lists each trip with its date, items and who ticked them', async () => {
+  // BASK-52 concept: the lead is the month's spend at the main shop, from receipts, with how many receipts.
+  it('leads with what the month spent at the main shop from receipts, and how many', async () => {
+    const second: Trip = {...RECEIPT, id: 't4', closedAt: '2026-11-02T12:00:00Z', total: 7.3};
+    const {host} = await render([RECEIPT, second, TICKED, OLDER]);
+
+    const lead = flat(host.querySelector('[data-testid="lead"]') as Element);
+    expect(lead).toBe('€19.80 spent at Lidl in November, from 2 receipts');
+  });
+
+  it('says so when no receipt has landed this month', async () => {
+    const {host} = await render([TICKED, OLDER]);
+
+    expect(flat(host.querySelector('[data-testid="lead"]') as Element)).toBe(
+      'No receipts from Lidl yet in November'
+    );
+  });
+
+  it('draws a row per trip, newest first: day, shop, item count and source, with the total on the right', async () => {
     const {host} = await render(TRIPS);
 
-    const text = host.textContent ?? '';
-    expect(text).toContain('Thu 5 Nov 2026 · 2 items');
-    expect(text).toContain('Thu 29 Oct 2026 · 1 item');
-    expect(text).toContain('Whole milk 2L');
-    expect(text).toContain('Ticked by Anna');
-    expect(text.indexOf('5 Nov')).toBeLessThan(text.indexOf('29 Oct'));
+    expect(tripRows(host).map(flat)).toEqual([
+      'Sat 7 Nov Lidl · 2 items · Loyalty receipt €12.50',
+      'Thu 5 Nov 2 items · Ticked on the list',
+      'Thu 29 Oct 1 item · Ticked on the list',
+    ]);
   });
 
-  // The owner's ask: what was not on the shelf is kept, not lost with a deleted line.
-  it('lists what was marked unavailable after what was bought, with the shop it was not at', async () => {
-    const trip: Trip = {
-      ...TRIPS[0],
-      unavailable: [
-        {
-          id: 'u1',
-          text: 'Oat milk',
-          markedAt: '2026-11-05T11:10:00Z',
-          markedBy: ANNA,
-          store: 'aldi',
-        },
-        {id: 'u2', text: 'Хліб', markedAt: '2026-11-05T11:12:00Z', markedBy: null, store: null},
-      ],
-    };
-    const {host} = await render([trip]);
+  it('marks a fresh trip ticked on the list as waiting for its receipt once receipts reach this household', async () => {
+    const fresh: Trip = {...TICKED, id: 't5', closedAt: '2026-11-09T18:00:00Z'};
+    const {host} = await render([fresh, RECEIPT, OLDER]);
 
-    const rows = Array.from(host.querySelectorAll('cmn-list-item-row')).map(row =>
-      (row.textContent ?? '').replace(/\s+/g, ' ').trim()
-    );
-    expect(host.textContent).toContain('Thu 5 Nov 2026 · 2 items · 2 unavailable');
-    expect(rows.slice(2)).toEqual(['Oat milk Unavailable at Aldi', 'Хліб Unavailable']);
+    expect(tripRows(host).map(flat)).toEqual([
+      'Mon 9 Nov 2 items · Receipt to come',
+      'Sat 7 Nov Lidl · 2 items · Loyalty receipt €12.50',
+      'Thu 29 Oct 1 item · Ticked on the list',
+    ]);
   });
 
-  it('names only the unavailable count on a trip that bought nothing, with nothing to put back', async () => {
+  it('never waits for a receipt in a household that has none', async () => {
+    const fresh: Trip = {...TICKED, id: 't5', closedAt: '2026-11-09T18:00:00Z'};
+    const {host} = await render([fresh, OLDER]);
+
+    expect(tripRows(host).map(flat)[0]).toBe('Mon 9 Nov 2 items · Ticked on the list');
+  });
+
+  it('names only the unavailable count on a trip that bought nothing', async () => {
     const trip: Trip = {
-      ...TRIPS[1],
+      ...OLDER,
       items: [],
       unavailable: [
         {
@@ -134,44 +182,45 @@ describe('HistoryPage', () => {
     };
     const {host} = await render([trip]);
 
-    expect(host.textContent).toContain('Thu 29 Oct 2026 · 1 unavailable');
-    expect(host.textContent).not.toContain('0 items');
-    expect(host.textContent).not.toContain('Same as last time');
+    expect(tripRows(host).map(flat)).toEqual(['Thu 29 Oct 1 unavailable · Ticked on the list']);
   });
 
-  it('marks a trip made from a Lidl Plus receipt with its total, and leaves the others alone', async () => {
-    const receipt: Trip = {
-      id: 't3',
-      closedAt: '2026-11-07T12:00:00Z',
-      source: 'lidl_plus',
-      total: 12.5,
-      items: [
+  it('opens a trip with its lines and prices, then the list lines that were not bought', async () => {
+    const trip: Trip = {
+      ...RECEIPT,
+      unavailable: [
         {
-          id: 'i4',
-          text: 'Butter',
-          checkedAt: '2026-11-07T12:00:00Z',
-          checkedBy: null,
-          productId: null,
+          id: 'u1',
+          text: 'Oat milk',
+          markedAt: '2026-11-07T11:10:00Z',
+          markedBy: ANNA,
+          store: 'aldi',
         },
+        {id: 'u2', text: 'Хліб', markedAt: '2026-11-07T11:12:00Z', markedBy: null, store: null},
       ],
-      unavailable: [],
     };
-    const {host} = await render([receipt, ...TRIPS]);
+    const {fixture, host} = await render([trip]);
 
-    const text = host.textContent ?? '';
-    expect(text).toContain('Sat 7 Nov 2026 · 1 item · Lidl Plus €12.50');
-    expect(text).toContain('Thu 5 Nov 2026 · 2 items');
-    expect(text).not.toContain('Thu 5 Nov 2026 · 2 items · Lidl');
-    expect(text).not.toContain('Ticked by null');
+    const opened = await openTrip(fixture, tripRows(host)[0]);
+
+    const detail = flat(opened.querySelector('[data-testid="trip"]') as Element);
+    expect(detail).toContain('Butter €2.35');
+    expect(detail).toContain('Chicken fillets €10.15');
+    expect(detail.indexOf('On the list, not bought')).toBeGreaterThan(
+      detail.indexOf('Chicken fillets')
+    );
+    expect(detail).toContain('Oat milk Unavailable at Aldi');
+    expect(detail).toContain('Хліб Unavailable');
   });
 
-  it('puts a trip back on the list and goes to the list', async () => {
+  it('puts an opened trip back on the list and goes to the list', async () => {
     const {fixture, api, router, host} = await render(TRIPS);
-    const first = Array.from(host.querySelectorAll('button')).find(b =>
+
+    const opened = await openTrip(fixture, tripRows(host)[1]);
+    const again = Array.from(opened.querySelectorAll('button')).find(b =>
       b.textContent?.includes('Same as last time')
     );
-
-    first?.click();
+    again?.click();
     await settle(fixture);
 
     expect(api.reload).toHaveBeenCalledWith('t2');
@@ -187,16 +236,17 @@ describe('HistoryPage', () => {
     expect(without.host.textContent).not.toContain('Show older trips');
   });
 
-  const addButtons = (host: HTMLElement) =>
-    Array.from(host.querySelectorAll('button')).filter(b =>
+  const addButtons = (root: ParentNode) =>
+    Array.from(root.querySelectorAll('button')).filter(b =>
       b.textContent?.includes('Add to shelf')
     );
 
   it('offers Add to shelf on a typed item and starts the add flow with its text', async () => {
     const {fixture, router, host} = await render(TRIPS);
 
-    expect(addButtons(host)).toHaveLength(3);
-    addButtons(host)[0]?.click();
+    const opened = await openTrip(fixture, tripRows(host)[1]);
+    expect(addButtons(opened)).toHaveLength(2);
+    addButtons(opened)[0]?.click();
     await settle(fixture);
 
     expect(router.navigate).toHaveBeenCalledWith(['/prices'], {
@@ -205,12 +255,11 @@ describe('HistoryPage', () => {
   });
 
   it('does not offer Add to shelf on an item that came from the shelf', async () => {
-    const picked: Trip = {
-      ...TRIPS[0],
-      items: [{id: 'x1', text: 'Butter', checkedAt: null, checkedBy: null, productId: 'p9'}],
-    };
-    const {host} = await render([picked]);
+    const picked: Trip = {...TICKED, items: [line('x1', 'Butter', {productId: 'p9'})]};
+    const {fixture, host} = await render([picked]);
 
-    expect(addButtons(host)).toHaveLength(0);
+    const opened = await openTrip(fixture, tripRows(host)[0]);
+
+    expect(addButtons(opened)).toHaveLength(0);
   });
 });

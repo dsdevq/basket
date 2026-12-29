@@ -1,5 +1,12 @@
 import {DatePipe} from '@angular/common';
-import {ChangeDetectionStrategy, Component, inject, type OnInit} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  type OnInit,
+  signal,
+} from '@angular/core';
 import {Router} from '@angular/router';
 import {
   ButtonComponent,
@@ -10,16 +17,18 @@ import {
   SkeletonComponent,
 } from '@lifekit-hq/ui';
 
-import {shopName} from '../../core/region/region';
+import {activeRegion, shopName} from '../../core/region/region';
 import {money} from '../prices/price-format';
 import type {Trip, TripItem, UnavailableItem} from './history.model';
 import {HistoryStore} from './history.store';
+import {itemCount, monthLead, TRIP_SOURCE_LABEL, tripShop, tripSource} from './history-format';
 
 /**
- * Past shopping trips, newest first (AnyList and OurGroceries keep the same history): the day each was closed, what
- * was bought and who ticked it, then what was marked unavailable and where. "Same as last time" puts a trip's bought items
- * back on the list. A typed one-off offers "Add to shelf", the way Bring! lets a custom item you typed be saved into your own
- * catalogue once you have it.
+ * Past shopping trips, newest first, under a lead of what the month's receipts at the main shop came to. A trip is one row: its
+ * day, the shop, how many items and where the lines came from, with the total on the right (a tick on the list keeps no
+ * prices). A row opens the trip, in the pane beside the list on a PC and in a bottom sheet on a phone: the lines with their
+ * prices, then the list lines that were not bought. "Same as last time" puts a trip's bought items back on the list. A typed
+ * one-off offers "Add to shelf", the way Bring! lets a custom item you typed be saved into your own catalogue once you have it.
  */
 @Component({
   selector: 'bk-history-page',
@@ -34,7 +43,12 @@ import {HistoryStore} from './history.store';
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <cmn-page kind="list">
+    <cmn-page
+      [(detailOpen)]="detailOpen"
+      (selectStep)="step($event)"
+      detailLabel="Trip"
+      kind="split"
+    >
       @switch (store.status()) {
         @case ('loading') {
           <cmn-skeleton shape="section" />
@@ -55,20 +69,62 @@ import {HistoryStore} from './history.store';
               message="No trips yet"
               subMessage="Tick what you bought on the list and tap Done shopping. The trip is kept here."
             />
+          } @else {
+            <div data-testid="lead">
+              @if (lead().amount) {
+                <p class="font-headline text-cmn-3xl font-semibold text-text-primary">
+                  {{ lead().amount }}
+                </p>
+              }
+              <p class="text-cmn-sm text-text-secondary">{{ lead().text }}</p>
+            </div>
+            <cmn-list-section heading="Trips" card>
+              @for (trip of store.trips(); track trip.id) {
+                <cmn-list-item-row
+                  [label]="(trip.closedAt | date: 'EEE d MMM') ?? ''"
+                  [sublabel]="subline(trip)"
+                  [action]="true"
+                  [selected]="detailOpen() && selectedId() === trip.id"
+                  (activated)="open(trip)"
+                >
+                  <span amount class="font-semibold text-text-primary text-cmn-sm">{{
+                    total(trip)
+                  }}</span>
+                </cmn-list-item-row>
+              }
+            </cmn-list-section>
+            @if (store.hasMore()) {
+              <cmn-button
+                [loading]="store.loadingMore()"
+                (clicked)="store.loadMore()"
+                class="block [&_button]:w-full"
+                variant="secondary"
+                >Show older trips</cmn-button
+              >
+            }
           }
-          @for (trip of store.trips(); track trip.id) {
-            <cmn-list-section
-              [heading]="
-                (trip.closedAt | date: 'EEE d MMM y') + ' · ' + count(trip) + receipt(trip)
-              "
-              card
-            >
+        }
+      }
+
+      <div cmnPageDetail>
+        @if (selected(); as trip) {
+          <div data-testid="trip">
+            <h2 class="font-headline text-cmn-xl font-semibold text-text-primary">
+              {{ trip.closedAt | date: 'EEEE d MMMM y' }}
+            </h2>
+            <p class="mb-cmn-4 text-cmn-sm text-text-secondary">{{ subline(trip) }}</p>
+            <cmn-list-section heading="Bought" card>
               @for (item of trip.items; track item.id) {
                 <cmn-list-item-row
                   [label]="item.text"
                   [sublabel]="item.checkedBy ? 'Ticked by ' + item.checkedBy.name : null"
                   class="[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal [&_.truncate]:break-words"
                 >
+                  @if (item.price !== null) {
+                    <span amount class="font-semibold text-text-primary text-cmn-sm">{{
+                      money(item.price)
+                    }}</span>
+                  }
                   @if (canPromote(item)) {
                     <cmn-button
                       [aria-label]="'Add ' + item.text + ' to the shelf'"
@@ -80,41 +136,39 @@ import {HistoryStore} from './history.store';
                     >
                   }
                 </cmn-list-item-row>
-              }
-              @for (item of trip.unavailable; track item.id) {
-                <cmn-list-item-row
-                  [label]="item.text"
-                  [sublabel]="unavailableAt(item)"
-                  [dimmed]="true"
-                  class="[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal [&_.truncate]:break-words"
-                />
-              }
-              @if (trip.items.length) {
-                <div class="p-cmn-3">
-                  <cmn-button
-                    [loading]="store.reloading() === trip.id"
-                    [disabled]="!!store.reloading()"
-                    (clicked)="reload(trip)"
-                    class="block [&_button]:w-full"
-                    variant="secondary"
-                    icon="RotateCcw"
-                    >Same as last time</cmn-button
-                  >
-                </div>
+              } @empty {
+                <cmn-list-item-row [dimmed]="true" label="Nothing was bought" />
               }
             </cmn-list-section>
-          }
-          @if (store.hasMore()) {
-            <cmn-button
-              [loading]="store.loadingMore()"
-              (clicked)="store.loadMore()"
-              class="block [&_button]:w-full"
-              variant="secondary"
-              >Show older trips</cmn-button
-            >
-          }
+            @if (trip.unavailable.length) {
+              <cmn-list-section heading="On the list, not bought" card>
+                @for (item of trip.unavailable; track item.id) {
+                  <cmn-list-item-row
+                    [label]="item.text"
+                    [sublabel]="unavailableAt(item)"
+                    [dimmed]="true"
+                    class="[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal [&_.truncate]:break-words"
+                  />
+                }
+              </cmn-list-section>
+            }
+            @if (trip.items.length) {
+              <cmn-button
+                [loading]="store.reloading() === trip.id"
+                [disabled]="!!store.reloading()"
+                (clicked)="reload(trip)"
+                class="block [&_button]:w-full"
+                variant="secondary"
+                icon="RotateCcw"
+                >Same as last time</cmn-button
+              >
+            }
+          </div>
         }
-      }
+      </div>
+      <div cmnPageDetailEmpty class="text-cmn-sm text-text-secondary">
+        Choose a trip to see what was bought and what it cost.
+      </div>
     </cmn-page>
   `,
 })
@@ -122,9 +176,52 @@ export class HistoryPage implements OnInit {
   private readonly router = inject(Router);
 
   protected readonly store = inject(HistoryStore);
+  protected readonly detailOpen = signal(false);
+  protected readonly selectedId = signal<string | null>(null);
+  protected readonly selected = computed(
+    () => this.store.trips().find(trip => trip.id === this.selectedId()) ?? null
+  );
+  protected readonly lead = computed(() => {
+    const main = activeRegion().mainShop;
+    return monthLead(this.store.trips(), main ? shopName(main) : '', main, Date.now());
+  });
+  protected readonly money = money;
 
   public ngOnInit(): void {
-    void this.store.load();
+    void this.store.load().then(() => this.store.loadThroughMonth());
+  }
+
+  protected open(trip: Trip): void {
+    this.selectedId.set(trip.id);
+    this.detailOpen.set(true);
+  }
+
+  /** ArrowDown and ArrowUp in the list move the chosen trip one row. */
+  protected step(direction: 1 | -1): void {
+    const trips = this.store.trips();
+    const at = trips.findIndex(trip => trip.id === this.selectedId());
+    const next = trips[Math.min(trips.length - 1, Math.max(0, at + direction))];
+    if (next) {
+      this.open(next);
+    }
+  }
+
+  /** The shop, how many items and where the lines came from; what was not bought is added when something was not. */
+  protected subline(trip: Trip): string {
+    const shop = tripShop(trip);
+    const unavailable = trip.unavailable.length ? [`${trip.unavailable.length} unavailable`] : [];
+    const count = trip.items.length || !unavailable.length ? [itemCount(trip)] : [];
+    return [
+      ...(shop ? [shopName(shop)] : []),
+      ...count,
+      ...unavailable,
+      TRIP_SOURCE_LABEL[tripSource(trip, this.store.trips(), Date.now())],
+    ].join(' · ');
+  }
+
+  /** What the receipt came to; a trip ticked on the list keeps no prices, so its row has no amount. */
+  protected total(trip: Trip): string {
+    return trip.total === null ? '' : money(trip.total);
   }
 
   /** A typed one-off: a line with no product behind it. */
@@ -137,25 +234,9 @@ export class HistoryPage implements OnInit {
     void this.router.navigate(['/prices'], {queryParams: {add: item.text}});
   }
 
-  /** "3 items", then "1 unavailable" when something was marked unavailable; a trip that bought nothing names only that. */
-  protected count(trip: Trip): string {
-    const bought = trip.items.length === 1 ? '1 item' : `${trip.items.length} items`;
-    const unavailable = trip.unavailable.length ? [`${trip.unavailable.length} unavailable`] : [];
-    return (trip.items.length || !unavailable.length ? [bought, ...unavailable] : unavailable).join(
-      ' · '
-    );
-  }
-
   /** The shop it was not on the shelf at, when one was known. */
   protected unavailableAt(item: UnavailableItem): string {
     return item.store ? `Unavailable at ${shopName(item.store)}` : 'Unavailable';
-  }
-
-  /** " · Lidl Plus €12.34" for a trip made from a receipt, nothing for one closed on the list. */
-  protected receipt(trip: Trip): string {
-    return trip.source === 'lidl_plus'
-      ? ` · Lidl Plus${trip.total === null ? '' : ' ' + money(trip.total)}`
-      : '';
   }
 
   protected async reload(trip: Trip): Promise<void> {

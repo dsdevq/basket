@@ -46,12 +46,26 @@ export const TRIPS = {
       unavailable: [{text: 'Oat milk', store: 'lidl'}],
     },
     {
+      id: 'trip-3',
+      closedAt: '2026-11-04T18:20:00Z',
+      source: 'lidl_plus',
+      total: 12.5,
+      items: [
+        {text: 'Chicken fillets', by: 'Anna', price: 6.99},
+        {text: 'Free range eggs 12', by: 'Anna', price: 2.89},
+        {text: 'Butter', by: 'Ben', price: 2.62},
+      ],
+      unavailable: [],
+    },
+    {
       id: 'trip-1',
       closedAt: '2026-10-29T12:00:00Z',
       items: [{text: 'Rice', by: 'Ben'}],
       unavailable: [],
     },
   ].map(trip => ({
+    source: null,
+    total: null,
     ...trip,
     unavailable: trip.unavailable.map((item, i) => ({
       id: `${trip.id}-unavailable-${i}`,
@@ -66,6 +80,8 @@ export const TRIPS = {
       checkedAt: trip.closedAt,
       checkedBy: {id: item.by === 'Anna' ? 'u1' : 'u2', name: item.by},
       productId: item.text === 'Whole milk 2L' ? 'p1' : null,
+      price: 'price' in item ? item.price : null,
+      store: null,
     })),
   })),
   hasMore: false,

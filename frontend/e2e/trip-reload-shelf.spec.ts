@@ -37,7 +37,8 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
   });
 
   await page.goto('/history');
-  await page.getByRole('button', {name: 'Same as last time'}).first().click();
+  await page.locator('cmn-list-item-row').filter({hasText: 'Thu 5 Nov'}).click();
+  await page.getByRole('button', {name: 'Same as last time'}).click();
   await expect(page).toHaveURL(/\/list$/);
   await expect(page.locator('cmn-list-item-row')).toHaveCount(1);
 
@@ -45,7 +46,6 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
     .getByRole('navigation', {name: 'Primary'})
     .getByRole('button', {name: 'Shelf'})
     .click();
-  await page.getByRole('radio', {name: 'Aldi'}).click();
   const milk = page.locator('bk-shelf-card').filter({hasText: 'Whole milk 2L'});
   await expect(milk).toContainText('On the list');
 

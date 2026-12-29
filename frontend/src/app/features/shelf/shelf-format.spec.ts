@@ -1,6 +1,16 @@
+import {setRegion} from '../../core/region/region';
+import {IRELAND} from '../../core/region/region.fixture';
 import type {Habit} from '../habits/habits.model';
 import type {Price, Product, ProductStore, StoreId} from '../prices/prices.model';
-import {cardPrice, pickStore, SHELF_VIEWS, shelfOptions, shelfTiles} from './shelf-format';
+import {
+  cheaperAtSecond,
+  matchesSearch,
+  shelfChips,
+  shelfChipTiles,
+  shelfPrices,
+  shelfTiles,
+  tileNames,
+} from './shelf-format';
 
 function price(over: Partial<Price> = {}): Price {
   return {
@@ -58,20 +68,6 @@ describe('shelf tiles', () => {
   const nothing = product('nothing', []);
   const all = [milk, bread, eggs, nothing];
 
-  it('offers All and the two shops shown, in that order', () => {
-    expect(shelfOptions().map(option => option.value)).toEqual(['all', 'lidl', 'aldi']);
-    expect(shelfOptions().map(option => option.label)).toEqual(['All', 'Lidl', 'Aldi']);
-  });
-
-  it("keeps only the products a shop has a page for, drawn with that shop's reading and photo", () => {
-    const tiles = shelfTiles(all, 'aldi');
-
-    expect(tiles.map(tile => tile.product.id)).toEqual(['milk', 'bread']);
-    expect(tiles[0]?.entry?.store).toBe('aldi');
-    expect(tiles[0]?.imageUrl).toBe('https://img.test/aldi.jpg');
-    expect(tiles[1]?.imageUrl).toBeNull();
-  });
-
   it('keeps every product on All and shows the shop with the lowest current price', () => {
     const tiles = shelfTiles(all, 'all');
 
@@ -81,147 +77,129 @@ describe('shelf tiles', () => {
     expect(tiles[2]?.entry?.store).toBe('lidl');
     expect(tiles[3]?.entry).toBeNull();
   });
+});
 
-  it('keeps a product a receipt shows was bought at the shop, though no page is linked, and draws what was paid', () => {
-    const butter = product('butter', [
-      {...entry('lidl', null), lastPaid: {state: 'known', price: 2.19, paidOn: '2026-11-03'}},
-    ]);
-    const unbought = product('unbought', [
-      {...entry('lidl', null), lastPaid: {state: 'none', price: null, paidOn: null}},
-    ]);
+// BASK-52 concept: chips Usually bought, <second shop> cheaper, All; the shops come from the region.
+describe('shelf chips', () => {
+  const milk = product('milk', [
+    entry('lidl', {price: price({best: 1.29})}),
+    entry('aldi', {price: price({best: 1.19})}),
+  ]);
+  const bread = product('bread', [
+    entry('lidl', {price: price({best: 1.0})}),
+    entry('aldi', {price: price({best: 1.85})}),
+  ]);
+  const eggs = product('eggs', [entry('lidl', {price: price({best: 2.5})})]);
+  const habit = (productId: string, boughtIn: number, usual: boolean): Habit => ({
+    productId,
+    name: productId,
+    boughtIn,
+    lastBoughtAt: '2026-11-05T12:00:00Z',
+    usual,
+  });
+  const habits = new Map([
+    ['bread', habit('bread', 3, true)],
+    ['eggs', habit('eggs', 5, true)],
+    ['milk', habit('milk', 1, false)],
+  ]);
 
-    const lidl = shelfTiles([butter, unbought], 'lidl');
-    expect(lidl.map(tile => tile.product.id)).toEqual(['butter']);
-    const bought = lidl[0]?.entry;
-    if (!bought) {
-      throw new Error('the Lidl tile has no entry');
-    }
-    expect(cardPrice(bought, 'lidl')).toMatchObject({
-      main: '€2.19',
-      seen: 'Last paid 3 Nov',
-      was: null,
-      promo: null,
-    });
-    expect(shelfTiles([butter], 'aldi')).toEqual([]);
-    const everything = shelfTiles([butter], 'all')[0]?.entry;
-    if (!everything) {
-      throw new Error('the All tile has no entry');
-    }
-    expect(everything.store).toBe('lidl');
-    expect(cardPrice(everything, 'all').seen).toBe('Lidl · last paid 3 Nov');
+  it("offers Usually bought, the second shop's cheaper and All, named from the region", () => {
+    expect(shelfChips()).toEqual([
+      {value: 'usual', label: 'Usually bought'},
+      {value: 'cheaper', label: 'Aldi cheaper'},
+      {value: 'all', label: 'All'},
+    ]);
   });
 
-  it('records the selected shop on a pick, and none on All', () => {
-    expect(pickStore('aldi')).toBe('aldi');
-    expect(pickStore('all')).toBeNull();
+  it('has no cheaper chip in a region with one shop', () => {
+    setRegion({...IRELAND, secondShop: '', shops: IRELAND.shops.slice(0, 1)});
+
+    expect(shelfChips().map(chip => chip.value)).toEqual(['usual', 'all']);
   });
 
-  describe('by what trips bought', () => {
-    const habit = (productId: string, boughtIn: number, usual: boolean): Habit => ({
-      productId,
-      name: productId,
-      boughtIn,
-      lastBoughtAt: '2026-11-05T12:00:00Z',
-      usual,
-    });
-    const habits = new Map([
-      ['bread', habit('bread', 3, true)],
-      ['eggs', habit('eggs', 3, true)],
-      ['milk', habit('milk', 1, false)],
+  it('shows the main and the second shop price, and marks only the lower one', () => {
+    expect(shelfPrices(milk)).toEqual([
+      {shop: 'lidl', name: 'Lidl', text: '€1.29', amount: 1.29, cheaper: false},
+      {shop: 'aldi', name: 'Aldi', text: '€1.19', amount: 1.19, cheaper: true},
+    ]);
+  });
+
+  it('marks nothing when a price is missing or the two are equal', () => {
+    const tie = product('tie', [
+      entry('lidl', {price: price({best: 1.5})}),
+      entry('aldi', {price: price({best: 1.5})}),
     ]);
 
-    it('offers the plain Shelf, the most bought and the usually bought, in that order', () => {
-      expect(SHELF_VIEWS.map(view => view.value)).toEqual(['all', 'most', 'usual']);
-    });
+    expect(shelfPrices(eggs).map(p => p.cheaper)).toEqual([false, false]);
+    expect(shelfPrices(eggs)[1]?.text).toBe('');
+    expect(shelfPrices(tie).map(p => p.cheaper)).toEqual([false, false]);
+  });
 
-    it('leaves the Shelf order alone, with the count on each tile, when nothing is sorted', () => {
-      const tiles = shelfTiles(all, 'all', 'all', habits);
+  it('counts a product cheaper at the second shop only when both prices are current and it is lower', () => {
+    expect(cheaperAtSecond(milk)).toBe(true);
+    expect(cheaperAtSecond(bread)).toBe(false);
+    expect(cheaperAtSecond(eggs)).toBe(false);
+  });
 
-      expect(tiles.map(tile => tile.product.id)).toEqual(['milk', 'bread', 'eggs', 'nothing']);
-      expect(tiles.map(tile => tile.boughtIn)).toEqual([1, 3, 3, 0]);
-    });
+  it('keeps the usually bought, most bought first, and the cheaper ones in Shelf order', () => {
+    const products = [milk, bread, eggs];
 
-    it('sorts the most bought first, ties and never-bought keeping the Shelf order', () => {
-      const tiles = shelfTiles(all, 'all', 'most', habits);
-
-      expect(tiles.map(tile => tile.product.id)).toEqual(['bread', 'eggs', 'milk', 'nothing']);
-    });
-
-    it('keeps only the usually bought', () => {
-      expect(shelfTiles(all, 'all', 'usual', habits).map(tile => tile.product.id)).toEqual([
-        'bread',
-        'eggs',
-      ]);
-      expect(shelfTiles(all, 'all', 'usual').map(tile => tile.product.id)).toEqual([]);
-    });
+    expect(shelfChipTiles(products, 'usual', '', habits).map(t => t.product.id)).toEqual([
+      'eggs',
+      'bread',
+    ]);
+    expect(shelfChipTiles(products, 'cheaper', '', habits).map(t => t.product.id)).toEqual([
+      'milk',
+    ]);
+    expect(shelfChipTiles(products, 'all', '', habits).map(t => t.product.id)).toEqual([
+      'milk',
+      'bread',
+      'eggs',
+    ]);
   });
 });
 
-describe('card price', () => {
-  it('shows the card price, the struck old price, the promo, how long it lasts and when it was read', () => {
-    const card = cardPrice(
-      entry('aldi', {
-        price: price({
-          price: 2.15,
-          wasPrice: 2.35,
-          loyaltyPrice: 1.89,
-          loyaltyScheme: 'Clubcard',
-          promoText: 'Clubcard Price',
-          validUntil: '2026-11-15',
-          best: 1.89,
-        }),
-      }),
-      'aldi'
-    );
+// BASK-52 concept: search by any name, the household's own and the shop's.
+describe('shelf search and names', () => {
+  const lidlEggs = entry('lidl', {});
+  const eggs: Product = {
+    id: 'eggs',
+    name: 'Free Range Eggs',
+    stores: [
+      {
+        ...lidlEggs,
+        listing: lidlEggs.listing && {...lidlEggs.listing, title: 'Birchwood Free Range Eggs'},
+      },
+    ],
+    aliases: [
+      {id: 'a1', text: 'Яйця'},
+      {id: 'a2', text: 'eggs for baking'},
+    ],
+  };
 
-    expect(card).toEqual({
-      main: '€1.89',
-      was: '€2.35',
-      promo: 'Clubcard Price',
-      loyalty: 'with Clubcard',
-      until: 'until 15 Nov',
-      seen: 'Seen 5 Nov',
-      outOfStock: false,
+  it("names a tile by the household's first saved name and keeps the shop's name under it", () => {
+    expect(tileNames(eggs)).toEqual({title: 'Яйця', shopName: 'Free Range Eggs'});
+  });
+
+  it("uses the shop's name alone when the household saved none", () => {
+    expect(tileNames({...eggs, aliases: []})).toEqual({title: 'Free Range Eggs', shopName: null});
+    expect(tileNames({...eggs, aliases: undefined})).toEqual({
+      title: 'Free Range Eggs',
+      shopName: null,
     });
   });
 
-  it('names the shop on All and flags out of stock', () => {
-    const card = cardPrice(
-      entry('aldi', {
-        price: price({state: 'unavailable', price: null, best: null, inStock: false}),
-      }),
-      'all'
-    );
-
-    expect(card.main).toBe('no price');
-    expect(card.seen).toBe('Aldi · seen 5 Nov');
-    expect(card.outOfStock).toBe(true);
+  it.each([
+    ['яйц', 'a saved name, in another script'],
+    ['BAKING', 'a second saved name, whatever its case'],
+    ['range eggs', "the Shelf's name"],
+    ['birchwood', "a shop's own title"],
+    ['', 'nothing typed'],
+  ])('finds the product by %s (%s)', query => {
+    expect(matchesSearch(eggs, query)).toBe(true);
   });
 
-  it('keeps an offer that has not started or has ended to a plain word, with no deal lines', () => {
-    const upcoming = cardPrice(
-      entry('aldi', {
-        price: price({state: 'upcoming', validFrom: '2026-11-12', wasPrice: 3, promoText: 'Deal'}),
-      }),
-      'aldi'
-    );
-    const ended = cardPrice(
-      entry('aldi', {price: price({state: 'ended', wasPrice: 3, promoText: 'Deal'})}),
-      'aldi'
-    );
-
-    expect(upcoming).toMatchObject({main: 'from 12 Nov', was: null, promo: null, until: null});
-    expect(ended).toMatchObject({main: 'ended', was: null, promo: null});
-  });
-
-  it('says no price has been read for a page that has none yet', () => {
-    const card = cardPrice(entry('aldi', {}), 'aldi');
-
-    expect(card).toMatchObject({
-      main: '—',
-      seen: 'No price read yet',
-      was: null,
-      outOfStock: false,
-    });
+  it('does not find a product by a word none of its names has', () => {
+    expect(matchesSearch(eggs, 'butter')).toBe(false);
   });
 });

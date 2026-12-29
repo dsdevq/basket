@@ -10,28 +10,37 @@ import {PricesApi} from '../prices/prices.api';
 import type {Price, Product, ProductStore, StoreId} from '../prices/prices.model';
 import {ShelfPage} from './shelf.page';
 
-const PRICE: Price = {
-  observedOn: '2026-11-05',
-  state: 'current',
-  price: 2.15,
-  wasPrice: 2.35,
-  loyaltyPrice: null,
-  loyaltyScheme: null,
-  promoText: 'Clubcard Price',
-  validFrom: null,
-  validUntil: null,
-  best: 2.15,
-  inStock: true,
-};
+function price(best: number): Price {
+  return {
+    observedOn: '2026-11-05',
+    state: 'current',
+    price: best,
+    wasPrice: null,
+    loyaltyPrice: null,
+    loyaltyScheme: null,
+    promoText: null,
+    validFrom: null,
+    validUntil: null,
+    best,
+    inStock: true,
+  };
+}
 
-function entry(store: StoreId, linked: boolean, imageUrl: string | null = null): ProductStore {
+function entry(store: StoreId, best: number | null, imageUrl: string | null = null): ProductStore {
   return {
     store,
     name: store[0]?.toUpperCase() + store.slice(1),
-    listing: linked
-      ? {url: `https://example.test/${store}`, title: null, checkedAt: null, error: null, imageUrl}
-      : null,
-    price: linked ? PRICE : null,
+    listing:
+      best === null
+        ? null
+        : {
+            url: `https://example.test/${store}`,
+            title: null,
+            checkedAt: null,
+            error: null,
+            imageUrl,
+          },
+    price: best === null ? null : price(best),
     lastPaid: null,
   };
 }
@@ -39,18 +48,31 @@ function entry(store: StoreId, linked: boolean, imageUrl: string | null = null):
 function product(
   id: string,
   name: string,
-  shops: StoreId[],
+  prices: {lidl?: number; aldi?: number},
+  extra: Partial<Product> = {},
   imageUrl: string | null = null
 ): Product {
-  const all: StoreId[] = ['lidl', 'aldi'];
-  return {id, name, stores: all.map(shop => entry(shop, shops.includes(shop), imageUrl))};
+  return {
+    id,
+    name,
+    stores: [
+      entry('lidl', prices.lidl ?? null, imageUrl),
+      entry('aldi', prices.aldi ?? null, imageUrl),
+    ],
+    ...extra,
+  };
 }
 
 const PRODUCTS = [
-  product('milk', 'Whole milk 2L', ['lidl']),
-  product('bread', 'Sliced pan', ['lidl']),
-  product('butter', 'Butter', ['lidl']),
-  product('eggs', 'Eggs', ['aldi']),
+  product(
+    'milk',
+    'Whole milk 2L',
+    {lidl: 1.29, aldi: 1.19},
+    {aliases: [{id: 'a1', text: 'Молоко'}]}
+  ),
+  product('bread', 'Sliced pan', {lidl: 1.0, aldi: 1.85}),
+  product('butter', 'Butter', {lidl: 2.35}),
+  product('eggs', 'Eggs', {aldi: 2.5}, {aliases: [{id: 'a2', text: 'Яйця'}]}),
 ];
 
 function line(id: string, productId: string, store: StoreId | null): ListItem {
@@ -126,19 +148,25 @@ async function render(
     host,
     listApi,
     pricesApi,
-    products: () =>
-      Array.from(host.querySelectorAll('bk-shelf-card .line-clamp-2')).map(
-        el => el.textContent?.trim().split(' ')[0]
+    titles: () =>
+      Array.from(host.querySelectorAll('bk-shelf-card .line-clamp-2')).map(el =>
+        el.textContent?.trim()
       ),
-    names: () =>
+    cards: () =>
       Array.from(host.querySelectorAll('bk-shelf-card')).map(card =>
         (card.textContent ?? '').trim().replace(/\s+/g, ' ')
       ),
     choose: async (label: string) => {
-      const cell = Array.from(host.querySelectorAll('[role="radio"], [role="tab"], button')).find(
+      const chip = Array.from(host.querySelectorAll('cmn-chip button')).find(
         el => el.textContent?.trim() === label
       ) as HTMLElement;
-      cell.click();
+      chip.click();
+      await settle(fixture);
+    },
+    search: async (text: string) => {
+      const input = host.querySelector('cmn-search-input input') as HTMLInputElement;
+      input.value = text;
+      input.dispatchEvent(new Event('input', {bubbles: true}));
       await settle(fixture);
     },
     tap: async (index: number) => {
@@ -167,32 +195,45 @@ describe('ShelfPage', () => {
     TestBed.resetTestingModule();
   });
 
-  it('puts the most bought products first and says how many trips bought each', async () => {
-    const {names, products, choose} = await render();
+  it('opens on All with every product as a tile, under the three chips', async () => {
+    const {cards, host} = await render();
 
-    await choose('Most bought');
+    expect(cards()).toHaveLength(4);
+    expect(Array.from(host.querySelectorAll('cmn-chip')).map(c => c.textContent?.trim())).toEqual([
+      'Usually bought',
+      'Aldi cheaper',
+      'All',
+    ]);
+  });
 
-    expect(products()).toEqual(['Eggs', 'Whole', 'Butter', 'Sliced']);
-    expect(names()[0]).toContain('Bought on 5 trips');
-    expect(names()[2]).toContain('Bought on 1 trip');
-    expect(names()[3]).not.toContain('Bought on');
+  it("names a tile by the household's saved name with the shop's name under it, and by the shop's alone otherwise", async () => {
+    const {host} = await render();
+
+    const [milk, bread] = Array.from(host.querySelectorAll('bk-shelf-card'));
+    expect(milk?.querySelector('.line-clamp-2')?.textContent?.trim()).toBe('Молоко');
+    expect(milk?.querySelector('.line-clamp-1')?.textContent?.trim()).toBe('Whole milk 2L');
+    expect(bread?.querySelector('.line-clamp-2')?.textContent?.trim()).toBe('Sliced pan');
+    expect(bread?.querySelector('.line-clamp-1')).toBeNull();
+  });
+
+  it('shows both shops prices on a tile and marks the cheaper one', async () => {
+    const {host} = await render();
+
+    const prices = (card: Element | undefined) => card?.querySelector('[data-testid="prices"]');
+    const [milk, , butter] = Array.from(host.querySelectorAll('bk-shelf-card'));
+    const spans = Array.from(prices(milk)?.children ?? []).map(el =>
+      (el.textContent ?? '').replace(/\s+/g, ' ').trim()
+    );
+    expect(spans).toEqual(['Lidl €1.29', 'Aldi €1.19Cheaper']);
+    expect(prices(butter)?.textContent).not.toContain('Cheaper');
   });
 
   it('keeps only the usually bought products, most bought first', async () => {
-    const {products, choose} = await render();
+    const {titles, choose} = await render();
 
     await choose('Usually bought');
 
-    expect(products()).toEqual(['Eggs', 'Whole']);
-  });
-
-  it('combines with a shop: the usual products that shop has a page for', async () => {
-    const {products, choose} = await render();
-
-    await choose('Usually bought');
-    await choose('Aldi');
-
-    expect(products()).toEqual(['Eggs']);
+    expect(titles()).toEqual(['Яйця', 'Молоко']);
   });
 
   it('says so when nothing is usual yet', async () => {
@@ -203,39 +244,41 @@ describe('ShelfPage', () => {
     expect(host.textContent).toContain('Nothing usual yet');
   });
 
-  it('names the shop when nothing is usual for it', async () => {
-    const {host, choose} = await render([], PRODUCTS, true, [habit('milk', 3, true)]);
+  it('keeps only what the second shop sells for less', async () => {
+    const {cards, choose} = await render();
 
-    await choose('Usually bought');
-    await choose('Aldi');
+    await choose('Aldi cheaper');
 
-    expect(host.textContent).toContain('Nothing usual at Aldi yet');
-    expect(host.textContent).not.toContain('No product has a');
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain('Whole milk 2L');
   });
 
-  it('opens on All with every product as a card', async () => {
-    const {names} = await render();
+  it("searches by the household's own name, the shop's name and a part of either", async () => {
+    const {cards, search} = await render();
 
-    expect(names()).toHaveLength(4);
+    await search('яйц');
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain('Eggs');
+
+    await search('SLICED');
+    expect(cards()).toHaveLength(1);
+    expect(cards()[0]).toContain('Sliced pan');
   });
 
-  it('shows only the products a shop has a page for when that shop is picked', async () => {
-    const {names, choose} = await render();
+  it('says nothing matches a search with no result', async () => {
+    const {host, search} = await render();
 
-    await choose('Lidl');
+    await search('zzz');
 
-    const cards = names();
-    expect(cards).toHaveLength(3);
-    expect(cards.join(' ')).toContain('Whole milk 2L');
-    expect(cards.join(' ')).not.toContain('Eggs');
+    expect(host.textContent).toContain('Nothing matches');
   });
 
   it('draws a photo where one is known and the initial letter where it is not', async () => {
     const {host} = await render(
       [],
       [
-        product('milk', 'Whole milk 2L', ['lidl'], 'https://img.test/milk.jpg'),
-        product('bread', 'Sliced pan', ['lidl']),
+        product('milk', 'Whole milk 2L', {lidl: 1.29}, {}, 'https://img.test/milk.jpg'),
+        product('bread', 'Sliced pan', {lidl: 1}),
       ]
     );
 
@@ -245,46 +288,30 @@ describe('ShelfPage', () => {
     expect(cards[1]?.textContent).toContain('S');
   });
 
-  it('puts a tapped product on the list with the shop it was picked from, and a second tap adds nothing', async () => {
-    const {fixture, listApi, choose, tap, host} = await render();
-    await choose('Lidl');
+  it('puts a tapped product on the list with no shop, and a second tap adds nothing', async () => {
+    const {fixture, listApi, tap, host} = await render();
 
     await tap(0);
     await tap(0);
 
     expect(listApi.addProduct).toHaveBeenCalledTimes(1);
-    expect(listApi.addProduct).toHaveBeenCalledWith('milk', 'lidl');
+    expect(listApi.addProduct).toHaveBeenCalledWith('milk', null);
     fixture.detectChanges();
     expect(host.querySelectorAll('bk-shelf-card')[0]?.textContent).toContain('On the list');
+    expect(host.querySelectorAll('bk-shelf-card')[1]?.textContent).toContain('Add');
     expect(host.querySelectorAll('bk-shelf-card')[1]?.textContent).not.toContain('On the list');
   });
 
-  it('adds three products from one shop in three taps, without any typing', async () => {
-    const {listApi, choose, tap, host} = await render();
-    await choose('Lidl');
-
-    await tap(0);
-    await tap(1);
-    await tap(2);
-
-    expect(listApi.addProduct.mock.calls).toEqual([
-      ['milk', 'lidl'],
-      ['bread', 'lidl'],
-      ['butter', 'lidl'],
-    ]);
-    expect(host.querySelector('input')).toBeNull();
-  });
-
-  it('records no shop when the pick is made on All, and shows a product already on the list as picked', async () => {
-    const {listApi, tap, host} = await render([line('x', 'bread', null)]);
+  it('records the second shop on a product picked from its cheaper chip', async () => {
+    const {listApi, choose, tap} = await render();
+    await choose('Aldi cheaper');
 
     await tap(0);
 
-    expect(listApi.addProduct).toHaveBeenCalledWith('milk', null);
-    expect(host.querySelectorAll('bk-shelf-card')[1]?.textContent).toContain('On the list');
+    expect(listApi.addProduct).toHaveBeenCalledWith('milk', 'aldi');
   });
 
-  it('shows a product waiting at any shop as on the list on All, and a tap there adds nothing', async () => {
+  it('shows a product already waiting at any shop as on the list, and a tap there adds nothing', async () => {
     const {listApi, tap, host} = await render([line('x', 'milk', 'aldi')]);
 
     await tap(0);
@@ -314,23 +341,10 @@ describe('ShelfPage', () => {
     expect(listApi.addProduct).not.toHaveBeenCalled();
   });
 
-  it('treats a line from another shop as a different pick', async () => {
-    const {listApi, choose, tap} = await render([line('x', 'milk', 'aldi')]);
-    await choose('Lidl');
+  it('says the shelf is empty with no products', async () => {
+    const {host} = await render([], []);
 
-    await tap(0);
-
-    expect(listApi.addProduct).toHaveBeenCalledWith('milk', 'lidl');
-  });
-
-  it('says what is missing for a shop with no products, and for an empty shelf', async () => {
-    const empty = await render([], []);
-    expect(empty.host.textContent).toContain('The shelf is empty');
-    TestBed.resetTestingModule();
-
-    const noAldi = await render([], [product('milk', 'Whole milk 2L', ['lidl'])]);
-    await noAldi.choose('Aldi');
-    expect(noAldi.host.textContent).toContain('Nothing at Aldi yet');
+    expect(host.textContent).toContain('The shelf is empty');
   });
 
   it('shows an error with a retry when the products do not load', async () => {
