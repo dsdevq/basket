@@ -56,7 +56,9 @@ public class ErrorReportingTests : IAsyncLifetime
     [Fact]
     public async Task An_error_level_log_line_is_one_event_and_a_warning_is_none()
     {
-        var log = _factory!.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Basket.Tests");
+        // The SDK starts with the server, which a request (or this client) starts; the host's services alone do not.
+        _factory!.CreateClient();
+        var log = _factory.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Basket.Tests");
 
         log.LogWarning("retrying the Lidl Plus refresh");
         log.LogError(new InvalidOperationException("refresh refused"), "Lidl Plus refresh failed for jane.doe@example.com with token=" + SecretShapes.Hex);
