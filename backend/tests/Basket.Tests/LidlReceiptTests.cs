@@ -75,7 +75,33 @@ public sealed class LidlReceiptTests
         trip.GetProperty("total").GetDecimal().Should().Be(3.78m);
         trip.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("text").GetString())
             .Should().BeEquivalentTo("Whole milk 2L", "Brown bread");
+        trip.GetProperty("items").EnumerateArray()
+            .ToDictionary(i => i.GetProperty("text").GetString()!, i => i.GetProperty("price").GetDecimal())
+            .Should().Equal(new Dictionary<string, decimal> {["Whole milk 2L"] = 1.29m, ["Brown bread"] = 2.49m});
         factory.Receipts.Tokens.Should().OnlyContain(t => t == "access-token");
+    }
+
+    [Fact]
+    public async Task A_line_ticked_on_the_list_takes_its_price_from_the_receipt_of_the_same_day()
+    {
+        await using var factory = new BasketFactory();
+        var owner = await ConnectedOwnerAsync(factory);
+        await factory.WithDb(async db =>
+        {
+            var trip = new Trip { Id = Guid.NewGuid(), ClosedAt = Monday.AddHours(-1) };
+            db.Trips.Add(trip);
+            db.TripItems.Add(new TripItem { Id = Guid.NewGuid(), TripId = trip.Id, Text = "Brown bread", CheckedAt = Monday.AddHours(-2) });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        factory.Receipts.Add(Weekly("R-1", Monday));
+
+        await PullAsync(factory);
+
+        var trip = (await TripsAsync(owner)).GetProperty("trips").EnumerateArray().Should().ContainSingle().Subject;
+        var items = trip.GetProperty("items").EnumerateArray().ToArray();
+        items.Should().HaveCount(2, "the ticked bread is the receipt's bread, not a second line");
+        items.Single(i => i.GetProperty("text").GetString() == "Brown bread").GetProperty("price").GetDecimal().Should().Be(2.49m);
     }
 
     [Fact]

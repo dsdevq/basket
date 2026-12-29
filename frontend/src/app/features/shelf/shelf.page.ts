@@ -9,47 +9,41 @@ import {
   signal,
 } from '@angular/core';
 import {takeUntilDestroyed} from '@angular/core/rxjs-interop';
+import {FormControl, ReactiveFormsModule} from '@angular/forms';
 import {
+  ChipComponent,
   CmnDrawerService,
   EmptyStateComponent,
   PageComponent,
-  SegmentedComponent,
-  type SegmentedOption,
+  SearchInputComponent,
   SkeletonComponent,
 } from '@lifekit-hq/ui';
 import {fromEvent} from 'rxjs';
 
-import {shopName} from '../../core/region/region';
+import {activeRegion} from '../../core/region/region';
 import {HabitsStore} from '../habits/habits.store';
 import {ListStore} from '../list/list.store';
 import {PricesStore} from '../prices/prices.store';
 import {CompareSheetComponent, type CompareSheetData} from './compare.sheet';
 import {ShelfCardComponent} from './shelf-card.component';
-import {
-  pickStore,
-  SHELF_VIEWS,
-  type ShelfFilter,
-  shelfOptions,
-  type ShelfTile,
-  shelfTiles,
-  type ShelfView,
-} from './shelf-format';
+import {type ShelfChip, shelfChips, shelfChipTiles, type ShelfTile} from './shelf-format';
 
 const key = (productId: string, store: string | null): string => `${productId}|${store ?? ''}`;
 
 /**
- * Pick a shop, tap the products you need, and they are on the shared list: no typing. The product grid is the pattern of
- * Bring! (a tile per product, tap to add) and the shop filter and the "on your list" state are the favourites list of the
- * Tesco app. "Most bought" and "Usually bought" are the frequent-items view of AnyList and OurGroceries, here as a sort and a
- * filter over the same grid, worked out from closed trips. The scale button on a tile opens the compare sheet: the product at
+ * Search by any name a product has, narrow with a chip, tap the products you need, and they are on the shared list: no typing.
+ * The product grid is the pattern of Bring! (a tile per product, tap to add) and the "on your list" state is the favourites list
+ * of the Tesco app. "Usually bought" is the frequent-items view of AnyList and OurGroceries, worked out from closed trips. The scale button on a tile opens the compare sheet: the product at
  * each of the four shops with price, day and photo, the per-store price row of price-comparison grocery apps.
  */
 @Component({
   selector: 'bk-shelf-page',
   imports: [
+    ChipComponent,
     EmptyStateComponent,
     PageComponent,
-    SegmentedComponent,
+    ReactiveFormsModule,
+    SearchInputComponent,
     ShelfCardComponent,
     SkeletonComponent,
   ],
@@ -57,20 +51,18 @@ const key = (productId: string, store: string | null): string => `${productId}|$
   template: `
     <cmn-page [reload]="pullReload" kind="overview">
       <div class="mb-cmn-4 md:max-w-md">
-        <cmn-segmented
-          [options]="options"
-          [value]="filter()"
-          (valueChange)="select($event)"
-          label="Shop"
+        <cmn-search-input
+          [formControl]="search"
+          ariaLabel="Search the shelf"
+          placeholder="Search by any name"
         />
       </div>
-      <div class="mb-cmn-4 md:max-w-md">
-        <cmn-segmented
-          [options]="viewOptions"
-          [value]="view()"
-          (valueChange)="selectView($event)"
-          label="Show"
-        />
+      <div class="mb-cmn-4 flex flex-wrap gap-cmn-2" role="group" aria-label="Show">
+        @for (option of options; track option.value) {
+          <cmn-chip [selected]="chip() === option.value" (clicked)="select(option.value)">{{
+            option.label
+          }}</cmn-chip>
+        }
       </div>
       @switch (prices.status()) {
         @case ('loading') {
@@ -101,7 +93,6 @@ const key = (productId: string, store: string | null): string => `${productId}|$
               @for (tile of tiles(); track tile.product.id) {
                 <bk-shelf-card
                   [tile]="tile"
-                  [filter]="filter()"
                   [onList]="isOnList(tile)"
                   [busy]="pending().has(rowKey(tile))"
                   (picked)="pick(tile)"
@@ -120,6 +111,7 @@ export class ShelfPage implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly list = inject(ListStore);
   private readonly drawer = inject(CmnDrawerService);
+  private readonly query = signal('');
 
   /** The products open on the list at any shop (or none): on All, a product waiting anywhere is on the list. */
   private readonly onListAnywhere = computed(
@@ -128,14 +120,14 @@ export class ShelfPage implements OnInit {
 
   protected readonly prices = inject(PricesStore);
   protected readonly habits = inject(HabitsStore);
-  protected readonly options: SegmentedOption[] = [...shelfOptions()];
-  protected readonly viewOptions: SegmentedOption[] = [...SHELF_VIEWS];
-  protected readonly filter = signal<ShelfFilter>('all');
-  protected readonly view = signal<ShelfView>('all');
+  protected readonly search = new FormControl('', {nonNullable: true});
+
+  protected readonly options = shelfChips();
+  protected readonly chip = signal<ShelfChip>('all');
   protected readonly pending = signal<ReadonlySet<string>>(new Set());
 
   protected readonly tiles = computed(() =>
-    shelfTiles(this.prices.products(), this.filter(), this.view(), this.habits.byProduct())
+    shelfChipTiles(this.prices.products(), this.chip(), this.query(), this.habits.byProduct())
   );
   /** The products already open on the list, per shop, so a tile shows it and a second tap does nothing. */
   protected readonly onList = computed(
@@ -145,29 +137,32 @@ export class ShelfPage implements OnInit {
       )
   );
   protected readonly empty = computed(() => {
-    const filter = this.filter();
-    if (this.view() === 'usual') {
+    if (this.query().trim()) {
+      return {message: 'Nothing matches', detail: 'Try another name, or search All.'};
+    }
+    if (this.chip() === 'usual') {
       return {
-        message:
-          filter === 'all' ? 'Nothing usual yet' : `Nothing usual at ${shopName(filter)} yet`,
+        message: 'Nothing usual yet',
         detail:
           'Products you buy on two or more trips show up here. Tap Done shopping on the list to count a trip.',
       };
     }
-    if (filter === 'all') {
+    if (this.chip() === 'cheaper') {
       return {
-        message: 'The shelf is empty',
-        detail: 'Products appear here once they are added on the Prices tab.',
+        message: 'Nothing is cheaper at the second shop today',
+        detail: 'Products it sells for less than the main shop show up here.',
       };
     }
-    const name = shopName(filter);
     return {
-      message: `Nothing at ${name} yet`,
-      detail: `No product has a ${name} page linked. Link one on the Prices tab.`,
+      message: 'The shelf is empty',
+      detail: 'Products appear here once they are added on the Prices tab.',
     };
   });
 
   public ngOnInit(): void {
+    this.search.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(text => this.query.set(text));
     this.reload();
     fromEvent(this.document, 'visibilitychange')
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -178,12 +173,8 @@ export class ShelfPage implements OnInit {
       });
   }
 
-  protected select(value: string): void {
-    this.filter.set(shelfOptions().find(option => option.value === value)?.value ?? 'all');
-  }
-
-  protected selectView(value: string): void {
-    this.view.set(SHELF_VIEWS.find(option => option.value === value)?.value ?? 'all');
+  protected select(value: ShelfChip): void {
+    this.chip.set(value);
   }
 
   protected reload(quiet = false): void {
@@ -197,13 +188,18 @@ export class ShelfPage implements OnInit {
     await Promise.all([this.habits.load(), this.prices.load(quiet), this.list.load(quiet)]);
   }
 
-  protected rowKey(tile: ShelfTile): string {
-    return key(tile.product.id, pickStore(this.filter()));
+  /** The shop an Add records: the second shop on its "cheaper" chip, where that is the point; otherwise none, and the plan chooses. */
+  private pickShop(): string | null {
+    return this.chip() === 'cheaper' ? activeRegion().secondShop || null : null;
   }
 
-  /** On a shop's filter the product is on the list when its line there is open; on All, when it is open anywhere. */
+  protected rowKey(tile: ShelfTile): string {
+    return key(tile.product.id, this.pickShop());
+  }
+
+  /** On "Cheaper" the product is on the list when its line at that shop is open; elsewhere, when it is open anywhere. */
   protected isOnList(tile: ShelfTile): boolean {
-    return this.filter() === 'all'
+    return this.pickShop() === null
       ? this.onListAnywhere().has(tile.product.id)
       : this.onList().has(this.rowKey(tile));
   }
@@ -224,7 +220,7 @@ export class ShelfPage implements OnInit {
     }
     this.pending.update(set => new Set(set).add(row));
     try {
-      await this.list.addProduct(tile.product.id, pickStore(this.filter()));
+      await this.list.addProduct(tile.product.id, this.pickShop());
     } finally {
       this.pending.update(set => {
         const next = new Set(set);

@@ -2,12 +2,13 @@ import {NgOptimizedImage} from '@angular/common';
 import {ChangeDetectionStrategy, Component, computed, input, output, signal} from '@angular/core';
 import {ButtonComponent, SelectableCardComponent, TagComponent} from '@lifekit-hq/ui';
 
-import {type CardPrice, cardPrice, type ShelfFilter, type ShelfTile} from './shelf-format';
+import {type ShelfPrice, shelfPrices, type ShelfTile, tileNames} from './shelf-format';
 
 /**
- * One product on the Shelf, drawn as a card: photo, name and what the shop's latest reading says (price, old price struck
- * through, promo, card price, how long it lasts, when it was read, out of stock). Pressing it puts the product on the list;
- * the card stays pressed while it is there. The scale button in the corner opens the compare sheet. With no photo, or one that does not load, the initial letter stands in.
+ * One product on the Shelf, drawn as a card: photo, the household's first saved name (the shop's name when it has none), the
+ * shop's name under a saved one, the main and second shop's prices with the cheaper marked, and Add or On the list. Pressing it
+ * puts the product on the list; the card stays pressed while it is there. The scale button in the corner opens the compare
+ * sheet. With no photo, or one that does not load, the initial letter stands in.
  */
 @Component({
   selector: 'bk-shelf-card',
@@ -43,34 +44,25 @@ import {type CardPrice, cardPrice, type ShelfFilter, type ShelfTile} from './she
         }
       </div>
       <span class="line-clamp-2 break-words text-cmn-sm font-medium text-text-primary">{{
-        tile().product.name
+        names().title
       }}</span>
-      @if (price(); as p) {
-        <span class="flex flex-wrap items-baseline justify-center gap-x-cmn-2">
-          <span class="text-cmn-lg font-semibold text-text-primary">{{ p.main }}</span>
-          @if (p.was) {
-            <s class="text-cmn-xs text-text-secondary">{{ p.was }}</s>
-          }
-        </span>
-        @if (p.loyalty) {
-          <span class="text-cmn-xs text-text-secondary">{{ p.loyalty }}</span>
-        }
-        @if (p.promo) {
-          <cmn-tag variant="success">{{ p.promo }}</cmn-tag>
-        }
-        @if (p.until) {
-          <span class="text-cmn-xs text-text-secondary">{{ p.until }}</span>
-        }
-        <span class="text-cmn-xs text-text-secondary">{{ p.seen }}</span>
-        @if (p.outOfStock) {
-          <cmn-tag variant="error">Out of stock</cmn-tag>
-        }
+      @if (names().shopName; as shop) {
+        <span class="line-clamp-1 break-words text-cmn-xs text-text-secondary">{{ shop }}</span>
       }
-      @if (tile().boughtIn; as times) {
-        <span class="text-cmn-xs text-text-secondary">{{ bought(times) }}</span>
-      }
+      <span class="flex flex-wrap justify-center gap-x-cmn-3 gap-y-cmn-1" data-testid="prices">
+        @for (p of prices(); track p.shop) {
+          <span [class]="priceClass(p)" class="flex flex-col items-center text-cmn-xs">
+            <span>{{ p.name }} {{ p.text || 'no price' }}</span>
+            @if (p.cheaper) {
+              <cmn-tag variant="success">Cheaper</cmn-tag>
+            }
+          </span>
+        }
+      </span>
       @if (onList()) {
         <cmn-tag variant="info">On the list</cmn-tag>
+      } @else {
+        <cmn-tag variant="neutral">Add</cmn-tag>
       }
     </cmn-selectable-card>
     <cmn-button
@@ -84,7 +76,6 @@ import {type CardPrice, cardPrice, type ShelfFilter, type ShelfTile} from './she
 })
 export class ShelfCardComponent {
   public readonly tile = input.required<ShelfTile>();
-  public readonly filter = input.required<ShelfFilter>();
   public readonly onList = input(false);
   public readonly busy = input(false);
   public readonly picked = output();
@@ -98,15 +89,15 @@ export class ShelfCardComponent {
     const src = this.tile().imageUrl;
     return src && src !== this.failed() ? src : null;
   });
+  protected readonly names = computed(() => tileNames(this.tile().product));
   protected readonly initial = computed(
-    () => this.tile().product.name.trim().charAt(0).toUpperCase() || '?'
+    () => this.names().title.trim().charAt(0).toUpperCase() || '?'
   );
-  protected readonly price = computed<CardPrice | null>(() => {
-    const entry = this.tile().entry;
-    return entry ? cardPrice(entry, this.filter()) : null;
-  });
+  protected readonly prices = computed<readonly ShelfPrice[]>(() =>
+    shelfPrices(this.tile().product)
+  );
 
-  protected bought(times: number): string {
-    return times === 1 ? 'Bought on 1 trip' : `Bought on ${times} trips`;
+  protected priceClass(price: ShelfPrice): string {
+    return price.cheaper ? 'font-semibold text-text-primary' : 'text-text-secondary';
   }
 }

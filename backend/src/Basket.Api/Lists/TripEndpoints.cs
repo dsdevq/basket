@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Basket.Api.Lists;
 
-/// <summary><see cref="ProductId"/> is the Shelf product the line was picked as; null for a typed (free-text) line, which a closed trip offers to promote to the Shelf.</summary>
-public sealed record TripItemResponse(Guid Id, string Text, DateTimeOffset? CheckedAt, Person? CheckedBy, Guid? ProductId);
+/// <summary><see cref="ProductId"/> is the Shelf product the line was picked as; null for a typed (free-text) line, which a closed trip offers to promote to the Shelf. <see cref="Price"/> is what a receipt line came to; null for a line ticked on the list. <see cref="Store"/> is the shop it was bought at, null when none was known.</summary>
+public sealed record TripItemResponse(Guid Id, string Text, DateTimeOffset? CheckedAt, Person? CheckedBy, Guid? ProductId, decimal? Price, string? Store);
 
 /// <summary>A line found unavailable on the trip; <see cref="Store"/> is the shop it was not available at, null when none was known.</summary>
 public sealed record UnavailableItemResponse(Guid Id, string Text, DateTimeOffset MarkedAt, Person? MarkedBy, string? Store);
@@ -40,15 +40,13 @@ public static class TripEndpoints
     private static async Task<List<TripResponse>> Load(AppDbContext db, IReadOnlyList<Trip> trips, CancellationToken ct)
     {
         var tripIds = trips.Select(t => t.Id).ToList();
-        var rows = await (
+        var rows = (await (
             from i in db.TripItems.AsNoTracking().Where(i => tripIds.Contains(i.TripId))
             join c in db.Users on i.CheckedByUserId equals c.Id into checkers
             from c in checkers.DefaultIfEmpty()
-            select new
-            {
-                i.TripId,
-                Item = new TripItemResponse(i.Id, i.Text, i.CheckedAt, c == null ? null : new Person(c.Id, c.DisplayName), i.ProductId),
-            }).ToListAsync(ct);
+            select new { i.TripId, i.Id, i.Text, i.CheckedAt, CheckedBy = c == null ? null : new Person(c.Id, c.DisplayName), i.ProductId, i.Price, i.BoughtStore }).ToListAsync(ct))
+            .Select(r => (r.TripId, Item: new TripItemResponse(r.Id, r.Text, r.CheckedAt, r.CheckedBy, r.ProductId, r.Price, r.BoughtStore?.Slug())))
+            .ToList();
         var unavailable = (await (
             from u in db.UnavailableItems.AsNoTracking().Where(u => tripIds.Contains(u.TripId))
             join m in db.Users on u.MarkedByUserId equals m.Id into markers

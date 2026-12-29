@@ -1,30 +1,16 @@
-import {shopName, shownShops} from '../../core/region/region';
+import {activeRegion, culture, shopName} from '../../core/region/region';
 import type {Habit} from '../habits/habits.model';
-import {headline, money, shortDate} from '../prices/price-format';
+import {money} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 
 /** What the Shelf is showing: every product, or the ones one shop sells. */
 export type ShelfFilter = 'all' | StoreId;
-
-/** The shops come from the region, which is read before the app renders, so this is built when it is asked for. */
-export function shelfOptions(): readonly {readonly value: ShelfFilter; readonly label: string}[] {
-  return [
-    {value: 'all', label: 'All'},
-    ...shownShops().map(value => ({value, label: shopName(value)})),
-  ];
-}
 
 /**
  * How the Shelf is ordered and narrowed by what closed trips say: every product as listed, the ones bought most first, or
  * only the ones usually bought.
  */
 export type ShelfView = 'all' | 'most' | 'usual';
-
-export const SHELF_VIEWS: readonly {readonly value: ShelfView; readonly label: string}[] = [
-  {value: 'all', label: 'All products'},
-  {value: 'most', label: 'Most bought'},
-  {value: 'usual', label: 'Usually bought'},
-];
 
 /** One card: a product, the shop's entry whose reading it shows, and the photo to draw. */
 export interface ShelfTile {
@@ -33,11 +19,6 @@ export interface ShelfTile {
   readonly imageUrl: string | null;
   /** How many closed trips bought it; 0 when none did. */
   readonly boughtIn: number;
-}
-
-/** The shop a pick is recorded against: the selected one, or none on "All". */
-export function pickStore(filter: ShelfFilter): StoreId | null {
-  return filter === 'all' ? null : filter;
 }
 
 /** A shop with no page linked for a product can still be where it was bought: a receipt gives its price and day. */
@@ -104,63 +85,97 @@ export function shelfTiles(
   return [...kept].sort((a, b) => b.boughtIn - a.boughtIn);
 }
 
-/** The price part of a card, every line already worded. Null fields are not drawn. */
-export interface CardPrice {
-  /** The big figure: the best price today, or what the shop says instead ("from 12 Nov", "ended", "no price"). */
-  readonly main: string;
-  /** The old price, struck through, only while the offer is on. */
-  readonly was: string | null;
-  readonly promo: string | null;
-  readonly loyalty: string | null;
-  readonly until: string | null;
-  /** When it was read, and at which shop on "All". */
-  readonly seen: string;
-  readonly outOfStock: boolean;
+/**
+ * The Shelf's own filter chips: what the household usually buys, what the second shop sells for less than the main shop, or
+ * everything. The shops come from the region, so a region with one shop has no "cheaper" chip.
+ */
+export type ShelfChip = 'usual' | 'cheaper' | 'all';
+
+export function shelfChips(): readonly {readonly value: ShelfChip; readonly label: string}[] {
+  const second = activeRegion().secondShop;
+  return [
+    {value: 'usual', label: 'Usually bought'},
+    ...(second ? [{value: 'cheaper' as const, label: `${shopName(second)} cheaper`}] : []),
+    {value: 'all', label: 'All'},
+  ];
 }
 
-export function cardPrice(entry: ProductStore, filter: ShelfFilter): CardPrice {
-  const price = entry.price;
-  const seen = (what: string): string =>
-    filter === 'all'
-      ? `${entry.name} · ${what}`
-      : `${what[0]?.toUpperCase() ?? ''}${what.slice(1)}`;
-  if (!price && !entry.listing && entry.lastPaid?.state === 'known') {
-    // Seeded from a receipt: no page to read, so the card shows what was paid and when.
-    return {
-      main: money(entry.lastPaid.price),
-      was: null,
-      promo: null,
-      loyalty: null,
-      until: null,
-      seen: seen(`last paid ${shortDate(entry.lastPaid.paidOn)}`),
-      outOfStock: false,
-    };
+const SHOPS_COMPARED = 2;
+
+/** One shop's price on a tile; `cheaper` marks the lower of two current prices. */
+export interface ShelfPrice {
+  readonly shop: string;
+  readonly name: string;
+  /** The best price today, or empty when the shop has none current. */
+  readonly text: string;
+  readonly amount: number | null;
+  readonly cheaper: boolean;
+}
+
+function currentBest(product: Product, shop: string): number | null {
+  const price = product.stores.find(entry => entry.store === shop)?.price;
+  return price?.state === 'current' ? price.best : null;
+}
+
+/** The main shop's price and the second shop's, in that order; the cheaper is marked only when both are current and differ. */
+export function shelfPrices(product: Product): readonly ShelfPrice[] {
+  const {mainShop, secondShop} = activeRegion();
+  const shops = [mainShop, secondShop].filter(shop => shop);
+  const amounts = shops.map(shop => currentBest(product, shop));
+  const both = amounts.length === SHOPS_COMPARED && amounts[0] !== null && amounts[1] !== null;
+  const lowest = both ? Math.min(...(amounts as number[])) : null;
+  const tied = both && amounts[0] === amounts[1];
+  return shops.map((shop, at) => ({
+    shop,
+    name: shopName(shop),
+    text: money(amounts[at] ?? null),
+    amount: amounts[at] ?? null,
+    cheaper: !tied && lowest !== null && amounts[at] === lowest,
+  }));
+}
+
+/** Whether the second shop sells it for less than the main shop today. */
+export function cheaperAtSecond(product: Product): boolean {
+  const {mainShop, secondShop} = activeRegion();
+  const main = currentBest(product, mainShop);
+  const second = currentBest(product, secondShop);
+  return main !== null && second !== null && second < main;
+}
+
+/** What a tile calls the product: the household's first saved name, else the shop's; the shop's name goes under a saved one. */
+export function tileNames(product: Product): {
+  readonly title: string;
+  readonly shopName: string | null;
+} {
+  const saved = product.aliases?.[0]?.text.trim();
+  return saved ? {title: saved, shopName: product.name} : {title: product.name, shopName: null};
+}
+
+/** Whether a product matches what was typed, by any of its names: the household's own, the Shelf's and each shop's. */
+export function matchesSearch(product: Product, query: string): boolean {
+  const needle = query.trim().toLocaleLowerCase(culture());
+  if (!needle) {
+    return true;
   }
-  if (!price) {
-    return {
-      main: headline(entry),
-      was: null,
-      promo: null,
-      loyalty: null,
-      until: null,
-      seen: seen('no price read yet'),
-      outOfStock: false,
-    };
+  const names = [
+    product.name,
+    ...(product.aliases ?? []).map(alias => alias.text),
+    ...product.stores.flatMap(entry => [entry.name, entry.listing?.title ?? '']),
+  ];
+  return names.some(name => name.toLocaleLowerCase(culture()).includes(needle));
+}
+
+/** The tiles a chip and a search keep. Usually bought comes most-bought first; the others keep the Shelf's own order. */
+export function shelfChipTiles(
+  products: readonly Product[],
+  chip: ShelfChip,
+  query: string,
+  habits: ReadonlyMap<string, Habit>
+): ShelfTile[] {
+  const matching = products.filter(product => matchesSearch(product, query));
+  if (chip === 'usual') {
+    return shelfTiles(matching, 'all', 'usual', habits);
   }
-  const current = price.state === 'current';
-  return {
-    main: headline(entry),
-    was: current && price.wasPrice !== null ? money(price.wasPrice) : null,
-    promo: current ? price.promoText : null,
-    // The big figure already is the card price when it is the lowest, so the line only says whose card it is.
-    loyalty:
-      current && price.loyaltyPrice !== null && price.loyaltyScheme
-        ? price.loyaltyPrice === price.best
-          ? `with ${price.loyaltyScheme}`
-          : `${price.loyaltyScheme} ${money(price.loyaltyPrice)}`
-        : null,
-    until: current && price.validUntil ? `until ${shortDate(price.validUntil)}` : null,
-    seen: seen(`seen ${shortDate(price.observedOn)}`),
-    outOfStock: !price.inStock,
-  };
+  const tiles = shelfTiles(matching, 'all', 'all', habits);
+  return chip === 'cheaper' ? tiles.filter(tile => cheaperAtSecond(tile.product)) : tiles;
 }

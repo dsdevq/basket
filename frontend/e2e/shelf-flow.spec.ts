@@ -2,8 +2,7 @@ import {expect, test} from '@playwright/test';
 
 import {PRODUCTS, signedIn} from './support/screens';
 
-// The owner's flow on a phone: open the Shelf, pick a shop, tap the products, find them on the List with the shop on
-// each. The list is a small stateful stand-in for the API, so what the page posts is what comes back.
+// The owner's flow on a phone: open the Shelf, tap the products, find them on the List. The list is a small stateful stand-in for the API, so what the page posts is what comes back.
 
 test.use({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
 
@@ -12,7 +11,7 @@ interface Posted {
   readonly store?: string | null;
 }
 
-test('pick Aldi, tap three products, and they are on the list with the Aldi chip', async ({
+test('tap three products on the Shelf and they are on the list with no shop chosen', async ({
   page,
 }) => {
   await signedIn(page);
@@ -45,31 +44,27 @@ test('pick Aldi, tap three products, and they are on the list with the Aldi chip
   await page.goto('/list');
   await tabs.getByRole('button', {name: 'Shelf'}).click();
   await expect(page).toHaveURL(/\/shelf$/);
-  await page.getByRole('radio', {name: 'Aldi'}).click();
 
   const cards = page.locator('bk-shelf-card');
-  await expect(cards).toHaveCount(3);
-  await expect(cards.filter({hasText: 'Sliced pan'})).toHaveCount(0);
-  await expect(cards.first()).toContainText('€2.15');
+  await expect(cards).toHaveCount(4);
+  await expect(cards.first()).toContainText('Lidl €0.99');
+  await expect(cards.first()).toContainText('Aldi €2.15');
+  await expect(cards.first()).toContainText('Cheaper');
 
-  await expect(cards.nth(1)).toContainText('Out of stock');
   for (let i = 0; i < 3; i++) {
     await cards.nth(i).locator('cmn-selectable-card button').click();
     await expect(cards.nth(i)).toContainText('On the list');
   }
   await cards.first().locator('cmn-selectable-card button').click({force: true});
   expect(posted).toEqual([
-    {productId: 'p1', store: 'aldi'},
-    {productId: 'p3', store: 'aldi'},
-    {productId: 'p4', store: 'aldi'},
+    {productId: 'p1', store: null},
+    {productId: 'p2', store: null},
+    {productId: 'p3', store: null},
   ]);
 
   await tabs.getByRole('button', {name: 'List', exact: true}).click();
   const rows = page.locator('cmn-list-item-row').filter({has: page.getByRole('checkbox')});
   await expect(rows).toHaveCount(3);
-  for (const row of await rows.all()) {
-    await expect(row).toContainText('Aldi');
-  }
   await expect(page.getByText('Whole milk 2L')).toBeVisible();
 });
 

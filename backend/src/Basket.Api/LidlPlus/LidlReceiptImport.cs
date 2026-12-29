@@ -255,10 +255,14 @@ public sealed partial class LidlReceiptImport(
                 unmatched[name].Add(new PaidLine(receipt.Date, PaidEach(line), IsPerKilo(line)));
             }
 
-            if (items.Any(i => string.Equals(i.Text, name, StringComparison.OrdinalIgnoreCase))
-                || ticked.Any(i => (product is not null && i.ProductId == product.Id) || string.Equals(i.Text, name, StringComparison.OrdinalIgnoreCase)))
+            var linePrice = Math.Min(Math.Round(line.Amount!.Value, 2), 99_999_999m);
+            var existing = items.Concat(ticked).FirstOrDefault(i =>
+                string.Equals(i.Text, name, StringComparison.OrdinalIgnoreCase)
+                || (product is not null && ticked.Contains(i) && i.ProductId == product.Id));
+            if (existing is not null)
             {
-                // Already a line of the trip, either scanned twice or ticked off the list that day: the tick stays.
+                // Already a line of the trip, either scanned twice or ticked off the list that day: the tick stays, and the line takes the till's price.
+                existing.Price = (existing.Price ?? 0m) + linePrice;
                 if (product is not null)
                 {
                     bought[product.Id] = (PaidEach(line), IsPerKilo(line));
@@ -275,6 +279,7 @@ public sealed partial class LidlReceiptImport(
                 CheckedAt = receipt.Date,
                 ProductId = product?.Id,
                 Store = product is null ? null : Store.Lidl,
+                Price = linePrice,
             });
             if (product is not null)
             {

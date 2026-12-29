@@ -4,6 +4,7 @@ import {patchState, signalStore, withMethods, withState} from '@ngrx/signals';
 
 import {HistoryApi} from './history.api';
 import type {ReloadResult, Trip} from './history.model';
+import {regionMonth} from './history-format';
 
 interface HistoryState {
   readonly trips: readonly Trip[];
@@ -43,6 +44,31 @@ export const HistoryStore = signalStore(
     // Counts loads that start from the top; an older page that lands after one must not be appended to it.
     let generation = 0;
 
+    const loadMore = async (): Promise<void> => {
+      const last = store.trips().at(-1);
+      if (!last || !store.hasMore() || store.loadingMore()) {
+        return;
+      }
+      const mine = generation;
+      patchState(store, {loadingMore: true});
+      try {
+        const page = await api.trips(last.closedAt);
+        if (mine === generation) {
+          const seen = new Set(store.trips().map(trip => trip.id));
+          patchState(store, {
+            trips: [...store.trips(), ...page.trips.filter(trip => !seen.has(trip.id))],
+            hasMore: page.hasMore,
+          });
+        }
+      } catch {
+        toast.error(MESSAGES.more);
+      } finally {
+        if (mine === generation) {
+          patchState(store, {loadingMore: false});
+        }
+      }
+    };
+
     return {
       /** Fetches the newest page. It keeps what is on screen if a repeat load fails. */
       async load(): Promise<void> {
@@ -65,27 +91,23 @@ export const HistoryStore = signalStore(
         }
       },
 
-      async loadMore(): Promise<void> {
-        const last = store.trips().at(-1);
-        if (!last || !store.hasMore() || store.loadingMore()) {
-          return;
-        }
-        const mine = generation;
-        patchState(store, {loadingMore: true});
-        try {
-          const page = await api.trips(last.closedAt);
-          if (mine === generation) {
-            const seen = new Set(store.trips().map(trip => trip.id));
-            patchState(store, {
-              trips: [...store.trips(), ...page.trips.filter(trip => !seen.has(trip.id))],
-              hasMore: page.hasMore,
-            });
+      loadMore,
+
+      /**
+       * Loads older pages until the oldest trip shown is from before this month, so the month's lead counts every receipt of it.
+       * It stops when a page adds nothing.
+       */
+      async loadThroughMonth(): Promise<void> {
+        const month = regionMonth(Date.now());
+        while (store.hasMore() && !store.loadingMore()) {
+          const last = store.trips().at(-1);
+          if (!last || regionMonth(last.closedAt) < month) {
+            return;
           }
-        } catch {
-          toast.error(MESSAGES.more);
-        } finally {
-          if (mine === generation) {
-            patchState(store, {loadingMore: false});
+          const before = store.trips().length;
+          await loadMore();
+          if (store.trips().length === before) {
+            return;
           }
         }
       },

@@ -69,4 +69,7 @@ public sealed class TripItem
     /// the line leaves the list (which is what closing the trip does), so a closed trip's items point at nothing.
     /// </summary>
     public Guid? ListItemId { get; set; }
+
+    /// <summary>What the line came to on the receipt, in the region's currency. Null for a line ticked on the list, which keeps no prices, and for a receipt line filed before this was kept.</summary>
+    public decimal? Price { get; set; }
 }

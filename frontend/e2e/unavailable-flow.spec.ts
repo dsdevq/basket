@@ -76,6 +76,8 @@ test('a line marked unavailable stays on the list, and Done shopping files it in
           checkedAt: '2026-11-06T10:30:00Z',
           checkedBy: {id: 'u1', name: 'Anna'},
           productId: null,
+          price: null,
+          store: null,
         })),
         unavailable: missed.map(i => ({
           id: `u-${String(i['id'])}`,
@@ -123,6 +125,7 @@ test('a line marked unavailable stays on the list, and Done shopping files it in
 
   await page.goto('/history');
   await expect(page.getByText('1 item · 1 unavailable')).toBeVisible();
+  await page.locator('cmn-list-item-row').filter({hasText: '1 item · 1 unavailable'}).click();
   await expect(page.locator('cmn-list-item-row').filter({hasText: 'Bread'})).toContainText(
     'Unavailable at Lidl'
   );

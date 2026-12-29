@@ -18,6 +18,8 @@ function trip(id: string, closedAt = '2026-11-05T12:00:00Z'): Trip {
         checkedAt: closedAt,
         checkedBy: {id: 'u1', name: 'Anna'},
         productId: null,
+        price: null,
+        store: null,
       },
     ],
     unavailable: [],

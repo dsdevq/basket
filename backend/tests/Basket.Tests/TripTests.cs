@@ -294,7 +294,7 @@ public sealed class TripTests
         var tripId = await CloseAsync(owner);
 
         (await TripsAsync(owner)).GetProperty("trips")[0].GetProperty("items")[0].EnumerateObject().Select(p => p.Name)
-            .Should().BeEquivalentTo("id", "text", "checkedAt", "checkedBy", "productId");
+            .Should().BeEquivalentTo("id", "text", "checkedAt", "checkedBy", "productId", "price", "store");
         await owner.PostAsync($"/api/trips/{tripId}/reload", null);
 
         (await ItemsAsync(owner)).Select(Identity).Should().Equal((milk.ToString(), (string?)null));
