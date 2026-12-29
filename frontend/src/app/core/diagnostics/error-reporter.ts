@@ -1,6 +1,7 @@
-import type {ErrorReporterConfig} from '@lifekit-hq/core/monitoring';
+import {type ErrorReporterConfig, scrubData, scrubEvent} from '@lifekit-hq/core/monitoring';
+import {init as initSentry, makeFetchTransport} from '@sentry/angular';
 
-/** The most the first paint waits for the reporter's address; past it the app starts without a reporter. */
+/** The most the reporter waits for its address; past it the app runs without a reporter. */
 const CONFIG_TIMEOUT_MS = 3000;
 
 /**
@@ -29,4 +30,37 @@ export async function loadReporterConfig(
   } catch {
     return null;
   }
+}
+
+/**
+ * Starts the browser reporter once its address is known, after the app has begun to start: the address is fetched
+ * from the server, and holding the bootstrap for that call delays the service worker's update check enough to
+ * break it. The options are lifekit-common's `provideErrorReporter` ones (no user, cookies, headers, bodies, query
+ * strings, sessions or traces; every event through `scrubEvent`), as that provider can only be set up before bootstrap.
+ */
+export function startErrorReporter(config: ErrorReporterConfig | null): void {
+  const dsn = config?.dsn?.trim();
+  if (!config || !dsn) {
+    return;
+  }
+  initSentry({
+    dsn,
+    release: config.release,
+    environment: config.environment,
+    ...(config.fetch ? {transport: options => makeFetchTransport(options, config.fetch)} : {}),
+    dataCollection: {
+      userInfo: false,
+      cookies: false,
+      httpHeaders: false,
+      httpBodies: [],
+      urlQueryParams: false,
+    },
+    tracesSampleRate: 0,
+    integrations: defaults => defaults.filter(integration => integration.name !== 'BrowserSession'),
+    beforeSend: scrubEvent,
+    beforeBreadcrumb: crumb =>
+      crumb.category === 'ui.input'
+        ? null
+        : {...crumb, ...(crumb.data ? {data: scrubData(crumb.data)} : {})},
+  });
 }

@@ -1,10 +1,9 @@
 import {ErrorHandler} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
-import {provideErrorReporter} from '@lifekit-hq/core/monitoring';
 import {close, flush} from '@sentry/angular';
 
 import {CrashErrorHandler} from './crash-screen';
-import {loadReporterConfig} from './error-reporter';
+import {loadReporterConfig, startErrorReporter} from './error-reporter';
 
 const answer =
   (body: unknown, status = 200) =>
@@ -53,16 +52,14 @@ describe('an uncaught error through the app error handler', () => {
       sent.push(typeof init?.body === 'string' ? init.body : '');
       return Promise.resolve(new Response('{}', {status: 200}));
     });
+    startErrorReporter({
+      dsn: 'https://0123abcd@errors.example.ts.net:18898/3',
+      release: '795ae0ad6384e753a17a24894b19272f0de6cb3e',
+      environment: 'production',
+      fetch: ingest,
+    });
     TestBed.configureTestingModule({
-      providers: [
-        provideErrorReporter({
-          dsn: 'https://0123abcd@errors.example.ts.net:18898/3',
-          release: '795ae0ad6384e753a17a24894b19272f0de6cb3e',
-          environment: 'production',
-          fetch: ingest,
-        }),
-        {provide: ErrorHandler, useClass: CrashErrorHandler},
-      ],
+      providers: [{provide: ErrorHandler, useClass: CrashErrorHandler}],
     });
   }
 
