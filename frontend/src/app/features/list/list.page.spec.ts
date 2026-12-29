@@ -634,7 +634,9 @@ describe('ListPage', () => {
 
   describe('Is this a Shelf product?', () => {
     const milk = product('milk', 'Whole Milk');
-    const typedMilk = item('t1', 'молоко', {suggestion: {productId: 'milk', name: 'Whole Milk'}});
+    const typedMilk = item('t1', 'молоко', {
+      suggestion: {productId: 'milk', name: 'Whole Milk', words: 'молоко'},
+    });
 
     function ask(h: Harness): HTMLElement | null {
       return h.host.querySelector<HTMLElement>('[data-testid="is-this"]');
@@ -669,6 +671,18 @@ describe('ListPage', () => {
       expect(h.host.textContent).toContain('молоко');
     });
 
+    it('turns down the words the matcher read, not a line that still holds its amount', async () => {
+      const withAmount = item('t5', 'молоко 2 л', {
+        suggestion: {productId: 'milk', name: 'Whole Milk', words: 'молоко'},
+      });
+      const h = await render([withAmount], [], [milk]);
+
+      press(h, 'No');
+      await settle(h.fixture);
+
+      expect(h.api.rejectSuggestion).toHaveBeenCalledWith('молоко', 'milk');
+    });
+
     it('asks the same way about a receipt pair on a line the server has no reading for', async () => {
       const pair: AliasProposal = {
         text: 'Молоко',
@@ -691,9 +705,12 @@ describe('ListPage', () => {
         [
           item('t3', 'milk', {
             productId: 'milk',
-            suggestion: {productId: 'milk', name: 'Whole Milk'},
+            suggestion: {productId: 'milk', name: 'Whole Milk', words: 'молоко'},
           }),
-          item('t4', 'bread', {checked: true, suggestion: {productId: 'milk', name: 'Whole Milk'}}),
+          item('t4', 'bread', {
+            checked: true,
+            suggestion: {productId: 'milk', name: 'Whole Milk', words: 'молоко'},
+          }),
         ],
         [],
         [milk]

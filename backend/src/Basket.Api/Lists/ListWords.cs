@@ -1,5 +1,6 @@
 using Basket.Api.Data;
 using Basket.Api.Language;
+using Basket.Api.Prices;
 using Basket.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 
@@ -10,8 +11,11 @@ public sealed record MatchResponse(Guid ProductId, string Name, string Kind);
 /// <summary>What basket reads in typed words, for the composer while typing: <c>GET /api/list/interpret?text=</c>.</summary>
 public sealed record InterpretResponse(string Text, int? Quantity, string? Note, IReadOnlyList<MatchResponse> Matches);
 
-/// <summary>A product a typed line probably is: the List asks "Is this &lt;product&gt;?".</summary>
-public sealed record Suggestion(Guid ProductId, string Name);
+/// <summary>
+/// A product a typed line probably is: the List asks "Is this &lt;product&gt;?". <paramref name="Words"/> are the words the matcher read
+/// (the line without its amount and count): Yes saves them as a name and No turns that pair down, so the question the matcher asks is the one answered.
+/// </summary>
+public sealed record Suggestion(Guid ProductId, string Name, string Words);
 
 /// <summary>Reads typed list words with the household's enabled language packs against the Shelf and its confirmed names.</summary>
 public static class ListWords
@@ -24,8 +28,11 @@ public static class ListWords
             Interpreter.Interpret(text, Packs, Candidates, (key, product) => Rejected.Contains((key, product)));
 
         /// <summary>The product a typed line probably is, when one fits clearly: what the List asks "Is this …?" about.</summary>
-        public Suggestion? SuggestionFor(string text) =>
-            Interpret(text).Matches is [{ Kind: not MatchKind.Possible } first, ..] ? new Suggestion(first.ProductId, first.Name) : null;
+        public Suggestion? SuggestionFor(string text)
+        {
+            var read = Interpret(text);
+            return read.Matches is [{ Kind: not MatchKind.Possible } first, ..] ? new Suggestion(first.ProductId, first.Name, read.Text) : null;
+        }
     }
 
     public static async Task<Reader> LoadAsync(AppDbContext db, CancellationToken ct)
@@ -34,7 +41,7 @@ public static class ListWords
         var aliases = (await db.ProductAliases.AsNoTracking().Select(a => new { a.ProductId, a.Text }).ToListAsync(ct)).ToLookup(a => a.ProductId, a => a.Text);
         var products = await db.Products.AsNoTracking().Select(p => new { p.Id, p.Name }).ToListAsync(ct);
         var rejected = (await db.AliasRejections.AsNoTracking().Select(r => new { r.NormalizedText, r.ProductId }).ToListAsync(ct))
-            .Select(r => (r.NormalizedText, r.ProductId))
+            .Select(r => (ProductAliases.Stored(r.NormalizedText), r.ProductId))
             .ToHashSet();
         var candidates = products.Select(p => new Candidate(p.Id, p.Name, aliases[p.Id].ToList())).ToList();
         return new Reader(packs, candidates, rejected);

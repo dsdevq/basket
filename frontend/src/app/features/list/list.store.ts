@@ -406,10 +406,14 @@ export const ListStore = signalStore(
         },
 
         /** "No" to "Is this …?": the line stays as typed, and the question is not asked again for these words. */
-        async declineSuggestion(item: ListItem, productId: string): Promise<boolean> {
+        async declineSuggestion(
+          item: ListItem,
+          productId: string,
+          words: string
+        ): Promise<boolean> {
           replace({...item, suggestion: null});
           try {
-            await api.rejectSuggestion(item.text, productId);
+            await api.rejectSuggestion(words, productId);
             return true;
           } catch {
             replace(item);

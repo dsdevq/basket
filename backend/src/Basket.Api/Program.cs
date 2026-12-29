@@ -123,7 +123,6 @@ builder.Services.AddScoped<ServerCandidates>();
 builder.Services.AddBasketAuth(builder.Configuration);
 builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection(SecurityOptions.Section));
 builder.Services.AddHostedService<FirstRunSetup>();
-builder.Services.AddHostedService<Basket.Api.Prices.AliasKeys>();
 
 // The cookie and the sign-in state are protected with these keys; they live on a volume so a
 // restart or a redeploy does not sign everyone out.

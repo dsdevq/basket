@@ -358,25 +358,70 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
         after.ValueKind.Should().Be(JsonValueKind.Null);
     }
 
-    [Fact]
-    public async Task Names_and_turned_down_pairs_saved_under_an_older_key_are_folded_again_at_start()
+    private async Task SeedOldKeysAsync(Guid milk, Guid eggs)
     {
-        var (_, milk, eggs) = await SeedAsync();
         await _factory.WithDb(async db =>
         {
             var by = await db.Users.Select(u => u.Id).FirstAsync();
             db.ProductAliases.Add(new ProductAlias { Id = Guid.NewGuid(), ProductId = milk, Text = "Free-range Milk", NormalizedText = "free-range milk", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by });
             db.AliasRejections.Add(new AliasRejection { Id = Guid.NewGuid(), ProductId = eggs, NormalizedText = "free-range eggs" });
             await db.SaveChangesAsync();
-            await Basket.Api.Prices.AliasKeys.RekeyAsync(db, CancellationToken.None);
             return 0;
         });
+    }
 
-        var keys = await _factory.WithDb(async db => (
-            await db.ProductAliases.Select(a => a.NormalizedText).ToListAsync(),
-            await db.AliasRejections.Select(r => r.NormalizedText).ToListAsync()));
+    [Fact]
+    public async Task A_name_saved_under_an_older_key_still_links_on_add_and_nothing_is_rewritten()
+    {
+        var (owner, milk, eggs) = await SeedAsync("en");
+        await SeedOldKeysAsync(milk, eggs);
 
-        keys.Item1.Should().Equal("free range milk");
-        keys.Item2.Should().Equal("free range eggs");
+        var line = await ReadAsync(await owner.PostAsJsonAsync("/api/list/items", new { text = "Free-Range milk 2 pcs" }));
+        var stored = await _factory.WithDb(db => db.ProductAliases.Select(a => a.NormalizedText).ToListAsync());
+
+        line.GetProperty("productId").GetGuid().Should().Be(milk);
+        stored.Should().Equal("free-range milk");
+    }
+
+    [Fact]
+    public async Task A_pair_turned_down_under_an_older_key_is_not_asked_again_and_the_same_words_cannot_be_saved_twice()
+    {
+        var (owner, milk, eggs) = await SeedAsync("en");
+        await SeedOldKeysAsync(milk, eggs);
+
+        await owner.PostAsJsonAsync("/api/list/items", new { text = "free-range eggs" });
+        var suggestion = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+        var again = await owner.PostAsJsonAsync($"/api/products/{eggs}/aliases", new { text = "Free range MILK" });
+
+        suggestion.ValueKind.Should().Be(JsonValueKind.Null);
+        again.StatusCode.Should().Be(HttpStatusCode.Conflict);
+    }
+
+    [Fact]
+    public async Task A_no_on_a_line_that_kept_its_amount_turns_down_the_words_the_matcher_read()
+    {
+        var (owner, milk, _) = await SeedAsync();
+        await owner.PostAsJsonAsync("/api/list/items", new { text = "молоко 2 л" });
+        (await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "en", "uk" } })).EnsureSuccessStatusCode();
+
+        var asked = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+        await owner.PostAsJsonAsync("/api/alias-proposals/reject", new { text = asked.GetProperty("words").GetString(), productId = milk });
+        var after = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+
+        asked.GetProperty("words").GetString().Should().Be("молоко");
+        after.ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_name_too_long_once_its_digits_are_split_from_letters_is_refused_not_a_server_error()
+    {
+        var (owner, milk, _) = await SeedAsync();
+        var text = new string('a', 78) + "2l";
+
+        var alias = await owner.PostAsJsonAsync($"/api/products/{milk}/aliases", new { text });
+        var reject = await owner.PostAsJsonAsync("/api/alias-proposals/reject", new { text, productId = milk });
+
+        alias.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        reject.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 }

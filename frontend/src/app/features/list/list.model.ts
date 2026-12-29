@@ -42,6 +42,8 @@ export interface ListItem {
 export interface Suggestion {
   readonly productId: string;
   readonly name: string;
+  /** The words the matcher read, without an amount or count: the ones Yes saves as a name and No turns down. */
+  readonly words: string;
 }
 
 /** What basket reads in typed words: the item's words, a count as the quantity, an amount (and leftover words) as the note, and the Shelf products that fit. */

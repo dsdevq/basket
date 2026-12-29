@@ -3064,7 +3064,7 @@ and message (a paste box) were not chosen and are not built.
 - **The core names no language, shop or region.** `Language/TextFold` folds letter case, accents, apostrophes and Unicode forms
   (compatibility forms composed first), for any script: Latin and Greek lose accents, Cyrillic keeps its letters (Ukrainian й and ї
   are not accented и and і) and loses only the stress mark, and the marks of other scripts (Devanagari vowel signs) stay because they
-  change a word. `ProductAliases.Normalize` is this fold, so a confirmed name compares the same way the matcher reads words.
+  change a word. `ProductAliases.Normalize` is `TextFold.Key`, this fold applied to the line's words (see One key for a line below), so a confirmed name compares the same way the matcher reads words.
 - **A language pack is a folder.** `Language/Packs/<id>/pack.json`, embedded by a wildcard in `Basket.Api.csproj`, holds the
   language's grocery words mapped to English words of a product name (`words`), its weight and volume words (`amounts`), its count
   words (`counts`) and its inflection `endings`. A pack holds public grocery words only, never a household's own lines. Adding a
@@ -3092,8 +3092,12 @@ and message (a paste box) were not chosen and are not built.
   never asked again. The question shows on the line and in its "more" sheet. A receipt pair from `GET /api/alias-proposals` is asked
   the same way on a line whose words equal the pair's.
 - **While typing**, `GET /api/list/interpret?text=` returns what basket reads (text, quantity, note and up to three products); the
-  composer shows the quantity and note under "basket reads" and lists the products it found first under "On your Shelf"; a tap on one keeps that quantity and note.
+  composer shows the quantity and note under "basket reads" and lists the products it found first under "On your Shelf"; a tap on one keeps that quantity and note on the line it creates; a product already waiting keeps its own quantity and note.
 - **One key for a line.** `TextFold.Key` (the folded words and numbers of a line, joined by single spaces) is the key of a saved name, a
   turned-down pair and the interpreter's reading, so "7up", an emoji before "eggs" and "free-range eggs" are the same key wherever they
-  are read. Names and pairs saved under an older key (lower case only, punctuation kept) are folded again by `AliasKeys` at start,
-  after the migration; it changes nothing for a key already folded and drops a pair that meets another on the same key.
+  are read. Names and pairs saved under an older key (lower case only, punctuation kept) are not rewritten: every read folds the stored key
+  again (`ProductAliases.Stored`), so a revert reads the rows as it always did. A key longer than its 80-character column, which folding
+  can cause ("2l" becomes "2 l"), is refused with a 400 rather than saved.
+- **No and Yes are about the words the matcher read.** The suggestion on a line carries those words (the line without its amount and
+  count); No turns them down and Yes saves them as the name, so a line that kept its amount (added with the pack off, or re-added from a
+  trip) is still answered once.

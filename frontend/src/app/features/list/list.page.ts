@@ -76,6 +76,8 @@ const READ_DEBOUNCE_MS = 250;
 interface Question {
   readonly productId: string;
   readonly name: string;
+  /** The words the answer is about: what the matcher read, or the receipt's. */
+  readonly words: string;
   readonly proposal: AliasProposal | null;
 }
 
@@ -501,7 +503,9 @@ export class ListPage implements OnInit {
     }
     const key = fold(item.text);
     const proposal = this.prices.proposals().find(p => fold(p.text) === key);
-    return proposal ? {productId: proposal.productId, name: proposal.productName, proposal} : null;
+    return proposal
+      ? {productId: proposal.productId, name: proposal.productName, words: proposal.text, proposal}
+      : null;
   }
 
   /** Yes: the line is linked to the product and its words are saved as another name of it. */
@@ -515,7 +519,7 @@ export class ListPage implements OnInit {
   protected async no(item: ListItem, ask: Question): Promise<void> {
     await (ask.proposal
       ? this.prices.rejectProposal(ask.proposal)
-      : this.store.declineSuggestion(item, ask.productId));
+      : this.store.declineSuggestion(item, ask.productId, ask.words));
   }
 
   protected waitingText(count: number): string {
