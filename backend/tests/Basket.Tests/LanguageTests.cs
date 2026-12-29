@@ -440,6 +440,20 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
+    public async Task Yes_on_a_punctuated_line_saves_it_as_typed()
+    {
+        var (owner, milk, _) = await SeedAsync();
+        var added = await ReadAsync(await owner.PostAsJsonAsync("/api/list/items", new { text = "Молоко (свіже)" }));
+        (await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "en", "uk" } })).EnsureSuccessStatusCode();
+
+        var linked = await owner.PutAsJsonAsync($"/api/list/items/{added.GetProperty("id").GetGuid()}/product", new { productId = milk, remember = true });
+        var saved = await _factory.WithDb(db => db.ProductAliases.Select(a => a.Text).ToListAsync());
+
+        linked.StatusCode.Should().Be(HttpStatusCode.OK);
+        saved.Should().Equal("Молоко (свіже)");
+    }
+
+    [Fact]
     public async Task A_name_too_long_once_its_digits_are_split_from_letters_is_refused_not_a_server_error()
     {
         var (owner, milk, _) = await SeedAsync();

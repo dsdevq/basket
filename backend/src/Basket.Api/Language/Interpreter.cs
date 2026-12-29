@@ -72,7 +72,8 @@ public static class Interpreter
         var text = string.Join(' ', tokens.Where((_, i) => !used[i]).Select(t => t.Original));
         var endings = packs.SelectMany(p => p.Endings).Distinct().OrderByDescending(e => e.Length).ToList();
 
-        var keyed = text;
+        // The line as typed when nothing was taken out, so a name saved from it keeps its punctuation; the key is the same either way.
+        var keyed = used.Any(u => u) ? text : typed?.Trim() ?? string.Empty;
         var matches = Match(words, text, packs, endings, candidates, isRejected, out var leftover);
         var moved = false;
         var note = amounts.Count > 0 ? string.Join(", ", amounts) : null;
