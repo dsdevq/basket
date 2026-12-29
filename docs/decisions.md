@@ -3053,11 +3053,11 @@ both the line and the fact that the shop did not have it. It is now marked unava
 - **Screens.** The List and History mocks gain an unavailable line, so the `list` and `history` baselines change; the Linux images
   are re-rendered by the Update screen baselines workflow on the branch. `e2e/unavailable-flow.spec.ts` covers the flow on a phone.
 
-## Typed list words, in any language, become Shelf products (2026-12-28, BASK-52 part adding)
+## Typed list words, in any language, become Shelf products (2026-12-28)
 
 The household types list lines in its own language while every Shelf product is named in English. basket reads those words without a
 model inside the app (Q6: a person confirms every match) and without a language built into its core, since the repository is public
-and meant for other households too. The BASK-52 answers: adding is "suggest" (keep the free-text composer, suggest while typing, ask
+and meant for other households too. The plan's answers: adding is "suggest" (keep the free-text composer, suggest while typing, ask
 on the line); the matcher is the household's own words plus a language pack, and "Guess" is another part. Pick (a Shelf search sheet)
 and message (a paste box) were not chosen and are not built.
 
@@ -3075,8 +3075,8 @@ and message (a paste box) were not chosen and are not built.
   set them; the owner only, as with the rest of the Workspace settings. The region is not in this response: Settings reads it from the region plugin (`GET /api/region`). Settings, under More, lists the region and
   the packs with a tick each.
 - **The API runs with ICU, not invariant globalization.** `string.Normalize` returns its input unchanged under invariant mode, so
-  accented and full-width forms would not fold in the deployed app while the tests (which run with ICU) passed. The image installs
-  `icu-libs` and `icu-data-full` and sets `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false` (the Alpine base sets it true); the project no longer
+  accented and full-width forms would not fold in the deployed app while the tests (which run with ICU) passed. The runtime
+  image is Microsoft's `aspnet:10.0-alpine-extra`, which carries ICU and tzdata and leaves invariant mode off; the project no longer
   turns invariant mode on. The image grows by the ICU data.
 - **An amount goes to the note, a count to the quantity.** A number then a unit word ("2 kg", "2 кг") is an amount and becomes the
   note; a number then a count word ("2 pcs", "2 шт", "2 пачки") becomes the quantity (1 to 99). A line with nothing taken out stays
@@ -3093,5 +3093,7 @@ and message (a paste box) were not chosen and are not built.
   the same way on a line whose words equal the pair's.
 - **While typing**, `GET /api/list/interpret?text=` returns what basket reads (text, quantity, note and up to three products); the
   composer shows the quantity and note under "basket reads" and lists the products it found first under "On your Shelf"; a tap on one keeps that quantity and note.
-- **Aliases saved before this change** keep the lowercase-only key they were saved with, which equals the new fold for any name with
-  no accent or apostrophe; production held none when this was written.
+- **One key for a line.** `TextFold.Key` (the folded words and numbers of a line, joined by single spaces) is the key of a saved name, a
+  turned-down pair and the interpreter's reading, so "7up", an emoji before "eggs" and "free-range eggs" are the same key wherever they
+  are read. Names and pairs saved under an older key (lower case only, punctuation kept) are folded again by `AliasKeys` at start,
+  after the migration; it changes nothing for a key already folded and drops a pair that meets another on the same key.

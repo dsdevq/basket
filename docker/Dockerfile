@@ -31,15 +31,13 @@ COPY backend/src ./backend/src
 RUN dotnet publish backend/src/Basket.Api/Basket.Api.csproj -c Release --no-restore -o /out
 
 # --- 3. runtime -----------------------------------------------------------------------------------
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
-RUN apk add --no-cache tzdata icu-libs icu-data-full \
-    && mkdir /keys \
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine-extra AS runtime
+RUN mkdir /keys \
     && chown "$APP_UID" /keys
 WORKDIR /app
 COPY --from=api /out ./
 COPY --from=web /web/dist/basket/browser ./wwwroot
 ENV ASPNETCORE_HTTP_PORTS=3310 \
-    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
     DOTNET_gcServer=0 \
     DataProtection__KeyDirectory=/keys
 USER $APP_UID
