@@ -351,6 +351,19 @@
           "Microsoft.Extensions.Logging.Abstractions": "10.0.16"
         }
       },
+      "Microsoft.Extensions.Http": {
+        "type": "Transitive",
+        "resolved": "10.0.0",
+        "contentHash": "r+mSvm/Ryc/iYcc9zcUG5VP9EBB8PL1rgVU6macEaYk45vmGRk9PntM3aynFKN6s3Q4WW36kedTycIctctpTUQ==",
+        "dependencies": {
+          "Microsoft.Extensions.Configuration.Abstractions": "10.0.0",
+          "Microsoft.Extensions.DependencyInjection.Abstractions": "10.0.0",
+          "Microsoft.Extensions.Diagnostics": "10.0.0",
+          "Microsoft.Extensions.Logging": "10.0.0",
+          "Microsoft.Extensions.Logging.Abstractions": "10.0.0",
+          "Microsoft.Extensions.Options": "10.0.0"
+        }
+      },
       "Microsoft.Extensions.Identity.Stores": {
         "type": "Transitive",
         "resolved": "10.0.16",
@@ -565,6 +578,22 @@
           "OpenTelemetry.Api": "1.20.1"
         }
       },
+      "Sentry": {
+        "type": "Transitive",
+        "resolved": "7.1.1",
+        "contentHash": "UKc4iypkkqxKZ4URnBZufsQJRKpH5WsjZO2jPT1LUzK/9RoWf78f+I1/S+khd4yj1VLKG7KnhPNXHjTJI/QkUA=="
+      },
+      "Sentry.Extensions.Logging": {
+        "type": "Transitive",
+        "resolved": "7.1.1",
+        "contentHash": "tludRuJafeOyys4oYxOqqPVTTQInDW9I4CRqaszDIRPR43/fHT7oJwf9a+feiNF+9B3cTy1PwXZWLaiowdH/Tg==",
+        "dependencies": {
+          "Microsoft.Extensions.Configuration.Binder": "10.0.0",
+          "Microsoft.Extensions.Http": "10.0.0",
+          "Microsoft.Extensions.Logging.Configuration": "10.0.0",
+          "Sentry": "7.1.1"
+        }
+      },
       "Serilog": {
         "type": "Transitive",
         "resolved": "4.3.0",
@@ -726,6 +755,8 @@
           "OpenTelemetry.Extensions.Hosting": "[1.20.1, )",
           "OpenTelemetry.Instrumentation.AspNetCore": "[1.20.2, )",
           "OpenTelemetry.Instrumentation.Runtime": "[1.20.1, )",
+          "Sentry.AspNetCore": "[7.1.1, )",
+          "Sentry.Serilog": "[7.1.1, )",
           "Serilog.AspNetCore": "[10.0.0, )",
           "Serilog.Formatting.Compact": "[3.0.0, )",
           "Serilog.Sinks.Console": "[6.1.1, )"
@@ -878,6 +909,25 @@
         "contentHash": "1ngVOV2ZYqFy38g2g+vZ50poeF66GJtinITBDB7TNRP4fmrDxYYyPfs1uGrPHkhJJRV5I7mElPFOctvlatu41w==",
         "dependencies": {
           "OpenTelemetry.Api": "[1.20.1, 2.0.0)"
+        }
+      },
+      "Sentry.AspNetCore": {
+        "type": "CentralTransitive",
+        "requested": "[7.1.1, )",
+        "resolved": "7.1.1",
+        "contentHash": "taL4Qkwm5ooatsBi4eEEV3y2hpRB6cqpcPZVtZDzSYzqo3hRhzcqZMhyJge91+eGrE3eCuZSwIFtyAS0FosISA==",
+        "dependencies": {
+          "Sentry.Extensions.Logging": "7.1.1"
+        }
+      },
+      "Sentry.Serilog": {
+        "type": "CentralTransitive",
+        "requested": "[7.1.1, )",
+        "resolved": "7.1.1",
+        "contentHash": "frIVY/3BJxhatvZll/xDeHlXosC+xmm24LvwyUouhDowdn4NZ7pOJ//IelP14FMKX7Hfn7D3PKwwaEIrYa144g==",
+        "dependencies": {
+          "Sentry": "7.1.1",
+          "Serilog": "2.10.0"
         }
       },
       "Serilog.AspNetCore": {

@@ -43,15 +43,49 @@ if (args is [ReceiptNamePromotion.UndoCommand, .. var undoArgs])
     return;
 }
 
+// `dotnet Basket.Api.dll report-test`: one deliberate exception through the real error-reporting configuration.
+if (args is [ErrorReporting.TestCommand])
+{
+    var reportConfiguration = WebApplication.CreateBuilder().Configuration;
+    Environment.ExitCode = ErrorReporting.RunTest(
+        reportConfiguration.GetSection(ErrorReportingOptions.Section).Get<ErrorReportingOptions>() ?? new ErrorReportingOptions(), Console.Out);
+    return;
+}
+
 var builder = WebApplication.CreateBuilder(args);
 RegionRegistry.Select(builder.Configuration["Region:Id"]);
 
-builder.Host.UseSerilog((context, services, logger) => logger
-    .ReadFrom.Configuration(context.Configuration)
-    .ReadFrom.Services(services)
-    .Enrich.FromLogContext()
-    // One compact JSON object per line on stdout, with the W3C trace id as @tr: the platform contract's logs item.
-    .WriteTo.Console(new RenderedCompactJsonFormatter()));
+var errorReporting = builder.Configuration.GetSection(ErrorReportingOptions.Section).Get<ErrorReportingOptions>() ?? new ErrorReportingOptions();
+builder.Services.Configure<ErrorReportingOptions>(builder.Configuration.GetSection(ErrorReportingOptions.Section));
+if (errorReporting.Enabled)
+{
+    // Unhandled exceptions of requests and jobs. Without a DSN the SDK is never touched, so test hosts side by side
+    // cannot replace each other's static hub.
+    builder.WebHost.UseSentry(options =>
+    {
+        ErrorReporting.Configure(options, errorReporting);
+        options.MaxRequestBodySize = Sentry.Extensibility.RequestSize.None;
+    });
+}
+
+builder.Host.UseSerilog((context, services, logger) =>
+{
+    logger
+        .ReadFrom.Configuration(context.Configuration)
+        .ReadFrom.Services(services)
+        .Enrich.FromLogContext()
+        // One compact JSON object per line on stdout, with the W3C trace id as @tr: the platform contract's logs item.
+        .WriteTo.Console(new RenderedCompactJsonFormatter());
+    if (errorReporting.Enabled)
+    {
+        // Error-level lines become tracker issues through the SDK UseSentry started; the sink starts none of its own.
+        logger.WriteTo.Sentry(sink =>
+        {
+            sink.MinimumEventLevel = Serilog.Events.LogEventLevel.Error;
+            sink.MinimumBreadcrumbLevel = Serilog.Events.LogEventLevel.Information;
+        });
+    }
+});
 
 var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("ConnectionStrings:Default is not set");
@@ -220,6 +254,9 @@ app.UseAuthorization();
 app.UseRateLimiter();
 
 var api = app.MapGroup("/api").RequireAuthorization();
+// The browser reporter's address is public to the pages that load it by nature: it only authorizes sending events.
+api.MapGet("/errors/reporter", (Microsoft.Extensions.Options.IOptions<ErrorReportingOptions> options) =>
+    Results.Ok(new { dsn = options.Value.PageDsn, release = options.Value.Release, environment = options.Value.Environment })).AllowAnonymous();
 api.MapGet("/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 api.MapHealthChecks("/health/ready", new() { Predicate = check => check.Tags.Contains("ready") }).AllowAnonymous();
 api.MapAuthEndpoints();
