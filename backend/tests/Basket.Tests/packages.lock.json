@@ -131,6 +131,11 @@
           "Microsoft.Extensions.Logging": "10.0.16"
         }
       },
+      "Microsoft.Extensions.AI.Abstractions": {
+        "type": "Transitive",
+        "resolved": "10.5.1",
+        "contentHash": "nB0l3IlsVbNeUxsE7nZNb9GY8rP1OSeqpj0pseORPejt474HNKEauTWTLdSJPkSvPlRMxowZNMo6nyp7APAiSg=="
+      },
       "Microsoft.Extensions.Caching.Abstractions": {
         "type": "Transitive",
         "resolved": "10.0.16",
@@ -707,6 +712,7 @@
       "basket.api": {
         "type": "Project",
         "dependencies": {
+          "Anthropic": "[13.25.0, )",
           "AspNetCore.HealthChecks.NpgSql": "[9.0.0, )",
           "Hangfire.AspNetCore": "[1.8.25, )",
           "Hangfire.Core": "[1.8.25, )",
@@ -723,6 +729,15 @@
           "Serilog.AspNetCore": "[10.0.0, )",
           "Serilog.Formatting.Compact": "[3.0.0, )",
           "Serilog.Sinks.Console": "[6.1.1, )"
+        }
+      },
+      "Anthropic": {
+        "type": "CentralTransitive",
+        "requested": "[13.25.0, )",
+        "resolved": "13.25.0",
+        "contentHash": "Yev2OyKE2XROXyEjzpJreXgxS4q1rV13nx8lsKVwdPUqdTZyiQsz57qbDxtoc8UA/1bNY0/sIV+6LHu3iEOtMA==",
+        "dependencies": {
+          "Microsoft.Extensions.AI.Abstractions": "10.5.1"
         }
       },
       "AspNetCore.HealthChecks.NpgSql": {

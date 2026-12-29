@@ -1,3 +1,4 @@
+import type {CatalogItem} from '../catalog/catalog.model';
 import type {StoreId} from '../prices/prices.model';
 
 export interface Person {
@@ -63,3 +64,18 @@ export const MAX_QUANTITY = 99;
 
 /** The longest note, as the server accepts. */
 export const MAX_NOTE_LENGTH = 200;
+
+/** A product Guess offers. `productId` is the Shelf product it already is; null means picking it puts it on the Shelf first. */
+export interface GuessProduct {
+  /** The name the product has on the Shelf. */
+  readonly name: string;
+  readonly productId: string | null;
+  readonly catalog: CatalogItem;
+}
+
+/** What Guess answered for a line: the one it is sure of, up to two others, or none at all. `cached` answers cost nothing. */
+export interface Guess {
+  readonly best: GuessProduct | null;
+  readonly others: readonly GuessProduct[];
+  readonly cached: boolean;
+}

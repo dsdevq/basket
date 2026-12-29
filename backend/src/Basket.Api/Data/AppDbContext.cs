@@ -53,6 +53,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<HouseholdSetting> HouseholdSettings => Set<HouseholdSetting>();
 
+    public DbSet<GuessCacheEntry> GuessCache => Set<GuessCacheEntry>();
+
+    public DbSet<GuessCall> GuessCalls => Set<GuessCall>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -181,6 +185,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             setting.HasKey(s => s.Id);
             setting.Property(s => s.Id).ValueGeneratedNever();
             setting.Property(s => s.Packs).HasMaxLength(200).IsRequired();
+        });
+
+        builder.Entity<GuessCacheEntry>(entry =>
+        {
+            entry.ToTable("guess_cache");
+            entry.HasKey(e => e.Key);
+            entry.Property(e => e.Key).HasMaxLength(GuessCacheEntry.MaxKeyLength);
+            entry.Property(e => e.Answer).IsRequired();
+        });
+
+        builder.Entity<GuessCall>(call =>
+        {
+            call.ToTable("guess_call");
+            call.HasKey(c => c.Id);
+            call.Property(c => c.Id).ValueGeneratedNever();
+            call.Property(c => c.Model).HasMaxLength(100).IsRequired();
+            call.HasIndex(c => c.At);
         });
 
         builder.Entity<AliasRejection>(rejection =>

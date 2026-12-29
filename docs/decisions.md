@@ -12,7 +12,7 @@ planning record so this repo carries its own reasons; the M1 section holds the c
 | Q3 | **One shared list.** Plan-a-shop is later a view of it, not a second list. | A single `list_item` table, no per-user lists. |
 | Q4 | A Lidl price is **this week's offer plus the last price paid**, shown with its date. | M3-M4. Lidl publishes no everyday prices online. |
 | Q5 | The **Lidl refresh token lives encrypted in basket's database**, seeded by one paste in Settings - **not in SOPS**. | M4. The token rotates, so a static SOPS file would go stale; ASP.NET Data Protection (keys already persisted for the cookie) is the intended encryption. SOPS still holds the deploy secrets. |
-| Q6 | Matching uses **barcodes, store search and size rules**. **No LLM inside the app**; a model can join later through MCP. | M2-M3. The app stays deterministic and cheap to run; cognition stays outside, as in lifekit-dashboard. |
+| Q6 | Matching uses **barcodes, store search and size rules**. A model joins only when a person taps **Guess** on a line: basket sends it that line's words and its own catalogue search, and a person confirms the answer. *(Reworded 2026-12-29: it read "No LLM inside the app; a model can join later through MCP." See "Guess a product for a list line".)* | M2-M3. Matching stays deterministic and cheap; the one model call is the person's own tap, and an install without a key never makes it. |
 | Q7 | Loyalty prices (Clubcard, Lidl Plus) count. | M2+. |
 | Q8 | Backend **.NET 10 minimal API + EF Core + Postgres + Hangfire**, frontend **Angular 22 on lifekit-common**. | The whole of M1. |
 | Q9 | Palette seed **Violet `#7c3aed`**. | The seed comes from the shared library (`@lifekit-hq/tokens/seeds/bk.css`, `APP_SEEDS.bk.seed`); Settings offers "back to the app colour". |
@@ -3104,3 +3104,29 @@ and message (a paste box) were not chosen and are not built.
 - **No and Yes are about the words the matcher read.** The suggestion on a line carries those words (the line without its amount and
   count); No turns them down and Yes saves them as the name, so a line that kept its amount (added with the pack off, or re-added from a
   trip) is still answered once.
+
+## Guess a product for a list line (2026-12-29, Q6 reworded)
+
+An unmatched list line offers **Guess**: on its row, in its sheet, and in the add bar when nothing on the Shelf matches. One tap
+calls `POST /api/list/items/{id}/guess`, which answers within about 10 seconds with up to three catalogue products and a best
+guess, or none. `GET /api/list/guess` says whether a provider is configured.
+
+- **A plugin behind one interface.** `IProductGuesser` takes the line's words and an `IGuessCatalogue` (the only door to products)
+  and returns the best product, the others and the tokens used. The first provider is a Claude tool-use harness (`ClaudeGuesser`)
+  over `IGuessModel`, a thin seam that only `ClaudeMessages` implements with the Anthropic SDK, so tests replay a recorded model.
+  Its prompt is `Guess/Prompts/guess.md`, kept in the repo and embedded.
+- **Tools search basket's own catalogue.** `search` runs the catalogue search (the region's main shop first, then its other
+  shops) and `read_product` reads one row; `answer` ends the run. The harness never calls a shop, and an id the model names that no
+  tool showed in the same guess is dropped.
+- **What leaves basket.** Only the line's words, as the matcher reads them, and catalogue names. Never who wrote the line.
+- **Keyed.** With no `Anthropic:ApiKey` no provider is registered, the status route says unavailable, the button is hidden and the
+  endpoint answers 503, so other installs run without it. The key is a deploy secret (`ANTHROPIC_API_KEY` in `docker/.env.sops`).
+- **Cached and capped.** Answers are cached per normalised words for 30 days (`Guess:CacheDays`); a cache hit costs nothing and
+  is served even at the cap. A daily cap (`Guess:DailyCap`, 20) counts the calls made since the region's midnight and answers 429
+  `guess_cap` past it. Tokens of each call are logged and stored in `guess_call`.
+- **Settings:** `Anthropic:ApiKey`, `Guess:Model` (`claude-opus-5-5`), `Guess:DailyCap`, `Guess:TimeoutSeconds` (12),
+  `Guess:MaxTurns` (5), `Guess:CacheDays`.
+- **A pick** links the line to the product and saves the line's words as an alias, through the existing link route with remember.
+  A catalogue product that is not on the Shelf is added first through `POST /api/products` (the app does the two steps in turn).
+  **None of these** keeps the line as typed. A failed call (502, 504) or a cap (429) leaves the line untouched and shows the reason.
+

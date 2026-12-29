@@ -8,6 +8,7 @@ import {HabitsApi} from '../habits/habits.api';
 import type {Habit} from '../habits/habits.model';
 import {PricesApi} from '../prices/prices.api';
 import type {AliasProposal, Product, ProductStore} from '../prices/prices.model';
+import {GuessSheetComponent} from './guess.sheet';
 import {ListApi} from './list.api';
 import type {ListItem} from './list.model';
 import {ListPage} from './list.page';
@@ -65,6 +66,7 @@ interface Harness {
     linkProduct: ReturnType<typeof vi.fn>;
     rejectSuggestion: ReturnType<typeof vi.fn>;
     read: ReturnType<typeof vi.fn>;
+    guessAvailable: ReturnType<typeof vi.fn>;
     setDetails: ReturnType<typeof vi.fn>;
   };
   readonly pricesApi: {rejectAliasProposal: ReturnType<typeof vi.fn>};
@@ -83,7 +85,8 @@ async function render(
   items: ListItem[],
   habits: Habit[] = [],
   products: Product[] = [],
-  proposals: AliasProposal[] = []
+  proposals: AliasProposal[] = [],
+  guessOn = false
 ): Promise<Harness> {
   const api = {
     items: vi.fn().mockResolvedValue(items),
@@ -105,6 +108,7 @@ async function render(
       ),
     rejectSuggestion: vi.fn().mockResolvedValue(undefined),
     read: vi.fn().mockResolvedValue({text: '', quantity: null, note: null, matches: []}),
+    guessAvailable: vi.fn().mockResolvedValue(guessOn),
     setDetails: vi.fn(),
   };
   const pricesApi = {
@@ -839,6 +843,68 @@ describe('ListPage', () => {
         {data: {product: Product; entry: ProductStore}},
       ];
       expect([first.data.product.id, first.data.entry.store]).toEqual(['milk', 'aldi']);
+    });
+  });
+
+  describe('Guess', () => {
+    const shelf = product('milk', 'Whole Milk');
+    const nothingRead = {text: 'zorbel', quantity: null, note: null, matches: []};
+
+    it('is hidden when the basket has no provider', async () => {
+      const h = await render([item('1', 'zorbel')], [], [shelf]);
+      h.api.read.mockResolvedValue(nothingRead);
+      await typeText(h, 'zorbel');
+
+      expect(h.host.querySelector('button[aria-label="Guess the product for zorbel"]')).toBeNull();
+      expect(h.host.querySelector('[data-testid="offer-guess"]')).toBeNull();
+    });
+
+    it('shows Guess on an unlinked line and opens the sheet for it', async () => {
+      const h = await render([item('1', 'zorbel')], [], [shelf], [], true);
+      h.drawer.open.mockReturnValue({afterClosed: () => of(false)});
+
+      h.host
+        .querySelector<HTMLButtonElement>('button[aria-label="Guess the product for zorbel"]')
+        ?.click();
+      await settle(h.fixture);
+
+      const [component, config] = h.drawer.open.mock.calls[0] as [
+        unknown,
+        {data: {item: ListItem}},
+      ];
+      expect(component).toBe(GuessSheetComponent);
+      expect(config.data.item.id).toBe('1');
+    });
+
+    it('does not show Guess on a linked line or a ticked one', async () => {
+      const h = await render(
+        [item('1', 'Whole Milk', {productId: 'milk'}), item('2', 'zorbel', {checked: true})],
+        [],
+        [shelf],
+        [],
+        true
+      );
+
+      expect(h.host.querySelector('button[aria-label^="Guess the product for"]')).toBeNull();
+    });
+
+    it('offers Add and guess in the add bar when nothing on the Shelf fits, and guesses the new line', async () => {
+      const h = await render([], [], [shelf], [], true);
+      h.api.read.mockResolvedValue(nothingRead);
+      h.api.add.mockResolvedValue(item('9', 'zorbel'));
+      h.drawer.open.mockReturnValue({afterClosed: () => of(false)});
+
+      await typeText(h, 'zorbel');
+      await vi.waitFor(() => {
+        h.fixture.detectChanges();
+        expect(h.host.querySelector('[data-testid="offer-guess"]')).not.toBeNull();
+      });
+      h.host.querySelector<HTMLButtonElement>('[data-testid="offer-guess"] button')?.click();
+      await settle(h.fixture);
+
+      expect(h.api.add).toHaveBeenCalledWith('zorbel');
+      const config = h.drawer.open.mock.calls[0]?.[1] as {data: {item: ListItem}};
+      expect(config.data.item.id).toBe('9');
     });
   });
 });
