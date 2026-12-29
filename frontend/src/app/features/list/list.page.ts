@@ -151,8 +151,16 @@ const SUGGESTIONS_SHOWN = 4;
             card
             data-testid="unavailable"
           >
+            <!-- With nothing ticked, Done shopping sits here: a trip that found nothing is closed too. -->
             @if (!store.done().length) {
-              <ng-container [ngTemplateOutlet]="doneShopping" />
+              <cmn-button
+                [loading]="store.closing()"
+                (clicked)="finish()"
+                cmnListSectionAside
+                variant="primary"
+                icon="CheckCheck"
+                >Done shopping</cmn-button
+              >
             }
             @for (item of store.unavailable(); track item.id) {
               <ng-container
@@ -164,7 +172,14 @@ const SUGGESTIONS_SHOWN = 4;
         }
         @if (store.done().length) {
           <cmn-list-section [heading]="'Ticked · ' + store.done().length" card>
-            <ng-container [ngTemplateOutlet]="doneShopping" />
+            <cmn-button
+              [loading]="store.closing()"
+              (clicked)="finish()"
+              cmnListSectionAside
+              variant="primary"
+              icon="CheckCheck"
+              >Done shopping</cmn-button
+            >
             @for (item of store.done(); track item.id) {
               <ng-container
                 [ngTemplateOutlet]="row"
@@ -204,18 +219,6 @@ const SUGGESTIONS_SHOWN = 4;
         </form>
       </bk-composer-bar>
     </cmn-page>
-
-    <!-- On the Ticked section, else on Unavailable: a trip that found nothing is closed too. -->
-    <ng-template #doneShopping>
-      <cmn-button
-        [loading]="store.closing()"
-        (clicked)="finish()"
-        cmnListSectionAside
-        variant="primary"
-        icon="CheckCheck"
-        >Done shopping</cmn-button
-      >
-    </ng-template>
 
     <ng-template #row let-item>
       <cmn-list-item-row
