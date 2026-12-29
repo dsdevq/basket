@@ -50,8 +50,9 @@ public sealed class LidlPlusCouponsClientTests
 
     /// <summary>
     /// The field shape of Lidl's app model (id, type, title, discount title and description, validity, isActivated, availability.apologizeStatus,
-    /// isSpecial, specialPromotion), with invented text: plain coupons, one carrying the gold special badge, a "pick one" of each type,
-    /// one Lidl apologises for, a repeat id and an entry with no title.
+    /// isSpecial, specialPromotion, groups with their articles), with invented text: plain coupons, one carrying the gold special badge, a
+    /// personal AssignablePromotion with an empty groups list, a "pick one" whose groups name products and one of type Special, one Lidl
+    /// apologises for, a repeat id and an entry with no title.
     /// </summary>
     private const string Listed = """
         {"sections":[
@@ -60,11 +61,14 @@ public sealed class LidlPlusCouponsClientTests
              "validity":{"start":"2026-11-16T00:00:00Z","end":"2026-11-22T23:59:00Z"},"isActivated":false,
              "availability":{"apologizeStatus":false},"isSpecial":false},
             {"id":"C-2","type":"Offer","title":"Test oat biscuits","discount":{"title":"€1 off"},"validity":{"end":"2026-11-30T00:00:00Z"},"isActivated":true},
-            {"id":"C-3","type":"AssignablePromotion","title":"Pick your favourite"},
+            {"id":"C-3","type":"AssignablePromotion","title":"Pick your favourite","groups":[{"id":"G-1","title":"Choose one",
+             "articles":[{"id":"A-1","title":"Test apples","selected":false},{"id":"A-2","title":"Test pears","selected":false}]}]},
             {"id":"C-4","type":"Special","title":"Special pick","isSpecial":true},
             {"id":"C-5","type":"Standard","title":"Test badged coupon","discount":{"title":"10% off"},"isSpecial":true,
              "specialPromotion":{"tag":"Only now","color":"#E4B100","fontColor":"#FFFFFF"}},
             {"id":"C-6","type":"Standard","title":"Not for you","availability":{"apologizeStatus":true}},
+            {"id":"C-7","type":"AssignablePromotion","title":"Test personal coupon","discount":{"title":"15% off"},"groups":[],
+             "specialPromotion":{"tag":"For you","color":"#E4B100","fontColor":"#FFFFFF"}},
             {"id":"C-1","type":"Standard","title":"Test chicken breast fillets again"},
             {"type":"Standard"}
           ]},
@@ -95,7 +99,7 @@ public sealed class LidlPlusCouponsClientTests
         var list = await client.ListAsync(Access, CancellationToken.None);
 
         list.Outcome.Should().Be(LidlCouponsOutcome.Ok);
-        list.Coupons.Select(c => c.Id).Should().Equal("C-1", "C-2", "C-5", "12345");
+        list.Coupons.Select(c => c.Id).Should().Equal("C-1", "C-2", "C-5", "C-7", "12345");
         var first = list.Coupons[0];
         first.Title.Should().Be("Test chicken breast fillets");
         first.Discount.Should().Be("20% off");
@@ -177,8 +181,30 @@ public sealed class LidlPlusCouponsClientTests
         list.Coupons.Should().BeEmpty();
     }
 
+    /// <summary>
+    /// The bug: a live read listed 13 coupons and kept none, each dropped as pick-one for its type, AssignablePromotion. In Lidl's app that
+    /// type is also a personal coupon switched on with one tap; only a groups list naming products asks the shopper to choose.
+    /// </summary>
     [Fact]
-    public async Task A_coupon_with_the_gold_badge_is_kept_because_only_its_type_makes_it_pick_one()
+    public async Task An_assignable_promotion_is_kept_unless_its_groups_name_products_to_choose()
+    {
+        var body = """
+            {"sections":[{"name":"AllStores","promotions":[
+              {"id":"P-1","type":"AssignablePromotion","title":"Test personal coupon","groups":[]},
+              {"id":"P-2","type":"AssignablePromotion","title":"Test coupon without groups"},
+              {"id":"P-3","type":"AssignablePromotion","title":"Test pick one","groups":[{"id":"G-1","title":"Choose one",
+               "articles":[{"id":"A-1","title":"Test apples","selected":false}]}]},
+              {"id":"P-4","type":"Standard","title":"Test standard pick one","groups":[{"id":"G-2","title":"Choose one",
+               "articles":[{"id":"A-2","title":"Test pears","selected":false}]}]}
+            ]}]}
+            """;
+        var (client, _) = Client(_ => Json(HttpStatusCode.OK, body));
+
+        (await client.ListAsync(Access, CancellationToken.None)).Coupons.Select(c => c.Id).Should().Equal("P-1", "P-2");
+    }
+
+    [Fact]
+    public async Task A_coupon_with_the_gold_badge_is_kept_because_the_badge_does_not_make_it_pick_one()
     {
         var body = """{"sections":[{"promotions":[{"id":"B-1","type":"Standard","title":"Test badge","isSpecial":true,"specialPromotion":{"tag":"t","color":"#E4B100","fontColor":"#FFFFFF"}}]}]}""";
         var (client, _) = Client(_ => Json(HttpStatusCode.OK, body));
@@ -196,7 +222,9 @@ public sealed class LidlPlusCouponsClientTests
 
         var line = log.Lines.Should().ContainSingle().Subject;
         line.Level.Should().Be(LogLevel.Information);
-        line.Message.Should().Be("Lidl coupons read: 2 sections, 9 entries, 4 kept, 2 skipped by type, 1 skipped by apologizeStatus, 1 unreadable");
+        line.Message.Should().Be(
+            "Lidl coupons read: 2 sections, 10 entries, 5 kept, 2 skipped as pick-one, 1 skipped by apologizeStatus, 1 unreadable; "
+            + "types: AssignablePromotion 2, Offer 1, Special 1, Standard 5, none 1; 2 with a groups list, 1 with products to choose");
     }
 
     [Fact]
@@ -210,8 +238,22 @@ public sealed class LidlPlusCouponsClientTests
 
         list.Outcome.Should().Be(LidlCouponsOutcome.Ok);
         var warning = log.Lines.Should().ContainSingle(l => l.Level == LogLevel.Warning).Subject;
-        warning.Message.Should().Be("Lidl listed 2 coupon entries and none was kept (1 by type, 1 by apologizeStatus, 0 unreadable)");
+        warning.Message.Should().Be("Lidl listed 2 coupon entries and none was kept (1 as pick-one, 1 by apologizeStatus, 0 unreadable)");
         log.Lines.Should().NotContain(l => l.Message.Contains("Secret") || l.Message.Contains("S-1"));
+    }
+
+    [Fact]
+    public async Task A_type_word_that_is_not_in_Lidls_app_model_is_logged_as_other()
+    {
+        var log = new Captured();
+        var body = """{"sections":[{"promotions":[{"id":"T-1","type":"Secret words","title":"Test coupon"}]}]}""";
+        var (client, _) = Client(_ => Json(HttpStatusCode.OK, body), log);
+
+        await client.ListAsync(Access, CancellationToken.None);
+
+        var line = log.Lines.Should().ContainSingle().Subject;
+        line.Message.Should().Contain("types: other 1;");
+        line.Message.Should().NotContain("Secret");
     }
 
     [Fact]

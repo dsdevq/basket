@@ -53,10 +53,23 @@ public interface ILidlPlusCoupons
 public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOptions> options, ILogger<LidlPlusCouponsClient> log) : ILidlPlusCoupons
 {
     /// <summary>
-    /// The coupon types that ask the shopper to choose a product; basket cannot know the choice, so it neither lists nor activates them.
-    /// Only the type decides: in Lidl's app <c>isSpecial</c> and <c>specialPromotion</c> (tag, color, fontColor) only draw a gold badge.
+    /// A coupon asks the shopper to choose a product when Lidl lists products to choose from in its <c>groups</c> (each group has
+    /// <c>articles</c>; Lidl's app sends the choice as <c>articleSelection</c> when it switches the coupon on). basket cannot know the
+    /// choice, so it neither lists nor activates such a coupon. The type does not decide: <c>AssignablePromotion</c> is also the type of
+    /// the personal coupons Lidl's app switches on with one tap, and <c>isSpecial</c> and <c>specialPromotion</c> only draw a gold badge.
+    /// <c>Special</c> is not a type in Lidl's app model and no answer has shown what it marks, so a coupon of that type stays skipped.
     /// </summary>
-    private static readonly string[] SelectionTypes = ["special", "assignablepromotion"];
+    private const string SelectionType = "Special";
+
+    /// <summary>
+    /// The coupon types in Lidl's app model, the only type words the counts line names. Any other word counts as "other", so the type
+    /// field cannot carry coupon text into the log.
+    /// </summary>
+    private static readonly string[] KnownTypes =
+    [
+        "Standard", "AssignablePromotion", "Assignable", "Segmented", "Personalized", "Offer", "Prize", "Welcome", "Automated",
+        "Goodwill", "BrandDeal", "CollectingModel", "OnlineShop", "Unknown", SelectionType,
+    ];
 
     public async Task<LidlCouponList> ListAsync(string accessToken, CancellationToken ct)
     {
@@ -81,8 +94,11 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
             var readable = 0;
             var unreadable = 0;
             var entries = 0;
-            var skippedByType = 0;
+            var skippedAsPickOne = 0;
             var skippedByApology = 0;
+            var withGroups = 0;
+            var withChoice = 0;
+            var types = new SortedDictionary<string, int>(StringComparer.Ordinal);
             foreach (var section in sections.EnumerateArray())
             {
                 if (section.ValueKind != JsonValueKind.Object
@@ -102,18 +118,23 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
                     }
 
                     unreadable += skip == Skip.Unreadable ? 1 : 0;
-                    skippedByType += skip == Skip.Type ? 1 : 0;
+                    skippedAsPickOne += skip == Skip.PickOne ? 1 : 0;
                     skippedByApology += skip == Skip.Apology ? 1 : 0;
+                    withGroups += Groups(promotion) is not null ? 1 : 0;
+                    withChoice += HasProductChoice(promotion) ? 1 : 0;
+                    var type = TypeWord(promotion);
+                    types[type] = types.GetValueOrDefault(type) + 1;
                 }
             }
 
-            // Counts only: a coupon's text, id or the token never reaches the log.
+            // Counts and Lidl's own type words only: a coupon's text, id or the token never reaches the log.
+            var typeCounts = types.Count == 0 ? "none" : string.Join(", ", types.Select(t => $"{t.Key} {t.Value}"));
             log.LogInformation(
-                "Lidl coupons read: {Sections} sections, {Entries} entries, {Kept} kept, {SkippedByType} skipped by type, {SkippedByApology} skipped by apologizeStatus, {Unreadable} unreadable",
-                sections.GetArrayLength(), entries, coupons.Count, skippedByType, skippedByApology, unreadable);
+                "Lidl coupons read: {Sections} sections, {Entries} entries, {Kept} kept, {SkippedAsPickOne} skipped as pick-one, {SkippedByApology} skipped by apologizeStatus, {Unreadable} unreadable; types: {Types}; {WithGroups} with a groups list, {WithChoice} with products to choose",
+                sections.GetArrayLength(), entries, coupons.Count, skippedAsPickOne, skippedByApology, unreadable, typeCounts, withGroups, withChoice);
             if (entries > 0 && coupons.Count == 0)
             {
-                log.LogWarning("Lidl listed {Entries} coupon entries and none was kept ({SkippedByType} by type, {SkippedByApology} by apologizeStatus, {Unreadable} unreadable)", entries, skippedByType, skippedByApology, unreadable);
+                log.LogWarning("Lidl listed {Entries} coupon entries and none was kept ({SkippedAsPickOne} as pick-one, {SkippedByApology} by apologizeStatus, {Unreadable} unreadable)", entries, skippedAsPickOne, skippedByApology, unreadable);
             }
 
             if (coupons.Count == 0 && (unreadable > 0 || (readable == 0 && sections.GetArrayLength() > 0)))
@@ -140,7 +161,7 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
         };
     }
 
-    private enum Skip { None, Unreadable, Type, Apology }
+    private enum Skip { None, Unreadable, PickOne, Apology }
 
     /// <summary>One coupon, or null when it is malformed (no id or title), is a "pick one" coupon, or Lidl marks it as not offered ("apologize"); <paramref name="skip"/> says which.</summary>
     private static LidlCouponInfo? Read(JsonElement promotion, out Skip skip)
@@ -161,7 +182,7 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
 
         if (IsSelection(promotion))
         {
-            skip = Skip.Type;
+            skip = Skip.PickOne;
             return null;
         }
 
@@ -187,7 +208,19 @@ public sealed class LidlPlusCouponsClient(HttpClient http, IOptions<LidlPlusOpti
     }
 
     private static bool IsSelection(JsonElement promotion) =>
-        Text(promotion, "type") is { } type && SelectionTypes.Contains(type.ToLowerInvariant());
+        HasProductChoice(promotion)
+        || string.Equals(Text(promotion, "type"), SelectionType, StringComparison.OrdinalIgnoreCase);
+
+    private static bool HasProductChoice(JsonElement promotion) => Groups(promotion) is { } groups && groups.GetArrayLength() > 0;
+
+    private static JsonElement? Groups(JsonElement promotion) =>
+        promotion.ValueKind == JsonValueKind.Object && promotion.TryGetProperty("groups", out var groups) && groups.ValueKind == JsonValueKind.Array
+            ? groups
+            : null;
+
+    private static string TypeWord(JsonElement promotion) =>
+        Text(promotion, "type") is not { } type ? "none"
+        : KnownTypes.FirstOrDefault(known => string.Equals(known, type, StringComparison.OrdinalIgnoreCase)) ?? "other";
 
     private static bool IsApology(JsonElement promotion) =>
         Flag(promotion, "apologizeStatus")
