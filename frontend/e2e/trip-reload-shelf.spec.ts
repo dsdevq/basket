@@ -40,7 +40,7 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
   await page.locator('cmn-list-item-row').filter({hasText: 'Thu 5 Nov'}).click();
   await page.getByRole('button', {name: 'Same as last time'}).click();
   await expect(page).toHaveURL(/\/list$/);
-  await expect(page.locator('cmn-list-item-row')).toHaveCount(1);
+  await expect(page.locator('bk-list-line')).toHaveCount(1);
 
   await page
     .getByRole('navigation', {name: 'Primary'})

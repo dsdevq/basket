@@ -1,21 +1,25 @@
+import {BreakpointObserver} from '@angular/cdk/layout';
 import {DOCUMENT, NgTemplateOutlet} from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   type OnInit,
   signal,
+  untracked,
 } from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
+import {Router} from '@angular/router';
 import {
   AlertComponent,
   AsyncStateComponent,
   type AsyncStateStatus,
   ButtonComponent,
-  CheckboxComponent,
+  CMN_MEDIA_MEDIUM,
   CmnDialogService,
   CmnDrawerService,
   EmptyStateComponent,
@@ -24,7 +28,6 @@ import {
   ListSectionComponent,
   PageComponent,
   SkeletonComponent,
-  TagComponent,
   ToastService,
 } from '@lifekit-hq/ui';
 import {
@@ -34,13 +37,18 @@ import {
   firstValueFrom,
   fromEvent,
   interval,
+  map,
   of,
   switchMap,
 } from 'rxjs';
 
-import {shopName} from '../../core/region/region';
+import {activeRegion, shopName} from '../../core/region/region';
 import {ComposerBarComponent} from '../../core/shell/composer-bar.component';
+import {CardsApi} from '../cards/cards.api';
+import {openTill} from '../cards/till.dialog';
 import {HabitsStore} from '../habits/habits.store';
+import {HistoryStore} from '../history/history.store';
+import {PlanStore} from '../plan/plan.store';
 import {
   MatchSheetComponent,
   type MatchSheetData,
@@ -62,14 +70,30 @@ import {fold, matchedAlias, productMatches} from './link-format';
 import {ListApi} from './list.api';
 import type {ListItem, Reading} from './list.model';
 import {ListStore} from './list.store';
+import {ListLineComponent} from './list-line.component';
 import {ListPhotoComponent} from './list-photo.component';
+import {
+  agedText,
+  cheaperText,
+  listGroups,
+  listLead,
+  type ListRow,
+  totalText,
+  tripRow,
+} from './list-view';
+import {ListViewSettings} from './list-view.settings';
+import {ListViewSheetComponent} from './list-view.sheet';
 import {type ProductLinkData, ProductLinkSheetComponent} from './product-link.sheet';
-
-/** How often the list re-reads while the page is open and visible, so the other person's changes show. */
-const REFRESH_MS = 15_000;
+import {WakeLockService} from './wake-lock.service';
 
 /** Fewest typed letters before the add bar offers Guess. */
 const MIN_GUESS_LENGTH = 2;
+
+/** A progress bar's full width. */
+const PERCENT = 100;
+
+/** How often the list re-reads while the page is open and visible, so the other person's changes show. */
+const REFRESH_MS = 15_000;
 
 /** How many "usually bought" suggestions the basket shows at once. */
 const USUAL_SHOWN = 5;
@@ -98,253 +122,17 @@ const SUGGESTIONS_SHOWN = 4;
     ReactiveFormsModule,
     ComposerBarComponent,
     ButtonComponent,
-    CheckboxComponent,
     EmptyStateComponent,
     InputComponent,
     ListItemRowComponent,
+    ListLineComponent,
     ListPhotoComponent,
     ListSectionComponent,
     PageComponent,
     SkeletonComponent,
-    TagComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <cmn-page [reload]="reload" kind="list" fill>
-      @if (store.waiting(); as waiting) {
-        <cmn-alert
-          [title]="
-            waiting +
-            (waiting === 1 ? ' change' : ' changes') +
-            ' waiting to send. Sent when there is a signal.'
-          "
-          variant="warning"
-        />
-      }
-      <cmn-async-state
-        [emptySubMessage]="emptyBody"
-        [status]="asyncStatus()"
-        [keepContent]="false"
-        [crossfade]="false"
-        (retry)="store.load()"
-        errorMessage="The list did not load. Check your connection."
-        class="contents"
-        retryable
-      >
-        <cmn-skeleton shape="section" skeleton />
-        @if (!store.items().length) {
-          <cmn-empty-state
-            [subMessage]="emptyBody"
-            icon="ShoppingBasket"
-            message="Nothing on the list"
-          />
-        }
-        @if (aldiQuestions().length; as waiting) {
-          <cmn-list-section heading="To check" card data-testid="to-check">
-            <cmn-list-item-row
-              [label]="aldiQuestions()[0].product.name"
-              [sublabel]="'Same product at Aldi? · ' + waitingText(waiting)"
-              [action]="true"
-              (activated)="answerAldi()"
-            />
-          </cmn-list-section>
-        }
-        @if (store.available().length) {
-          <cmn-list-section [heading]="'To buy · ' + store.available().length" card>
-            @for (item of store.available(); track item.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{$implicit: item}"
-              />
-            }
-          </cmn-list-section>
-        }
-        @if (usually().length) {
-          <cmn-list-section heading="Usually bought" card>
-            @for (habit of usually(); track habit.productId) {
-              <cmn-list-item-row
-                [label]="habit.name"
-                [sublabel]="'Bought on ' + habit.boughtIn + ' trips'"
-              >
-                <cmn-button
-                  [aria-label]="'Add ' + habit.name + ' to the list'"
-                  (clicked)="addUsual(habit.productId)"
-                  actions
-                  variant="ghost"
-                  icon="Plus"
-                />
-              </cmn-list-item-row>
-            }
-          </cmn-list-section>
-        }
-        @if (store.unavailable().length) {
-          <cmn-list-section
-            [heading]="'Unavailable · ' + store.unavailable().length"
-            card
-            data-testid="unavailable"
-          >
-            <!-- With nothing ticked, Done shopping sits here: a trip that found nothing is closed too. -->
-            @if (!store.done().length) {
-              <cmn-button
-                [loading]="store.closing()"
-                (clicked)="finish()"
-                cmnListSectionAside
-                variant="primary"
-                icon="CheckCheck"
-                >Done shopping</cmn-button
-              >
-            }
-            @for (item of store.unavailable(); track item.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{$implicit: item}"
-              />
-            }
-          </cmn-list-section>
-        }
-        @if (store.done().length) {
-          <cmn-list-section [heading]="'Ticked · ' + store.done().length" card>
-            <cmn-button
-              [loading]="store.closing()"
-              (clicked)="finish()"
-              cmnListSectionAside
-              variant="primary"
-              icon="CheckCheck"
-              >Done shopping</cmn-button
-            >
-            @for (item of store.done(); track item.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{$implicit: item}"
-              />
-            }
-          </cmn-list-section>
-        }
-      </cmn-async-state>
-      <bk-composer-bar>
-        @if (reads(); as read) {
-          <cmn-list-section heading="basket reads" class="mb-cmn-2 block" card>
-            <cmn-list-item-row [label]="read.text" [sublabel]="read.detail" data-testid="reading" />
-          </cmn-list-section>
-        }
-        @if (suggestions().length) {
-          <cmn-list-section heading="On your Shelf" class="mb-cmn-2 block" card>
-            @for (tile of suggestions(); track tile.product.id) {
-              <cmn-list-item-row
-                [label]="tile.product.name"
-                [sublabel]="alsoCalled(tile.product)"
-                [action]="true"
-                (activated)="addSuggestion(tile.product)"
-              >
-                <bk-list-photo [name]="tile.product.name" [src]="tile.imageUrl" avatar />
-              </cmn-list-item-row>
-            }
-          </cmn-list-section>
-        }
-        @if (offerGuess()) {
-          <cmn-list-section heading="Guess" class="mb-cmn-2 block" card>
-            <cmn-list-item-row
-              label="Nothing on your Shelf matches"
-              sublabel="Guess searches the shops' catalogue"
-              data-testid="offer-guess"
-            >
-              <cmn-button
-                [loading]="store.adding()"
-                (clicked)="addAndGuess()"
-                actions
-                variant="secondary"
-                icon="Sparkles"
-                >Add and guess</cmn-button
-              >
-            </cmn-list-item-row>
-          </cmn-list-section>
-        }
-        <form [formGroup]="form" (ngSubmit)="add()" class="flex items-center gap-cmn-2">
-          <cmn-input
-            formControlName="text"
-            class="min-w-0 flex-1"
-            aria-label="Add an item"
-            placeholder="Add an item"
-            enterkeyhint="done"
-            autocomplete="off"
-          />
-          <cmn-button [loading]="store.adding()" type="submit" variant="primary" icon="Plus"
-            >Add</cmn-button
-          >
-        </form>
-      </bk-composer-bar>
-    </cmn-page>
-
-    <ng-template #row let-item>
-      <cmn-list-item-row
-        [label]="item.text"
-        [sublabel]="sublabel(item)"
-        [dimmed]="item.checked || item.unavailable"
-        [swipeLeading]="{
-          label: item.checked ? 'Untick' : 'Tick',
-          icon: item.checked ? 'Undo' : 'Check',
-          tone: 'positive',
-        }"
-        [swipeTrailing]="{label: 'Delete', icon: 'Trash2', tone: 'danger'}"
-        (swipeLeadingAction)="toggle(item, !item.checked)"
-        (swipeTrailingAction)="remove(item)"
-        class="[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal [&_.truncate]:break-words"
-      >
-        @if (item.quantity) {
-          <cmn-tag meta variant="info">×{{ item.quantity }}</cmn-tag>
-        }
-        @if (!item.productId) {
-          <cmn-tag meta variant="warning">Not linked</cmn-tag>
-        }
-        @if (shop(item); as name) {
-          <cmn-tag meta variant="neutral">{{ name }}</cmn-tag>
-        }
-        <cmn-checkbox
-          [checked]="item.checked"
-          [label]="(item.checked ? 'Untick ' : 'Tick ') + item.text"
-          (changed)="toggle(item, $event)"
-          avatar
-        />
-        <bk-list-photo [name]="item.text" [src]="item.imageUrl" avatar />
-        @if (guessOn() && !item.productId && !item.checked && !question(item)) {
-          <cmn-button
-            [aria-label]="'Guess the product for ' + item.text"
-            (clicked)="guess(item)"
-            actions
-            variant="ghost"
-            icon="Sparkles"
-            >Guess</cmn-button
-          >
-        }
-        <cmn-button
-          [aria-label]="'More for ' + item.text"
-          (clicked)="more(item)"
-          actions
-          variant="ghost"
-          icon="Ellipsis"
-        />
-      </cmn-list-item-row>
-      @if (question(item); as ask) {
-        <cmn-list-item-row [label]="'Is this ' + ask.name + '?'" data-testid="is-this">
-          <cmn-button
-            [aria-label]="'Yes, ' + item.text + ' is ' + ask.name"
-            (clicked)="yes(item, ask)"
-            actions
-            variant="secondary"
-            icon="Check"
-            >Yes</cmn-button
-          >
-          <cmn-button
-            [aria-label]="'No, keep ' + item.text + ' as typed'"
-            (clicked)="no(item, ask)"
-            actions
-            variant="ghost"
-            >No</cmn-button
-          >
-        </cmn-list-item-row>
-      }
-    </ng-template>
-  `,
+  templateUrl: './list.page.html',
 })
 export class ListPage implements OnInit {
   private readonly drawer = inject(CmnDrawerService);
@@ -356,7 +144,66 @@ export class ListPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly api = inject(ListApi);
 
+  private readonly router = inject(Router);
+  private readonly plan = inject(PlanStore);
+  private readonly history = inject(HistoryStore);
+  private readonly view = inject(ListViewSettings);
+  private readonly wakeLock = inject(WakeLockService);
+  private readonly cards = inject(CardsApi);
+  private readonly breakpoints = inject(BreakpointObserver);
+
+  private readonly plans = computed(
+    () => new Map(this.plan.items().map(item => [item.id, item] as const))
+  );
+
+  /** The rows the arrow keys move through, top to bottom as drawn. */
+  private readonly navigable = computed(() => [
+    ...this.groups().flatMap(group => group.rows),
+    ...this.unavailableRows(),
+    ...this.doneRows(),
+  ]);
+
   protected readonly store = inject(ListStore);
+
+  /** From the medium width the shell leaves the phone layout: the composer moves above the rows and shop mode is not offered. */
+  protected readonly wide = toSignal(
+    this.breakpoints.observe(CMN_MEDIA_MEDIUM).pipe(map(state => state.matches)),
+    {initialValue: this.breakpoints.isMatched(CMN_MEDIA_MEDIUM)}
+  );
+
+  protected readonly shopping = signal(false);
+  protected readonly cardLoading = signal(false);
+  protected readonly detailOpen = signal(false);
+  protected readonly selectedId = signal<string | null>(null);
+
+  protected readonly groups = computed(() =>
+    listGroups(this.store.available(), this.plans(), this.view.grouping(), this.view.prices())
+  );
+  protected readonly unavailableRows = computed(() => this.rowsOf(this.store.unavailable()));
+  protected readonly doneRows = computed(() => this.rowsOf(this.store.done()));
+
+  protected readonly lead = computed(() => listLead(this.store.available(), this.plans()));
+  protected readonly totalLine = computed(() => totalText(this.lead()));
+  protected readonly cheaperLine = computed(() => cheaperText(this.lead()));
+  protected readonly agedLine = computed(() => agedText(this.lead()));
+  protected readonly mainShopName = computed(() => shopName(activeRegion().mainShop));
+  protected readonly cardName = computed(() => `${this.mainShopName()} card`);
+  protected readonly progress = computed(() => {
+    const total = this.store.done().length + this.store.available().length;
+    return total ? Math.round((this.store.done().length / total) * PERCENT) : 0;
+  });
+
+  protected readonly selected = computed(
+    () => this.navigable().find(row => row.item.id === this.selectedId()) ?? null
+  );
+
+  /** Typed lines that ask "Is this …?", counted for the pane that shows nothing chosen. */
+  protected readonly questionCount = computed(
+    () => this.store.available().filter(item => this.question(item)).length
+  );
+
+  /** The newest trip in History: a row that opens it. */
+  protected readonly lastTrip = computed(() => tripRow(this.history.trips()[0]));
 
   /**
    * What is usually bought and not already waiting on the list, as one-tap adds: the recent-items suggestions of AnyList and
@@ -454,21 +301,40 @@ export class ListPage implements OnInit {
     return detail ? {text: read.text, detail} : null;
   });
 
+  constructor() {
+    // Prices follow the lines: the plan is read again when a line is added, removed or ticked.
+    effect(() => {
+      this.store
+        .items()
+        .map(item => `${item.id}:${item.checked}:${item.productId}`)
+        .join();
+      untracked(() => void this.plan.load(true));
+    });
+    // Closing the pane or drawer clears the choice.
+    effect(() => {
+      if (!this.detailOpen()) {
+        this.selectedId.set(null);
+      }
+    });
+    this.destroyRef.onDestroy(() => void this.wakeLock.release());
+  }
+
   /** Pull to refresh on this tab root: the shell's pull gesture calls it and waits for the promise. */
   protected readonly reload = async (): Promise<void> => {
     await Promise.all([this.store.load(), this.habits.load()]);
   };
 
   public ngOnInit(): void {
+    void this.history.load();
+    void this.api.guessAvailable().then(
+      on => this.guessOn.set(on),
+      () => this.guessOn.set(false)
+    );
     void this.store.load();
     if (this.prices.status() !== 'ready') {
       void this.prices.load(true);
     }
     void this.habits.load();
-    void this.api.guessAvailable().then(
-      on => this.guessOn.set(on),
-      () => this.guessOn.set(false)
-    );
     interval(REFRESH_MS)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
@@ -492,6 +358,66 @@ export class ListPage implements OnInit {
           void this.habits.load();
         }
       });
+  }
+
+  private rowsOf(items: readonly ListItem[]): ListRow[] {
+    return listGroups(items, this.plans(), 'added', this.view.prices()).flatMap(g => g.rows);
+  }
+
+  protected open(item: ListItem): void {
+    this.selectedId.set(item.id);
+    this.detailOpen.set(true);
+  }
+
+  /** ArrowDown and ArrowUp move the chosen line one row; with none chosen, the first row is chosen. */
+  protected step(direction: 1 | -1): void {
+    const rows = this.navigable();
+    if (!rows.length) {
+      return;
+    }
+    const at = rows.findIndex(row => row.item.id === this.selectedId());
+    const next = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + direction));
+    this.open(rows[next].item);
+  }
+
+  protected seePlan(): void {
+    void this.router.navigate(['/plan']);
+  }
+
+  protected openHistory(): void {
+    void this.router.navigate(['/history']);
+  }
+
+  protected viewOptions(): void {
+    this.drawer.open(ListViewSheetComponent, {title: 'View', mode: 'sheet'});
+  }
+
+  protected startShopping(): void {
+    this.detailOpen.set(false);
+    this.shopping.set(true);
+    void this.wakeLock.hold();
+  }
+
+  protected stopShopping(): void {
+    this.shopping.set(false);
+    void this.wakeLock.release();
+  }
+
+  /** Opens the main shop's loyalty card as a code for the till; says so when there is none. */
+  protected async showCard(): Promise<void> {
+    this.cardLoading.set(true);
+    try {
+      const card = await this.cards.get(activeRegion().mainShop);
+      if (card.number === null) {
+        this.toast.error(`The ${card.name} card cannot be read. Add it again under Cards.`);
+        return;
+      }
+      openTill(this.dialog, {...card, number: card.number});
+    } catch {
+      this.toast.error(`No ${this.mainShopName()} card yet. Add it under Cards.`);
+    } finally {
+      this.cardLoading.set(false);
+    }
   }
 
   protected async add(): Promise<void> {
@@ -679,6 +605,8 @@ export class ListPage implements OnInit {
     if (confirmed) {
       if (await this.store.closeTrip()) {
         void this.habits.load();
+        void this.history.load();
+        this.stopShopping();
       }
     }
   }

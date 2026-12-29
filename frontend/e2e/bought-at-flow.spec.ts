@@ -34,7 +34,7 @@ test('a ticked item shows the shop it was bought at, and the item sheet changes 
   });
 
   await page.goto('/list');
-  const row = page.locator('cmn-list-item-row').filter({hasText: 'Rice'});
+  const row = page.locator('bk-list-line').filter({hasText: 'Rice'});
   await expect(row).toContainText('Lidl');
 
   await row.getByRole('button', {name: 'More for Rice'}).click();

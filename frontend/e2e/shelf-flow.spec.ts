@@ -63,7 +63,7 @@ test('tap three products on the Shelf and they are on the list with no shop chos
   ]);
 
   await tabs.getByRole('button', {name: 'List', exact: true}).click();
-  const rows = page.locator('cmn-list-item-row').filter({has: page.getByRole('checkbox')});
+  const rows = page.locator('bk-list-line');
   await expect(rows).toHaveCount(3);
   await expect(page.getByText('Whole milk 2L')).toBeVisible();
 });

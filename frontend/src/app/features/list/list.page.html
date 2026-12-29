@@ -1,0 +1,396 @@
+<!-- eslint-disable prettier/prettier -- the CLI prettier owns this file; the lint rule expects the indent of an inline template -->
+<cmn-page
+  [reload]="reload"
+  [(detailOpen)]="detailOpen"
+  (selectStep)="step($event)"
+  kind="split"
+  detailLabel="Line"
+  fill
+>
+  @if (store.waiting(); as waiting) {
+  <cmn-alert
+    [title]="
+        waiting +
+        (waiting === 1 ? ' change' : ' changes') +
+        ' waiting to send. Sent when there is a signal.'
+      "
+    variant="warning"
+  />
+  } @if (shopping()) {
+  <header class="flex flex-col gap-cmn-2" data-testid="shop-header">
+    <div class="flex items-center justify-between gap-cmn-3">
+      <cmn-button (clicked)="stopShopping()" variant="ghost" icon="ArrowLeft">List</cmn-button>
+      <h2 class="font-headline text-cmn-xl text-text-primary">At {{ mainShopName() }}</h2>
+      <span class="text-cmn-sm text-text-secondary tabular-nums" data-testid="shop-count">
+        {{ store.done().length }} of {{ store.done().length + store.available().length }}
+      </span>
+    </div>
+    <div
+      [attr.aria-valuenow]="store.done().length"
+      [attr.aria-valuemax]="store.done().length + store.available().length"
+      class="h-2 overflow-hidden rounded-full bg-surface-raised"
+      role="progressbar"
+      aria-label="Ticked"
+    >
+      <div
+        [style.transform]="'scaleX(' + progress() / 100 + ')'"
+        class="h-full origin-left rounded-full bg-status-success"
+      ></div>
+    </div>
+  </header>
+  @for (group of groups(); track group.key) {
+  <cmn-list-section [heading]="group.heading ?? 'To buy'" card>
+    <span cmnListSectionAside class="text-cmn-sm text-text-secondary">{{ group.rows.length }}</span>
+    @for (row of group.rows; track row.item.id) {
+    <bk-list-line [row]="row" (ticked)="toggle(row.item, $event)" shopping />
+    }
+  </cmn-list-section>
+  } @if (unavailableRows().length) {
+  <cmn-list-section heading="Unavailable" card>
+    @for (row of unavailableRows(); track row.item.id) {
+    <bk-list-line [row]="row" (opened)="open(row.item)" dimmed />
+    }
+  </cmn-list-section>
+  } @if (store.done().length) {
+  <cmn-list-section heading="In the trolley" card data-testid="trolley">
+    <span cmnListSectionAside class="text-cmn-sm text-text-secondary"
+      >{{ store.done().length }}</span
+    >
+    @for (row of doneRows(); track row.item.id) {
+    <bk-list-line [row]="row" (ticked)="toggle(row.item, $event)" shopping dimmed />
+    }
+  </cmn-list-section>
+  }
+  <bk-composer-bar>
+    <div class="flex items-center gap-cmn-2">
+      <cmn-button
+        [loading]="cardLoading()"
+        (clicked)="showCard()"
+        variant="secondary"
+        size="lg"
+        icon="CreditCard"
+        >{{ cardName() }}</cmn-button
+      >
+      <cmn-button
+        [loading]="store.closing()"
+        (clicked)="finish()"
+        class="min-w-0 flex-1 [&_button]:w-full"
+        variant="primary"
+        size="lg"
+        icon="CheckCheck"
+        >Done shopping</cmn-button
+      >
+    </div>
+  </bk-composer-bar>
+  } @else {
+  <section class="flex flex-col gap-cmn-1" data-testid="lead">
+    <p class="font-headline text-cmn-3xl font-semibold text-text-primary">
+      {{ lead().toBuy }} to buy
+    </p>
+    @if (totalLine(); as total) {
+    <p class="text-cmn-base text-text-primary" data-testid="lead-total">{{ total }}</p>
+    } @if (cheaperLine(); as cheaper) {
+    <p class="text-cmn-base text-status-success" data-testid="lead-cheaper">{{ cheaper }}</p>
+    } @if (agedLine(); as aged) {
+    <p class="text-cmn-sm text-text-secondary">{{ aged }}</p>
+    }
+  </section>
+  <div class="flex flex-wrap items-center gap-cmn-2" data-testid="controls">
+    @if (!wide()) {
+    <cmn-button
+      [disabled]="!store.toBuy().length"
+      (clicked)="startShopping()"
+      variant="primary"
+      icon="ShoppingBasket"
+      >Start shopping</cmn-button
+    >
+    }
+    <cmn-button (clicked)="seePlan()" variant="secondary" icon="Scale">See the plan</cmn-button>
+    <cmn-button
+      (clicked)="viewOptions()"
+      aria-label="View options"
+      variant="ghost"
+      icon="Settings2"
+    />
+  </div>
+  @if (wide()) {
+  <ng-container [ngTemplateOutlet]="composer" />
+  }
+  <cmn-async-state
+    [emptySubMessage]="emptyBody"
+    [status]="asyncStatus()"
+    [keepContent]="false"
+    [crossfade]="false"
+    (retry)="store.load()"
+    errorMessage="The list did not load. Check your connection."
+    class="contents"
+    retryable
+  >
+    <cmn-skeleton shape="section" skeleton />
+    @if (!store.items().length) {
+    <cmn-empty-state [subMessage]="emptyBody" icon="ShoppingBasket" message="Nothing on the list" />
+    } @if (aldiQuestions().length; as waiting) {
+    <cmn-list-section heading="To check" card data-testid="to-check">
+      <cmn-list-item-row
+        [label]="aldiQuestions()[0].product.name"
+        [sublabel]="'Same product at Aldi? · ' + waitingText(waiting)"
+        [action]="true"
+        (activated)="answerAldi()"
+      />
+    </cmn-list-section>
+    } @for (group of groups(); track group.key) {
+    <cmn-list-section [heading]="group.heading ?? 'To buy'" card>
+      <span cmnListSectionAside class="text-cmn-sm text-text-secondary"
+        >{{ group.rows.length }}</span
+      >
+      @for (row of group.rows; track row.item.id) {
+      <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{$implicit: row}" />
+      }
+    </cmn-list-section>
+    } @if (!wide() && usually().length) {
+    <cmn-list-section heading="Usually bought" card>
+      @for (habit of usually(); track habit.productId) {
+      <ng-container [ngTemplateOutlet]="usualRow" [ngTemplateOutletContext]="{$implicit: habit}" />
+      }
+    </cmn-list-section>
+    } @if (unavailableRows().length) {
+    <cmn-list-section heading="Unavailable" card data-testid="unavailable">
+      <span cmnListSectionAside class="text-cmn-sm text-text-secondary"
+        >{{ unavailableRows().length }}</span
+      >
+      <!-- With nothing ticked, Done shopping sits here: a trip that found nothing is closed too. -->
+      @if (!store.done().length) {
+      <cmn-button
+        [loading]="store.closing()"
+        (clicked)="finish()"
+        cmnListSectionAside
+        variant="primary"
+        icon="CheckCheck"
+        >Done shopping</cmn-button
+      >
+      } @for (row of unavailableRows(); track row.item.id) {
+      <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{$implicit: row}" />
+      }
+    </cmn-list-section>
+    } @if (store.done().length) {
+    <cmn-list-section heading="Ticked" card>
+      <span cmnListSectionAside class="text-cmn-sm text-text-secondary"
+        >{{ store.done().length }}</span
+      >
+      <cmn-button
+        [loading]="store.closing()"
+        (clicked)="finish()"
+        cmnListSectionAside
+        variant="primary"
+        icon="CheckCheck"
+        >Done shopping</cmn-button
+      >
+      @for (row of doneRows(); track row.item.id) {
+      <ng-container [ngTemplateOutlet]="line" [ngTemplateOutletContext]="{$implicit: row}" />
+      }
+    </cmn-list-section>
+    } @if (lastTrip(); as trip) {
+    <cmn-list-section heading="Last trip" card>
+      <cmn-list-item-row
+        [label]="trip.label"
+        [sublabel]="trip.detail"
+        [action]="true"
+        (activated)="openHistory()"
+        data-testid="last-trip"
+      />
+    </cmn-list-section>
+    }
+  </cmn-async-state>
+  @if (!wide()) {
+  <bk-composer-bar>
+    <ng-container [ngTemplateOutlet]="composer" />
+  </bk-composer-bar>
+  } }
+
+  <div cmnPageDetail>
+    @if (selected(); as row) {
+    <section class="flex flex-col gap-cmn-4" data-testid="line-pane">
+      <div>
+        <h2 class="font-headline text-cmn-2xl text-text-primary">{{ row.item.text }}</h2>
+        @if (row.productName) {
+        <p class="text-cmn-sm text-text-secondary">{{ row.productName }}</p>
+        }
+        <p class="text-cmn-xs text-text-secondary">
+          Added by {{ row.item.addedBy.name }} @if (row.item.checkedBy) { · ticked by {{
+          row.item.checkedBy.name }} }
+        </p>
+      </div>
+      @if (row.item.quantity || row.item.note) {
+      <cmn-list-section heading="Details" card>
+        @if (row.item.quantity) {
+        <cmn-list-item-row [label]="'Quantity ×' + row.item.quantity" />
+        } @if (row.item.note) {
+        <cmn-list-item-row [label]="row.item.note" />
+        }
+      </cmn-list-section>
+      } @if (row.prices.length) {
+      <cmn-list-section heading="Prices" card>
+        @for (cell of row.prices; track cell.shop) {
+        <cmn-list-item-row [label]="cell.name">
+          <span [class]="cell.cheaper ? 'text-status-success' : 'text-text-secondary'" amount
+            >{{ cell.text }}{{ cell.cheaper ? ' · cheaper' : '' }}</span
+          >
+        </cmn-list-item-row>
+        }
+      </cmn-list-section>
+      } @if (question(row.item); as ask) {
+      <cmn-list-item-row [label]="'Is this ' + ask.name + '?'" data-testid="pane-is-this">
+        <cmn-button (clicked)="yes(row.item, ask)" actions variant="secondary" icon="Check"
+          >Yes</cmn-button
+        >
+        <cmn-button (clicked)="no(row.item, ask)" actions variant="ghost">No</cmn-button>
+      </cmn-list-item-row>
+      }
+      <div class="flex flex-wrap gap-cmn-2">
+        <cmn-button
+          [icon]="row.item.checked ? 'Undo' : 'Check'"
+          (clicked)="toggle(row.item, !row.item.checked)"
+          variant="primary"
+          >{{ row.item.checked ? 'Untick' : 'Tick' }}</cmn-button
+        >
+        <cmn-button (clicked)="more(row.item)" variant="secondary" icon="Ellipsis"
+          >Quantity, note and more</cmn-button
+        >
+        <cmn-button (clicked)="remove(row.item)" variant="ghost" icon="Trash2">Delete</cmn-button>
+      </div>
+    </section>
+    }
+  </div>
+  <div cmnPageDetailEmpty>
+    <section class="flex flex-col gap-cmn-4" data-testid="overview-pane">
+      <cmn-list-section heading="Plan total" card>
+        <cmn-list-item-row
+          [label]="totalLine() ?? 'No prices yet'"
+          [sublabel]="cheaperLine() ?? agedLine()"
+          [action]="true"
+          (activated)="seePlan()"
+        />
+      </cmn-list-section>
+      <cmn-list-section heading="Questions waiting" card>
+        @if (questionCount(); as asks) {
+        <cmn-list-item-row [label]="asks === 1 ? '1 question' : asks + ' questions'" />
+        } @if (aldiQuestions().length; as waiting) {
+        <cmn-list-item-row
+          [label]="aldiQuestions()[0].product.name"
+          [sublabel]="'Same product at Aldi? · ' + waitingText(waiting)"
+          [action]="true"
+          (activated)="answerAldi()"
+        />
+        } @if (!questionCount() && !aldiQuestions().length) {
+        <cmn-list-item-row label="Nothing waiting" />
+        }
+      </cmn-list-section>
+      @if (usually().length) {
+      <cmn-list-section heading="Usually bought" card>
+        @for (habit of usually(); track habit.productId) {
+        <ng-container
+          [ngTemplateOutlet]="usualRow"
+          [ngTemplateOutletContext]="{$implicit: habit}"
+        />
+        }
+      </cmn-list-section>
+      }
+    </section>
+  </div>
+</cmn-page>
+
+<ng-template #usualRow let-habit>
+  <cmn-list-item-row [label]="habit.name" [sublabel]="'Bought on ' + habit.boughtIn + ' trips'">
+    <cmn-button
+      [aria-label]="'Add ' + habit.name + ' to the list'"
+      (clicked)="addUsual(habit.productId)"
+      actions
+      variant="ghost"
+      icon="Plus"
+    />
+  </cmn-list-item-row>
+</ng-template>
+
+<ng-template #composer>
+  @if (reads(); as read) {
+  <cmn-list-section heading="basket reads" class="mb-cmn-2 block" card>
+    <cmn-list-item-row [label]="read.text" [sublabel]="read.detail" data-testid="reading" />
+  </cmn-list-section>
+  } @if (suggestions().length) {
+  <cmn-list-section heading="On your Shelf" class="mb-cmn-2 block" card>
+    @for (tile of suggestions(); track tile.product.id) {
+    <cmn-list-item-row
+      [label]="tile.product.name"
+      [sublabel]="alsoCalled(tile.product)"
+      [action]="true"
+      (activated)="addSuggestion(tile.product)"
+    >
+      <bk-list-photo [name]="tile.product.name" [src]="tile.imageUrl" avatar />
+    </cmn-list-item-row>
+    }
+  </cmn-list-section>
+  } @if (offerGuess()) {
+  <cmn-list-section heading="Guess" class="mb-cmn-2 block" card>
+    <cmn-list-item-row
+      label="Nothing on your Shelf matches"
+      sublabel="Guess searches the shops' catalogue"
+      data-testid="offer-guess"
+    >
+      <cmn-button
+        [loading]="store.adding()"
+        (clicked)="addAndGuess()"
+        actions
+        variant="secondary"
+        icon="Sparkles"
+        >Add and guess</cmn-button
+      >
+    </cmn-list-item-row>
+  </cmn-list-section>
+  }
+  <form [formGroup]="form" (ngSubmit)="add()" class="flex items-center gap-cmn-2">
+    <cmn-input
+      formControlName="text"
+      class="min-w-0 flex-1"
+      aria-label="Add an item"
+      placeholder="Add an item"
+      enterkeyhint="done"
+      autocomplete="off"
+    />
+    <cmn-button [loading]="store.adding()" type="submit" variant="primary" icon="Plus"
+      >Add</cmn-button
+    >
+  </form>
+</ng-template>
+
+<ng-template #line let-row>
+  <bk-list-line
+    [row]="row"
+    [selected]="selectedId() === row.item.id"
+    [dimmed]="row.item.checked || row.item.unavailable"
+    [badge]="shop(row.item)"
+    [guessable]="guessOn() && !row.item.productId && !row.item.checked && !question(row.item)"
+    (guess)="guess(row.item)"
+    (ticked)="toggle(row.item, $event)"
+    (opened)="open(row.item)"
+    (more)="more(row.item)"
+  />
+  @if (question(row.item); as ask) {
+  <cmn-list-item-row [label]="'Is this ' + ask.name + '?'" data-testid="is-this">
+    <cmn-button
+      [aria-label]="'Yes, ' + row.item.text + ' is ' + ask.name"
+      (clicked)="yes(row.item, ask)"
+      actions
+      variant="secondary"
+      icon="Check"
+      >Yes</cmn-button
+    >
+    <cmn-button
+      [aria-label]="'No, keep ' + row.item.text + ' as typed'"
+      (clicked)="no(row.item, ask)"
+      actions
+      variant="ghost"
+      >No</cmn-button
+    >
+  </cmn-list-item-row>
+  }
+</ng-template>

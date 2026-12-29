@@ -67,6 +67,8 @@ export const TRIPS = {
     source: null,
     total: null,
     ...trip,
+    source: null,
+    total: null,
     unavailable: trip.unavailable.map((item, i) => ({
       id: `${trip.id}-unavailable-${i}`,
       text: item.text,
@@ -101,4 +103,69 @@ export async function routeListData(page: Page): Promise<void> {
       },
     })
   );
+}
+
+const priced = (store: string, storeName: string, eachPrice: number) => ({
+  store,
+  storeName,
+  state: 'priced',
+  observedOn: '2026-11-04',
+  price: eachPrice,
+  wasPrice: null,
+  promoText: null,
+  best: false,
+  offer: {
+    store,
+    storeName,
+    kind: 'regular',
+    isPromo: false,
+    deal: 'Shelf price',
+    promoText: null,
+    card: null,
+    buyQuantity: 1,
+    payTotal: eachPrice,
+    eachPrice,
+    shelfPrice: eachPrice,
+    referencePrice: null,
+    savingPercent: null,
+    packSize: '2 L',
+    unit: 'l',
+    unitPrice: null,
+    referenceUnitPrice: null,
+    observedOn: '2026-11-04',
+    validUntil: null,
+    rank: 1,
+    flags: [],
+    lowestIn90Days: false,
+  },
+});
+
+/** The plan behind the List: the one product line, Whole milk 2L in Dairy, dearer at Lidl than at Aldi. */
+export const PLAN_FOR_LIST = {
+  asOf: '2026-11-05',
+  staleAfterDays: 3,
+  coverage: null,
+  items: [
+    {
+      id: 'item-4',
+      text: 'Whole milk 2L',
+      productId: 'p1',
+      productName: 'Whole milk 2L',
+      pickedStore: 'aldi',
+      flag: null,
+      bestStore: 'aldi',
+      stores: [priced('lidl', 'Lidl', 1.55), priced('aldi', 'Aldi', 1.39)],
+      lastPaid: [],
+      quantity: 1,
+      note: null,
+      section: 'Dairy',
+      sectionRank: 3,
+    },
+  ],
+};
+
+/** Runs a route's own mocks, then swaps the plan for one that prices the list's lines. */
+export async function withListPlan(page: Page, base: (page: Page) => Promise<void>): Promise<void> {
+  await base(page);
+  await page.route('**/api/plan', r => r.fulfill({json: PLAN_FOR_LIST}));
 }

@@ -1,5 +1,6 @@
 using Basket.Api.Data;
 using Basket.Api.Prices;
+using Basket.Api.Regions;
 using Basket.Api.Prices.Promotions;
 using Basket.Api.Walk;
 
@@ -96,7 +97,9 @@ public sealed record PlanItem(
     IReadOnlyList<PlanStorePrice> Stores,
     IReadOnlyList<PlanPaid> LastPaid,
     int Quantity = 1,
-    string? Note = null);
+    string? Note = null,
+    string? Section = null,
+    int SectionRank = 0);
 
 /// <summary>A line the reference shop cannot price. <see cref="Reason"/> is the line's flag when no shop prices it, else the shop's own state.</summary>
 public sealed record PlanBlocker(Guid ItemId, string Text, string Reason);
@@ -138,8 +141,25 @@ public static class PlanBuilder
         WalkOrders? walk = null,
         IReadOnlyList<ActiveCoupon>? coupons = null)
     {
-        var items = lines.Select(line => Item(line, products, listings, latest, today, paid, coupons)).ToList();
+        var items = lines.Select(line => WithSection(Item(line, products, listings, latest, today, paid, coupons), walk)).ToList();
         return new PlanResponse(today, PromotionBuilder.StaleAfterDays, items, Coverage(items, walk));
+    }
+
+    /// <summary>
+    /// Where the region's main shop keeps a linked line: the walk-order section its category there falls in ("Other" with no category or
+    /// no page at that shop) and the section's place in that shop's walk. Null for a line kept as typed, which has no product to place.
+    /// </summary>
+    private static PlanItem WithSection(PlanItem item, WalkOrders? walk)
+    {
+        if (item.ProductId is null)
+        {
+            return item;
+        }
+
+        var main = RegionRegistry.Active.MainShop;
+        var section = SeededSectionOrder.SectionOf(item.Stores.FirstOrDefault(s => s.Store == main.Slug())?.Category);
+        var rank = walk?.RankOfSection(main, section) ?? SeededSectionOrder.RankOfSection(main, section);
+        return item with { Section = section, SectionRank = rank };
     }
 
     private static PlanItem Item(

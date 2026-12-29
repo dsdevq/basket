@@ -490,6 +490,26 @@ public sealed class PlanTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
+    public void A_linked_line_names_the_main_shops_walk_section_and_a_typed_line_names_none()
+    {
+        var shelf = new Shelf();
+        var cola = shelf.Product("Cola 2L");
+        var apples = shelf.Product("Apples");
+        shelf.Line(cola);
+        shelf.Line(apples);
+        shelf.Read(cola, Store.Lidl, o => o.Price = 1.50m, category: "Drinks > Soft Drinks");
+        shelf.Read(apples, Store.Lidl, o => o.Price = 1.20m, category: "Fresh Food > Fruit");
+
+        var items = shelf.Build().Items;
+
+        var appleLine = items.Single(i => i.Text == "Apples");
+        var colaLine = items.Single(i => i.Text == "Cola 2L");
+        appleLine.Section.Should().Be("Fruit & veg");
+        colaLine.Section.Should().Be("Drinks");
+        appleLine.SectionRank.Should().BeLessThan(colaLine.SectionRank);
+    }
+
+    [Fact]
     public void The_pair_is_chosen_by_the_lowest_total_not_by_the_shops_with_most_lines()
     {
         var shelf = new Shelf();
