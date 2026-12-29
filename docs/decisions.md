@@ -1382,9 +1382,12 @@ dashboard's do, instead of staying at 0.1.0.
   only the changelog and versions), so `npm run lint` could not stay green on it; the file is rebuilt before `start`, `build` and
   `build:prod`. The `--check` step that compared the committed copy left the lint chain with it; the notes-against-changelog check
   returned later as `lint:whats-new` (see "What's new comes from lifekit-common").
-- **Off until the bot is installed.** Both jobs run only when the `RELEASE_APP_ID` variable is set; they also need the
-  `RELEASE_APP_PRIVATE_KEY` secret and the release bot GitHub App installed on this repo. That is an owner step; until then the jobs
-  are skipped, not failed. A `GITHUB_TOKEN` fallback is deliberately absent: a release PR pushed with it never gets its checks.
+- **Where the bot's app and key live.** Both jobs run only when the `RELEASE_APP_ID` variable is set, and from then on they fail,
+  not skip, unless the release bot GitHub App is installed on this repo and `RELEASE_APP_PRIVATE_KEY` is an Actions secret. The app
+  belongs to the lifekit-hq organization and is public, because GitHub installs a private app only on the account that owns it; the
+  `dsdevq` account installs it on selected repositories only. The key is kept twice: as an Actions secret for these two jobs, which
+  run on a push or a schedule, and as a Dependabot secret for Dependabot auto-merge, since a Dependabot pull request reads only
+  Dependabot secrets. A `GITHUB_TOKEN` fallback is deliberately absent: a release PR pushed with it never gets its checks.
 - No database change.
 
 ## Plan: the cheapest two-shop split when no one shop covers the list (2026-11-10, issue #40, epic #24)
