@@ -371,7 +371,7 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
-    public async Task A_name_saved_under_an_older_key_still_links_on_add_and_nothing_is_rewritten()
+    public async Task Reading_names_saved_under_an_older_key_rewrites_none_of_them()
     {
         var (owner, milk, eggs) = await SeedAsync("en");
         await SeedOldKeysAsync(milk, eggs);
@@ -410,6 +410,33 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
 
         asked.GetProperty("words").GetString().Should().Be("молоко");
         after.ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_no_on_a_line_that_kept_a_word_naming_nothing_of_the_product_does_not_turn_down_the_plain_word()
+    {
+        var (owner, _, _) = await SeedAsync();
+        var bread = await _factory.WithDb(async db =>
+        {
+            var by = await db.Users.Select(u => u.Id).FirstAsync();
+            var product = new Product { Id = Guid.NewGuid(), Name = "Bread", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by };
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+            return product.Id;
+        });
+        await owner.PostAsJsonAsync("/api/list/items", new { text = "хліб чорний" });
+        (await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "en", "uk" } })).EnsureSuccessStatusCode();
+
+        var asked = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+        await owner.PostAsJsonAsync("/api/alias-proposals/reject", new { text = asked.GetProperty("words").GetString(), productId = bread });
+        var after = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+        await owner.PostAsJsonAsync("/api/list/items", new { text = "хліб" });
+        var plain = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items").EnumerateArray()
+            .Single(i => i.GetProperty("text").GetString() == "хліб").GetProperty("suggestion");
+
+        asked.GetProperty("words").GetString().Should().Be("хліб чорний");
+        after.ValueKind.Should().Be(JsonValueKind.Null);
+        plain.GetProperty("productId").GetGuid().Should().Be(bread);
     }
 
     [Fact]

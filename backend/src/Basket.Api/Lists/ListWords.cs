@@ -31,7 +31,7 @@ public static class ListWords
         public Suggestion? SuggestionFor(string text)
         {
             var read = Interpret(text);
-            return read.Matches is [{ Kind: not MatchKind.Possible } first, ..] ? new Suggestion(first.ProductId, first.Name, read.Text) : null;
+            return read.Matches is [{ Kind: not MatchKind.Possible } first, ..] ? new Suggestion(first.ProductId, first.Name, read.Keyed) : null;
         }
     }
 

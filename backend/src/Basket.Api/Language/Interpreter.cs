@@ -20,8 +20,10 @@ public sealed record ProductMatch(Guid ProductId, string Name, MatchKind Kind);
 /// <summary>
 /// What basket reads in a typed line. <see cref="Text"/> is the item's words (an amount and a count taken out), <see cref="Quantity"/>
 /// the count (2 pcs, 2 шт), <see cref="Note"/> the amount (2 kg) and, once a product fits, the words that name nothing of it.
+/// <see cref="Keyed"/> is the line without its amount and count but with those words still in: the words the matcher checked confirmed
+/// names and turned-down pairs against, so a Yes or No about them is the answer it asked for.
 /// </summary>
-public sealed record Interpretation(string Text, int? Quantity, string? Note, IReadOnlyList<ProductMatch> Matches);
+public sealed record Interpretation(string Text, int? Quantity, string? Note, IReadOnlyList<ProductMatch> Matches, string Keyed);
 
 /// <summary>
 /// The language-free core: it folds words, splits an amount and a count out of them, and matches what is left against product names
@@ -70,6 +72,7 @@ public static class Interpreter
         var text = string.Join(' ', tokens.Where((_, i) => !used[i]).Select(t => t.Original));
         var endings = packs.SelectMany(p => p.Endings).Distinct().OrderByDescending(e => e.Length).ToList();
 
+        var keyed = text;
         var matches = Match(words, text, packs, endings, candidates, isRejected, out var leftover);
         var moved = false;
         var note = amounts.Count > 0 ? string.Join(", ", amounts) : null;
@@ -88,7 +91,7 @@ public static class Interpreter
             text = typed?.Trim() ?? string.Empty;
         }
 
-        return new Interpretation(text, quantity, note, matches);
+        return new Interpretation(text, quantity, note, matches, keyed);
     }
 
     private static List<ProductMatch> Match(

@@ -406,7 +406,7 @@ public static class ListEndpoints
 
         string? remembered = null;
         // The name saved is the line as the matcher reads it, without an amount or count, so it is the words the question was asked about.
-        var reading = request.Remember == true ? (await ListWords.LoadAsync(db, ct)).Interpret(line.Text).Text : null;
+        var reading = request.Remember == true ? (await ListWords.LoadAsync(db, ct)).Interpret(line.Text).Keyed : null;
         if (reading is not null && UserNames.Clean(reading, ProductAlias.MaxLength) is { } words && ProductAliases.Normalize(words).Length > 0 && ProductAliases.Fits(ProductAliases.Normalize(words)) && ProductAliases.Normalize(words) != ProductAliases.Normalize(product.Name))
         {
             var known = await ProductAliases.FindAsync(db, words, ct);
