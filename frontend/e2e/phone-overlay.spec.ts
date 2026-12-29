@@ -105,7 +105,7 @@ for (const [name, viewport, insets] of [
 
     test('/list: the add bar stays above the tab bar while a long list scrolls', async ({page}) => {
       await open(page, '/list', insets);
-      await expect(page.locator('cmn-list-item-row')).toHaveCount(ITEM_COUNT);
+      await expect(page.locator('bk-list-line')).toHaveCount(ITEM_COUNT);
       await page.evaluate(() => (document.querySelector('main') as HTMLElement).scrollTo(0, 0));
 
       const gap = await page.evaluate(() => {
@@ -119,13 +119,13 @@ for (const [name, viewport, insets] of [
 
     test('/list: the last item scrolls clear of the tab bar', async ({page}) => {
       await open(page, '/list', insets);
-      await expect(page.locator('cmn-list-item-row')).toHaveCount(ITEM_COUNT);
+      await expect(page.locator('bk-list-line')).toHaveCount(ITEM_COUNT);
 
       const gap = await page.evaluate(() => {
         const main = document.querySelector('main') as HTMLElement;
         main.scrollTop = main.scrollHeight;
         const bar = document.querySelector('cmn-bottom-tab-bar nav') as HTMLElement;
-        const rows = document.querySelectorAll('cmn-list-item-row');
+        const rows = document.querySelectorAll('bk-list-line');
         return (
           bar.getBoundingClientRect().top - rows[rows.length - 1].getBoundingClientRect().bottom
         );

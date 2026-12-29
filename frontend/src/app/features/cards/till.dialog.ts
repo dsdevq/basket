@@ -1,6 +1,12 @@
 import {DialogRef} from '@angular/cdk/dialog';
 import {ChangeDetectionStrategy, Component, inject, signal} from '@angular/core';
-import {AlertComponent, ButtonComponent, CMN_DIALOG_DATA} from '@lifekit-hq/ui';
+import {
+  AlertComponent,
+  ButtonComponent,
+  CMN_DIALOG_DATA,
+  CmnDialogBareContainerComponent,
+  type CmnDialogService,
+} from '@lifekit-hq/ui';
 
 import {BarcodeComponent} from './barcode.component';
 import {type Card, FORMAT_LABELS, groupedNumber} from './cards.model';
@@ -60,4 +66,21 @@ export class TillDialogComponent {
   protected close(): void {
     this.ref.close();
   }
+}
+
+/** Opens the card's code over the whole screen, the way it is shown at the till. */
+export function openTill(dialog: CmnDialogService, card: TillData['card']): void {
+  dialog.open(TillDialogComponent, {
+    data: {card},
+    ariaLabel: `${card.name} card at the till`,
+    container: CmnDialogBareContainerComponent,
+    // The bare container sizes to its content, so the pane stretches it to the whole viewport.
+    panelClass: [
+      'cmn-dialog-panel',
+      'cmn-dialog-panel--full',
+      'h-full',
+      '[&>*]:h-full',
+      '[&>*]:w-full',
+    ],
+  });
 }

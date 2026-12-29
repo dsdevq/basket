@@ -1,17 +1,25 @@
 import {signal} from '@angular/core';
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
+import {provideRouter} from '@angular/router';
 import {CmnDialogService, CmnDrawerService, ToastService} from '@lifekit-hq/ui';
-import {of} from 'rxjs';
+import {NEVER, of} from 'rxjs';
 
 import {SessionStore} from '../../core/auth/session.store';
+import {setRegion} from '../../core/region/region';
+import {IRELAND} from '../../core/region/region.fixture';
 import {HabitsApi} from '../habits/habits.api';
 import type {Habit} from '../habits/habits.model';
+import {HistoryApi} from '../history/history.api';
+import {PlanApi} from '../plan/plan.api';
+import type {PlanItem} from '../plan/plan.model';
+import {entry, line as planLine, offer} from '../plan/plan-fixtures';
 import {PricesApi} from '../prices/prices.api';
 import type {AliasProposal, Product, ProductStore} from '../prices/prices.model';
 import {GuessSheetComponent} from './guess.sheet';
 import {ListApi} from './list.api';
 import type {ListItem} from './list.model';
 import {ListPage} from './list.page';
+import {WakeLockService} from './wake-lock.service';
 
 const ANNA = {id: 'u2', name: 'Anna'};
 
@@ -74,6 +82,7 @@ interface Harness {
   readonly toast: {info: ReturnType<typeof vi.fn>};
   readonly dialog: {confirm: ReturnType<typeof vi.fn>};
   readonly drawer: {open: ReturnType<typeof vi.fn>};
+  readonly wakeLock: {hold: ReturnType<typeof vi.fn>; release: ReturnType<typeof vi.fn>};
   readonly host: HTMLElement;
 }
 
@@ -86,7 +95,8 @@ async function render(
   habits: Habit[] = [],
   products: Product[] = [],
   proposals: AliasProposal[] = [],
-  guessOn = false
+  guessOn = false,
+  planItems: PlanItem[] = []
 ): Promise<Harness> {
   const api = {
     items: vi.fn().mockResolvedValue(items),
@@ -118,11 +128,33 @@ async function render(
   };
   const habitsApi = {all: vi.fn().mockResolvedValue(habits)};
   const toast = {error: vi.fn(), info: vi.fn(), success: vi.fn()};
-  const drawer = {open: vi.fn()};
+  // The page's own detail drawer opens through this too: a ref that stays open until the page closes it.
+  const drawer = {open: vi.fn().mockReturnValue({afterClosed: () => NEVER, close: vi.fn()})};
+  const wakeLock = {
+    hold: vi.fn().mockResolvedValue(undefined),
+    release: vi.fn().mockResolvedValue(undefined),
+  };
   const dialog = {confirm: vi.fn().mockReturnValue(of(true))};
   TestBed.configureTestingModule({
     providers: [
+      provideRouter([]),
+      {provide: WakeLockService, useValue: wakeLock},
       {provide: ListApi, useValue: api},
+      {
+        provide: PlanApi,
+        useValue: {
+          get: vi.fn().mockResolvedValue({
+            asOf: '2026-11-05',
+            staleAfterDays: 3,
+            items: planItems,
+            coverage: null,
+          }),
+        },
+      },
+      {
+        provide: HistoryApi,
+        useValue: {trips: vi.fn().mockResolvedValue({trips: [], hasMore: false})},
+      },
       {provide: HabitsApi, useValue: habitsApi},
       {provide: CmnDrawerService, useValue: drawer},
       {provide: CmnDialogService, useValue: dialog},
@@ -146,6 +178,7 @@ async function render(
     toast,
     dialog,
     drawer,
+    wakeLock,
     host: fixture.nativeElement as HTMLElement,
   };
 }
@@ -178,18 +211,17 @@ function swipeButton(host: HTMLElement, name: string): HTMLButtonElement {
 }
 
 describe('ListPage', () => {
+  beforeEach(() => setRegion(IRELAND));
+
   afterEach(() => {
     TestBed.resetTestingModule();
   });
 
-  it('marks a typed line Not linked, and a product line not', async () => {
-    const {host} = await render([
-      item('1', 'Яйця'),
-      item('2', 'Whole milk 2L', {productId: 'p1', store: 'tesco'}),
-    ]);
-    const text = host.textContent ?? '';
+  it('puts a typed line last under Kept as typed, with who added it as an initial', async () => {
+    const {host} = await render([item('1', 'Яйця')]);
 
-    expect(text.match(/Not linked/g)).toHaveLength(1);
+    expect(host.textContent).toContain('Kept as typed');
+    expect(host.querySelector('[data-testid="adder"]')?.textContent?.trim()).toBe('A');
   });
 
   it('offers what is usually bought, and not what is already waiting, as one-tap adds', async () => {
@@ -231,11 +263,13 @@ describe('ListPage', () => {
     const {host} = await render([item('1', 'Spinach'), item('2', 'Butter', {checked: true})]);
 
     const text = host.textContent ?? '';
-    expect(text).toContain('To buy · 1');
-    expect(text).toContain('Ticked · 1');
+    expect(text).toContain('Kept as typed');
+    expect(text).toContain('Ticked');
     expect(text).toContain('Spinach');
     expect(text).toContain('Butter');
-    expect(text).toContain('Anna');
+    expect(host.querySelector('[data-testid="adder"]')?.getAttribute('title')).toBe(
+      'Added by Anna'
+    );
   });
 
   it('marks a line picked from a shop with that shop, and leaves a free-text line bare', async () => {
@@ -244,7 +278,7 @@ describe('ListPage', () => {
       item('2', 'Candles'),
     ]);
 
-    const rows = Array.from(host.querySelectorAll('cmn-list-item-row'));
+    const rows = Array.from(host.querySelectorAll('bk-list-line'));
     expect(rows[0]?.textContent).toContain('Tesco');
     expect(rows[1]?.textContent).not.toMatch(/Tesco|Lidl|Aldi|Dunnes/);
   });
@@ -255,7 +289,7 @@ describe('ListPage', () => {
       item('2', 'Candles', {checked: true}),
     ]);
 
-    const rows = Array.from(host.querySelectorAll('cmn-list-item-row'));
+    const rows = Array.from(host.querySelectorAll('bk-list-line'));
     expect(rows[0]?.textContent).toContain('Aldi');
     expect(rows[1]?.textContent).not.toMatch(/Tesco|Lidl|Aldi|Dunnes/);
   });
@@ -270,7 +304,7 @@ describe('ListPage', () => {
       }),
     ]);
 
-    const text = host.querySelector('cmn-list-item-row')?.textContent ?? '';
+    const text = host.querySelector('bk-list-line')?.textContent ?? '';
     expect(text).toContain('Dunnes');
     expect(text).not.toContain('Tesco');
   });
@@ -285,7 +319,7 @@ describe('ListPage', () => {
       item('2', 'Candles'),
     ]);
 
-    const rows = Array.from(host.querySelectorAll('cmn-list-item-row'));
+    const rows = Array.from(host.querySelectorAll('bk-list-line'));
     expect(rows[0]?.querySelector('img')?.getAttribute('src')).toBe(
       'https://img.tesco.ie/milk.jpg'
     );
@@ -379,7 +413,7 @@ describe('ListPage', () => {
     expect(api.remove).not.toHaveBeenCalled();
   });
 
-  it('ticks an item from its swipe action', async () => {
+  it('ticks an item from its tick control by its name', async () => {
     const {fixture, api, host} = await render([item('1', 'Spinach')]);
     api.setChecked.mockResolvedValue(item('1', 'Spinach', {checked: true, checkedBy: ANNA}));
 
@@ -389,7 +423,7 @@ describe('ListPage', () => {
     expect(api.setChecked).toHaveBeenCalledWith('1', true);
   });
 
-  it('offers Untick on a ticked item and unticks it from the swipe action', async () => {
+  it('offers Untick on a ticked item and unticks it', async () => {
     const {fixture, api, host} = await render([
       item('1', 'Butter', {checked: true, checkedBy: ANNA, checkedAt: '2026-11-03T11:00:00Z'}),
     ]);
@@ -399,18 +433,6 @@ describe('ListPage', () => {
     await settle(fixture);
 
     expect(api.setChecked).toHaveBeenCalledWith('1', false);
-  });
-
-  it('deletes an item straight from its swipe action, without the sheet', async () => {
-    const {fixture, api, drawer, host} = await render([item('1', 'Spinach')]);
-
-    swipeButton(host, 'Delete Spinach').click();
-    await settle(fixture);
-    fixture.detectChanges();
-
-    expect(drawer.open).not.toHaveBeenCalled();
-    expect(api.remove).toHaveBeenCalledWith('1');
-    expect(host.textContent).not.toContain('Spinach');
   });
 
   // The owner's ask: in the shop, a line that is not on the shelf is marked unavailable instead of deleted, and stays on the list.
@@ -427,8 +449,8 @@ describe('ListPage', () => {
       ]);
 
       const text = host.textContent ?? '';
-      expect(text).toContain('To buy · 1');
-      expect(text).toContain('Unavailable · 1');
+      expect(text).toContain('Kept as typed');
+      expect(text).toContain('Unavailable');
       const aside = host.querySelector('[data-testid="unavailable"]');
       expect(aside?.textContent).toContain('Whole milk 2L');
       expect(aside?.textContent).toContain('Lidl');
@@ -457,7 +479,7 @@ describe('ListPage', () => {
       await settle(fixture);
       expect(api.clearUnavailable).toHaveBeenCalledWith('1');
       expect(host.querySelector('[data-testid="unavailable"]')).toBeNull();
-      expect(host.textContent).toContain('To buy · 1');
+      expect(host.textContent).toContain('Kept as typed');
     });
 
     it('puts a line back with what is to buy through the item sheet', async () => {
@@ -471,7 +493,7 @@ describe('ListPage', () => {
       await settle(fixture);
 
       expect(api.clearUnavailable).toHaveBeenCalledWith('1');
-      expect(host.textContent).toContain('To buy · 1');
+      expect(host.textContent).toContain('Kept as typed');
     });
   });
 
@@ -843,6 +865,107 @@ describe('ListPage', () => {
         {data: {product: Product; entry: ProductStore}},
       ];
       expect([first.data.product.id, first.data.entry.store]).toEqual(['milk', 'aldi']);
+    });
+  });
+
+  // BASK-52: the lead, aisle groups and row prices of the concept.
+  describe('Concept list', () => {
+    const milkPlan = (): PlanItem =>
+      planLine({
+        id: '1',
+        text: 'Milk',
+        productId: 'p1',
+        productName: 'Whole milk 2L',
+        section: 'Dairy',
+        sectionRank: 2,
+        stores: [
+          entry({store: 'lidl', offer: offer({store: 'lidl', eachPrice: 1.5})}),
+          entry({store: 'aldi', storeName: 'Aldi', offer: offer({store: 'aldi', eachPrice: 1.2})}),
+        ],
+      });
+
+    it('leads with the count to buy, the main shop total and how many lines are cheaper at the second shop', async () => {
+      const {host} = await render(
+        [item('1', 'Milk', {productId: 'p1'}), item('2', 'Candles')],
+        [],
+        [],
+        [],
+        false,
+        [milkPlan()]
+      );
+
+      expect(host.querySelector('[data-testid="lead"]')?.textContent).toContain('2 to buy');
+      expect(host.querySelector('[data-testid="lead-total"]')?.textContent?.trim()).toBe(
+        'About €1.50 at Lidl for 1 priced line'
+      );
+      expect(host.querySelector('[data-testid="lead-cheaper"]')?.textContent?.trim()).toBe(
+        '1 line is cheaper at Aldi'
+      );
+    });
+
+    it('draws both shop prices on a row with the cheaper one marked, under the aisle heading', async () => {
+      const {host} = await render([item('1', 'Milk', {productId: 'p1'})], [], [], [], false, [
+        milkPlan(),
+      ]);
+
+      expect(host.textContent).toContain('Dairy');
+      const prices = host.querySelector('[data-testid="prices"]');
+      expect(prices?.textContent).toContain('€1.50');
+      expect(prices?.querySelector('[aria-label="Aldi €1.20, cheaper"]')).not.toBeNull();
+      expect(host.querySelector('bk-list-line')?.textContent).toContain('Whole milk 2L');
+    });
+
+    it('chooses a row when it is tapped', async () => {
+      const {fixture, host} = await render([item('1', 'Milk'), item('2', 'Bread')]);
+
+      host
+        .querySelectorAll<HTMLButtonElement>(
+          'bk-list-line button[type="button"]:not([role="checkbox"])'
+        )[0]
+        ?.click();
+      await settle(fixture);
+
+      expect(host.querySelector('[aria-current="true"]')?.textContent).toContain('Milk');
+    });
+  });
+
+  describe('Shop mode', () => {
+    const startButton = (host: HTMLElement): HTMLButtonElement | undefined =>
+      Array.from(host.querySelectorAll('button')).find(b =>
+        b.textContent?.includes('Start shopping')
+      );
+
+    it('opens At <main shop> with ticked of total, keeps the screen awake and ticks a row by one tap', async () => {
+      const {fixture, api, host, wakeLock} = await render([item('1', 'Milk'), item('2', 'Bread')]);
+      api.setChecked.mockResolvedValue(item('1', 'Milk', {checked: true, checkedBy: ANNA}));
+
+      startButton(host)?.click();
+      await settle(fixture);
+
+      expect(wakeLock.hold).toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="shop-header"]')?.textContent).toContain('At Lidl');
+      expect(host.querySelector('[data-testid="shop-count"]')?.textContent?.trim()).toBe('0 of 2');
+
+      host.querySelector<HTMLButtonElement>('button[aria-label="Tick Milk"]')?.click();
+      await settle(fixture);
+
+      expect(api.setChecked).toHaveBeenCalledWith('1', true);
+      expect(host.querySelector('[data-testid="shop-count"]')?.textContent?.trim()).toBe('1 of 2');
+      expect(host.querySelector('[data-testid="trolley"]')?.textContent).toContain('Milk');
+    });
+
+    it('releases the screen when shop mode is left', async () => {
+      const {fixture, host, wakeLock} = await render([item('1', 'Milk')]);
+
+      startButton(host)?.click();
+      await settle(fixture);
+      Array.from(host.querySelectorAll('button'))
+        .find(b => b.textContent?.trim() === 'List')
+        ?.click();
+      await settle(fixture);
+
+      expect(wakeLock.release).toHaveBeenCalled();
+      expect(host.querySelector('[data-testid="shop-header"]')).toBeNull();
     });
   });
 

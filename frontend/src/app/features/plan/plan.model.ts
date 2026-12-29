@@ -52,6 +52,10 @@ export interface PlanItem {
   readonly quantity: number;
   /** The line's note; null when there is none. */
   readonly note: string | null;
+  /** Where the region's main shop keeps the line (one of its walk-order sections); null for a line kept as typed. */
+  readonly section: string | null;
+  /** The section's place in the main shop's walk, 0 first. */
+  readonly sectionRank: number;
 }
 
 export interface PlanBlocker {

@@ -58,6 +58,8 @@ export function line(over: Partial<PlanItem> = {}): PlanItem {
     lastPaid: [],
     quantity: 1,
     note: null,
+    section: null,
+    sectionRank: 0,
     ...over,
   };
 }

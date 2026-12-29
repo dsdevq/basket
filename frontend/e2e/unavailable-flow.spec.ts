@@ -96,7 +96,7 @@ test('a line marked unavailable stays on the list, and Done shopping files it in
   await page.route('**/api/trips', route => route.fulfill({json: {trips, hasMore: false}}));
 
   await page.goto('/list');
-  await expect(page.getByText('To buy · 2')).toBeVisible();
+  await expect(page.getByText('Kept as typed')).toBeVisible();
 
   await page.getByRole('button', {name: 'More for Bread'}).click();
   await page
@@ -107,9 +107,9 @@ test('a line marked unavailable stays on the list, and Done shopping files it in
   await expect(page.locator('bk-item-actions-sheet')).toHaveCount(0);
   expect(marked).toEqual([{id: 'bread', store: null}]);
   const aside = page.getByTestId('unavailable');
-  await expect(aside).toContainText('Unavailable · 1');
-  await expect(aside.locator('cmn-list-item-row').filter({hasText: 'Bread'})).toContainText('Lidl');
-  await expect(page.getByText('To buy · 1')).toBeVisible();
+  await expect(aside).toContainText('Bread');
+  await expect(aside.locator('bk-list-line').filter({hasText: 'Bread'})).toContainText('Lidl');
+  await expect(page.getByText('Kept as typed')).toBeVisible();
 
   await page.getByRole('button', {name: 'Done shopping'}).click();
   await expect(
@@ -120,8 +120,8 @@ test('a line marked unavailable stays on the list, and Done shopping files it in
   await page.getByRole('dialog').getByRole('button', {name: 'Done shopping'}).click();
 
   await expect(page.getByTestId('unavailable')).toHaveCount(0);
-  await expect(page.getByText('To buy · 2')).toBeVisible();
-  await expect(page.locator('cmn-list-item-row').filter({hasText: 'Bread'})).toHaveCount(1);
+  await expect(page.getByText('Kept as typed')).toBeVisible();
+  await expect(page.locator('bk-list-line').filter({hasText: 'Bread'})).toHaveCount(1);
 
   await page.goto('/history');
   await expect(page.getByText('1 item · 1 unavailable')).toBeVisible();

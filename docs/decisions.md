@@ -3154,3 +3154,24 @@ guess, or none. `GET /api/list/guess` says whether a provider is configured.
   equal), and Add or On the list. Two columns on a phone, five from 1280 px.
 - **Add records no shop, except on the cheaper chip.** An Add from All or Usually bought leaves the shop to the plan, as All did
   before; one from the second shop's cheaper chip records that shop. The shop filter and the Most bought sort were dropped.
+
+## The List, rebuilt to the concept (2026-12-29)
+
+- **Page.** One lead (count to buy, about the main shop's total for its priced lines, how many lines are cheaper at the second shop,
+  the age of the oldest price counted), one control row (Start shopping on a phone, See the plan, View), then sections of rows. The shops
+  come from the region (`mainShop`, `secondShop`), never from a literal.
+- **Grouping is read only.** By aisle puts each linked line in the section its category falls in at the main shop and orders sections by
+  that shop's walk order (VISION.md freezes it); the server names both (`section`, `sectionRank` on a Plan line, read from the same
+  `SeededSectionOrder` and learned order the By shop split uses). Lines kept as typed have no product to place and come last under
+  "Kept as typed". The other choice is the order they were added.
+- **Two settings, per device.** `list_prices` (both shops, the cheaper only, none) and `list_grouping` (aisle, added) live in this
+  device's local storage: the phone in the shop and the PC at home may differ. They are not the household's.
+- **Prices on a row** are one pack's price times the quantity, from the Plan, only where a shop's price is fresh (`priced`). The lower of
+  two priced shops is marked with an arrow and the success colour.
+- **Shop mode is phone only.** `At <main shop>`, ticked of total with a bar, rows ticked by one tap, ticked lines folded into "In the
+  trolley", a docked bar with the main shop's card as a code and Done shopping (the same confirm, the same trip). The screen is kept awake
+  with the Wake Lock API where the browser has it and asked for again when the page shows.
+- **On a PC** the page is lifekit-common's list-and-pane page (`kind="split"`): the library draws the pane from 1280 px and uses a drawer
+  below, so the concept's 1024 px is the library's 1280 px. A chosen line fills the pane; with none chosen the pane shows the Plan total,
+  questions waiting and Usually bought. The composer sits above the rows from the medium width.
+- **Not kept:** swiping a row to tick or delete. The tick is its own control, and delete and the rest sit in the row's menu and the pane.

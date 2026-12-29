@@ -11,7 +11,6 @@ import {Router} from '@angular/router';
 import {
   AlertComponent,
   ButtonComponent,
-  CmnDialogBareContainerComponent,
   CmnDialogService,
   CmnDrawerService,
   EmptyStateComponent,
@@ -26,7 +25,7 @@ import {BarcodeComponent} from './barcode.component';
 import {CardFormSheetComponent} from './card-form.sheet';
 import {CardsApi} from './cards.api';
 import {type Card, CHAINS, FORMAT_LABELS, groupedNumber} from './cards.model';
-import {TillDialogComponent} from './till.dialog';
+import {openTill} from './till.dialog';
 
 /**
  * One card: the code and the number as a preview, "Show at till" to put the code on the whole screen, and the
@@ -179,19 +178,7 @@ export class CardPage implements OnInit {
     if (card.number === null) {
       return;
     }
-    this.dialog.open(TillDialogComponent, {
-      data: {card: {...card, number: card.number}},
-      ariaLabel: `${card.name} card at the till`,
-      container: CmnDialogBareContainerComponent,
-      // The bare container sizes to its content, so the pane stretches it to the whole viewport.
-      panelClass: [
-        'cmn-dialog-panel',
-        'cmn-dialog-panel--full',
-        'h-full',
-        '[&>*]:h-full',
-        '[&>*]:w-full',
-      ],
-    });
+    openTill(this.dialog, {...card, number: card.number});
   }
 
   protected async change(card: Card): Promise<void> {

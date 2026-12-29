@@ -1,21 +1,25 @@
+import {BreakpointObserver} from '@angular/cdk/layout';
 import {DOCUMENT, NgTemplateOutlet} from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   type OnInit,
   signal,
+  untracked,
 } from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
+import {Router} from '@angular/router';
 import {
   AlertComponent,
   AsyncStateComponent,
   type AsyncStateStatus,
   ButtonComponent,
-  CheckboxComponent,
+  CMN_MEDIA_MEDIUM,
   CmnDialogService,
   CmnDrawerService,
   EmptyStateComponent,
@@ -24,7 +28,6 @@ import {
   ListSectionComponent,
   PageComponent,
   SkeletonComponent,
-  TagComponent,
   ToastService,
 } from '@lifekit-hq/ui';
 import {
@@ -34,18 +37,24 @@ import {
   firstValueFrom,
   fromEvent,
   interval,
+  map,
   of,
   switchMap,
 } from 'rxjs';
 
-import {shopName} from '../../core/region/region';
+import {activeRegion, culture, shopName} from '../../core/region/region';
 import {ComposerBarComponent} from '../../core/shell/composer-bar.component';
+import {CardsApi} from '../cards/cards.api';
+import {openTill} from '../cards/till.dialog';
 import {HabitsStore} from '../habits/habits.store';
+import {HistoryStore} from '../history/history.store';
+import {PlanStore} from '../plan/plan.store';
 import {
   MatchSheetComponent,
   type MatchSheetData,
   type MatchSheetResult,
 } from '../prices/match.sheet';
+import {money} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 import type {AliasProposal} from '../prices/prices.model';
 import {PricesStore} from '../prices/prices.store';
@@ -62,14 +71,22 @@ import {fold, matchedAlias, productMatches} from './link-format';
 import {ListApi} from './list.api';
 import type {ListItem, Reading} from './list.model';
 import {ListStore} from './list.store';
+import {ListLineComponent} from './list-line.component';
 import {ListPhotoComponent} from './list-photo.component';
+import {agedText, cheaperText, listGroups, listLead, type ListRow, totalText} from './list-view';
+import {ListViewSettings} from './list-view.settings';
+import {ListViewSheetComponent} from './list-view.sheet';
 import {type ProductLinkData, ProductLinkSheetComponent} from './product-link.sheet';
-
-/** How often the list re-reads while the page is open and visible, so the other person's changes show. */
-const REFRESH_MS = 15_000;
+import {WakeLockService} from './wake-lock.service';
 
 /** Fewest typed letters before the add bar offers Guess. */
 const MIN_GUESS_LENGTH = 2;
+
+/** A progress bar's full width. */
+const PERCENT = 100;
+
+/** How often the list re-reads while the page is open and visible, so the other person's changes show. */
+const REFRESH_MS = 15_000;
 
 /** How many "usually bought" suggestions the basket shows at once. */
 const USUAL_SHOWN = 5;
@@ -98,19 +115,25 @@ const SUGGESTIONS_SHOWN = 4;
     ReactiveFormsModule,
     ComposerBarComponent,
     ButtonComponent,
-    CheckboxComponent,
     EmptyStateComponent,
     InputComponent,
     ListItemRowComponent,
+    ListLineComponent,
     ListPhotoComponent,
     ListSectionComponent,
     PageComponent,
     SkeletonComponent,
-    TagComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <cmn-page [reload]="reload" kind="list" fill>
+    <cmn-page
+      [reload]="reload"
+      [(detailOpen)]="detailOpen"
+      (selectStep)="step($event)"
+      kind="split"
+      detailLabel="Line"
+      fill
+    >
       @if (store.waiting(); as waiting) {
         <cmn-alert
           [title]="
@@ -121,70 +144,198 @@ const SUGGESTIONS_SHOWN = 4;
           variant="warning"
         />
       }
-      <cmn-async-state
-        [emptySubMessage]="emptyBody"
-        [status]="asyncStatus()"
-        [keepContent]="false"
-        [crossfade]="false"
-        (retry)="store.load()"
-        errorMessage="The list did not load. Check your connection."
-        class="contents"
-        retryable
-      >
-        <cmn-skeleton shape="section" skeleton />
-        @if (!store.items().length) {
-          <cmn-empty-state
-            [subMessage]="emptyBody"
-            icon="ShoppingBasket"
-            message="Nothing on the list"
-          />
-        }
-        @if (aldiQuestions().length; as waiting) {
-          <cmn-list-section heading="To check" card data-testid="to-check">
-            <cmn-list-item-row
-              [label]="aldiQuestions()[0].product.name"
-              [sublabel]="'Same product at Aldi? · ' + waitingText(waiting)"
-              [action]="true"
-              (activated)="answerAldi()"
-            />
-          </cmn-list-section>
-        }
-        @if (store.available().length) {
-          <cmn-list-section [heading]="'To buy · ' + store.available().length" card>
-            @for (item of store.available(); track item.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{$implicit: item}"
-              />
-            }
-          </cmn-list-section>
-        }
-        @if (usually().length) {
-          <cmn-list-section heading="Usually bought" card>
-            @for (habit of usually(); track habit.productId) {
-              <cmn-list-item-row
-                [label]="habit.name"
-                [sublabel]="'Bought on ' + habit.boughtIn + ' trips'"
-              >
-                <cmn-button
-                  [aria-label]="'Add ' + habit.name + ' to the list'"
-                  (clicked)="addUsual(habit.productId)"
-                  actions
-                  variant="ghost"
-                  icon="Plus"
-                />
-              </cmn-list-item-row>
-            }
-          </cmn-list-section>
-        }
-        @if (store.unavailable().length) {
-          <cmn-list-section
-            [heading]="'Unavailable · ' + store.unavailable().length"
-            card
-            data-testid="unavailable"
+      @if (shopping()) {
+        <header class="flex flex-col gap-cmn-2" data-testid="shop-header">
+          <div class="flex items-center justify-between gap-cmn-3">
+            <cmn-button (clicked)="stopShopping()" variant="ghost" icon="ArrowLeft"
+              >List</cmn-button
+            >
+            <h2 class="font-headline text-cmn-xl text-text-primary">At {{ mainShopName() }}</h2>
+            <span class="text-cmn-sm text-text-secondary tabular-nums" data-testid="shop-count">
+              {{ store.done().length }} of {{ store.done().length + store.available().length }}
+            </span>
+          </div>
+          <div
+            [attr.aria-valuenow]="store.done().length"
+            [attr.aria-valuemax]="store.done().length + store.available().length"
+            class="h-2 overflow-hidden rounded-full bg-surface-raised"
+            role="progressbar"
+            aria-label="Ticked"
           >
-            <!-- With nothing ticked, Done shopping sits here: a trip that found nothing is closed too. -->
-            @if (!store.done().length) {
+            <div
+              [style.transform]="'scaleX(' + progress() / 100 + ')'"
+              class="h-full origin-left rounded-full bg-status-success"
+            ></div>
+          </div>
+        </header>
+        @for (group of groups(); track group.key) {
+          <cmn-list-section [heading]="group.heading ?? 'To buy'" card>
+            <span cmnListSectionAside class="text-cmn-sm text-text-secondary">{{
+              group.rows.length
+            }}</span>
+            @for (row of group.rows; track row.item.id) {
+              <bk-list-line [row]="row" (ticked)="toggle(row.item, $event)" shopping />
+            }
+          </cmn-list-section>
+        }
+        @if (unavailableRows().length) {
+          <cmn-list-section heading="Unavailable" card>
+            @for (row of unavailableRows(); track row.item.id) {
+              <bk-list-line [row]="row" (opened)="open(row.item)" dimmed />
+            }
+          </cmn-list-section>
+        }
+        @if (store.done().length) {
+          <cmn-list-section heading="In the trolley" card data-testid="trolley">
+            <span cmnListSectionAside class="text-cmn-sm text-text-secondary">{{
+              store.done().length
+            }}</span>
+            @for (row of doneRows(); track row.item.id) {
+              <bk-list-line [row]="row" (ticked)="toggle(row.item, $event)" shopping dimmed />
+            }
+          </cmn-list-section>
+        }
+        <bk-composer-bar>
+          <div class="flex items-center gap-cmn-2">
+            <cmn-button
+              [loading]="cardLoading()"
+              (clicked)="showCard()"
+              variant="secondary"
+              size="lg"
+              icon="CreditCard"
+              >{{ cardName() }}</cmn-button
+            >
+            <cmn-button
+              [loading]="store.closing()"
+              (clicked)="finish()"
+              class="min-w-0 flex-1 [&_button]:w-full"
+              variant="primary"
+              size="lg"
+              icon="CheckCheck"
+              >Done shopping</cmn-button
+            >
+          </div>
+        </bk-composer-bar>
+      } @else {
+        <section class="flex flex-col gap-cmn-1" data-testid="lead">
+          <p class="font-headline text-cmn-3xl font-semibold text-text-primary">
+            {{ lead().toBuy }} to buy
+          </p>
+          @if (totalLine(); as total) {
+            <p class="text-cmn-base text-text-primary" data-testid="lead-total">{{ total }}</p>
+          }
+          @if (cheaperLine(); as cheaper) {
+            <p class="text-cmn-base text-status-success" data-testid="lead-cheaper">
+              {{ cheaper }}
+            </p>
+          }
+          @if (agedLine(); as aged) {
+            <p class="text-cmn-sm text-text-secondary">{{ aged }}</p>
+          }
+        </section>
+        <div class="flex flex-wrap items-center gap-cmn-2" data-testid="controls">
+          @if (!wide()) {
+            <cmn-button
+              [disabled]="!store.toBuy().length"
+              (clicked)="startShopping()"
+              variant="primary"
+              icon="ShoppingBasket"
+              >Start shopping</cmn-button
+            >
+          }
+          <cmn-button (clicked)="seePlan()" variant="secondary" icon="Scale"
+            >See the plan</cmn-button
+          >
+          <cmn-button
+            (clicked)="viewOptions()"
+            aria-label="View options"
+            variant="ghost"
+            icon="Settings2"
+          />
+        </div>
+        @if (wide()) {
+          <ng-container [ngTemplateOutlet]="composer" />
+        }
+        <cmn-async-state
+          [emptySubMessage]="emptyBody"
+          [status]="asyncStatus()"
+          [keepContent]="false"
+          [crossfade]="false"
+          (retry)="store.load()"
+          errorMessage="The list did not load. Check your connection."
+          class="contents"
+          retryable
+        >
+          <cmn-skeleton shape="section" skeleton />
+          @if (!store.items().length) {
+            <cmn-empty-state
+              [subMessage]="emptyBody"
+              icon="ShoppingBasket"
+              message="Nothing on the list"
+            />
+          }
+          @if (aldiQuestions().length; as waiting) {
+            <cmn-list-section heading="To check" card data-testid="to-check">
+              <cmn-list-item-row
+                [label]="aldiQuestions()[0].product.name"
+                [sublabel]="'Same product at Aldi? · ' + waitingText(waiting)"
+                [action]="true"
+                (activated)="answerAldi()"
+              />
+            </cmn-list-section>
+          }
+          @for (group of groups(); track group.key) {
+            <cmn-list-section [heading]="group.heading ?? 'To buy'" card>
+              <span cmnListSectionAside class="text-cmn-sm text-text-secondary">{{
+                group.rows.length
+              }}</span>
+              @for (row of group.rows; track row.item.id) {
+                <ng-container
+                  [ngTemplateOutlet]="line"
+                  [ngTemplateOutletContext]="{$implicit: row}"
+                />
+              }
+            </cmn-list-section>
+          }
+          @if (!wide() && usually().length) {
+            <cmn-list-section heading="Usually bought" card>
+              @for (habit of usually(); track habit.productId) {
+                <ng-container
+                  [ngTemplateOutlet]="usualRow"
+                  [ngTemplateOutletContext]="{$implicit: habit}"
+                />
+              }
+            </cmn-list-section>
+          }
+          @if (unavailableRows().length) {
+            <cmn-list-section heading="Unavailable" card data-testid="unavailable">
+              <span cmnListSectionAside class="text-cmn-sm text-text-secondary">{{
+                unavailableRows().length
+              }}</span>
+              <!-- With nothing ticked, Done shopping sits here: a trip that found nothing is closed too. -->
+              @if (!store.done().length) {
+                <cmn-button
+                  [loading]="store.closing()"
+                  (clicked)="finish()"
+                  cmnListSectionAside
+                  variant="primary"
+                  icon="CheckCheck"
+                  >Done shopping</cmn-button
+                >
+              }
+              @for (row of unavailableRows(); track row.item.id) {
+                <ng-container
+                  [ngTemplateOutlet]="line"
+                  [ngTemplateOutletContext]="{$implicit: row}"
+                />
+              }
+            </cmn-list-section>
+          }
+          @if (store.done().length) {
+            <cmn-list-section heading="Ticked" card>
+              <span cmnListSectionAside class="text-cmn-sm text-text-secondary">{{
+                store.done().length
+              }}</span>
               <cmn-button
                 [loading]="store.closing()"
                 (clicked)="finish()"
@@ -193,150 +344,226 @@ const SUGGESTIONS_SHOWN = 4;
                 icon="CheckCheck"
                 >Done shopping</cmn-button
               >
-            }
-            @for (item of store.unavailable(); track item.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{$implicit: item}"
-              />
-            }
-          </cmn-list-section>
-        }
-        @if (store.done().length) {
-          <cmn-list-section [heading]="'Ticked · ' + store.done().length" card>
-            <cmn-button
-              [loading]="store.closing()"
-              (clicked)="finish()"
-              cmnListSectionAside
-              variant="primary"
-              icon="CheckCheck"
-              >Done shopping</cmn-button
-            >
-            @for (item of store.done(); track item.id) {
-              <ng-container
-                [ngTemplateOutlet]="row"
-                [ngTemplateOutletContext]="{$implicit: item}"
-              />
-            }
-          </cmn-list-section>
-        }
-      </cmn-async-state>
-      <bk-composer-bar>
-        @if (reads(); as read) {
-          <cmn-list-section heading="basket reads" class="mb-cmn-2 block" card>
-            <cmn-list-item-row [label]="read.text" [sublabel]="read.detail" data-testid="reading" />
-          </cmn-list-section>
-        }
-        @if (suggestions().length) {
-          <cmn-list-section heading="On your Shelf" class="mb-cmn-2 block" card>
-            @for (tile of suggestions(); track tile.product.id) {
+              @for (row of doneRows(); track row.item.id) {
+                <ng-container
+                  [ngTemplateOutlet]="line"
+                  [ngTemplateOutletContext]="{$implicit: row}"
+                />
+              }
+            </cmn-list-section>
+          }
+          @if (lastTrip(); as trip) {
+            <cmn-list-section heading="Last trip" card>
               <cmn-list-item-row
-                [label]="tile.product.name"
-                [sublabel]="alsoCalled(tile.product)"
+                [label]="trip.label"
+                [sublabel]="trip.detail"
                 [action]="true"
-                (activated)="addSuggestion(tile.product)"
-              >
-                <bk-list-photo [name]="tile.product.name" [src]="tile.imageUrl" avatar />
+                (activated)="openHistory()"
+                data-testid="last-trip"
+              />
+            </cmn-list-section>
+          }
+        </cmn-async-state>
+        @if (!wide()) {
+          <bk-composer-bar>
+            <ng-container [ngTemplateOutlet]="composer" />
+          </bk-composer-bar>
+        }
+      }
+
+      <div cmnPageDetail>
+        @if (selected(); as row) {
+          <section class="flex flex-col gap-cmn-4" data-testid="line-pane">
+            <div>
+              <h2 class="font-headline text-cmn-2xl text-text-primary">{{ row.item.text }}</h2>
+              @if (row.productName) {
+                <p class="text-cmn-sm text-text-secondary">{{ row.productName }}</p>
+              }
+              <p class="text-cmn-xs text-text-secondary">
+                Added by {{ row.item.addedBy.name }}
+                @if (row.item.checkedBy) {
+                  · ticked by {{ row.item.checkedBy.name }}
+                }
+              </p>
+            </div>
+            @if (row.item.quantity || row.item.note) {
+              <cmn-list-section heading="Details" card>
+                @if (row.item.quantity) {
+                  <cmn-list-item-row [label]="'Quantity ×' + row.item.quantity" />
+                }
+                @if (row.item.note) {
+                  <cmn-list-item-row [label]="row.item.note" />
+                }
+              </cmn-list-section>
+            }
+            @if (row.prices.length) {
+              <cmn-list-section heading="Prices" card>
+                @for (cell of row.prices; track cell.shop) {
+                  <cmn-list-item-row [label]="cell.name">
+                    <span
+                      [class]="cell.cheaper ? 'text-status-success' : 'text-text-secondary'"
+                      amount
+                      >{{ cell.text }}{{ cell.cheaper ? ' · cheaper' : '' }}</span
+                    >
+                  </cmn-list-item-row>
+                }
+              </cmn-list-section>
+            }
+            @if (question(row.item); as ask) {
+              <cmn-list-item-row [label]="'Is this ' + ask.name + '?'" data-testid="pane-is-this">
+                <cmn-button (clicked)="yes(row.item, ask)" actions variant="secondary" icon="Check"
+                  >Yes</cmn-button
+                >
+                <cmn-button (clicked)="no(row.item, ask)" actions variant="ghost">No</cmn-button>
               </cmn-list-item-row>
             }
-          </cmn-list-section>
-        }
-        @if (offerGuess()) {
-          <cmn-list-section heading="Guess" class="mb-cmn-2 block" card>
-            <cmn-list-item-row
-              label="Nothing on your Shelf matches"
-              sublabel="Guess searches the shops' catalogue"
-              data-testid="offer-guess"
-            >
+            <div class="flex flex-wrap gap-cmn-2">
               <cmn-button
-                [loading]="store.adding()"
-                (clicked)="addAndGuess()"
-                actions
-                variant="secondary"
-                icon="Sparkles"
-                >Add and guess</cmn-button
+                [icon]="row.item.checked ? 'Undo' : 'Check'"
+                (clicked)="toggle(row.item, !row.item.checked)"
+                variant="primary"
+                >{{ row.item.checked ? 'Untick' : 'Tick' }}</cmn-button
               >
-            </cmn-list-item-row>
-          </cmn-list-section>
+              <cmn-button (clicked)="more(row.item)" variant="secondary" icon="Ellipsis"
+                >Quantity, note and more</cmn-button
+              >
+              <cmn-button (clicked)="remove(row.item)" variant="ghost" icon="Trash2"
+                >Delete</cmn-button
+              >
+            </div>
+          </section>
         }
-        <form [formGroup]="form" (ngSubmit)="add()" class="flex items-center gap-cmn-2">
-          <cmn-input
-            formControlName="text"
-            class="min-w-0 flex-1"
-            aria-label="Add an item"
-            placeholder="Add an item"
-            enterkeyhint="done"
-            autocomplete="off"
-          />
-          <cmn-button [loading]="store.adding()" type="submit" variant="primary" icon="Plus"
-            >Add</cmn-button
-          >
-        </form>
-      </bk-composer-bar>
+      </div>
+      <div cmnPageDetailEmpty>
+        <section class="flex flex-col gap-cmn-4" data-testid="overview-pane">
+          <cmn-list-section heading="Plan total" card>
+            <cmn-list-item-row
+              [label]="totalLine() ?? 'No prices yet'"
+              [sublabel]="cheaperLine() ?? agedLine()"
+              [action]="true"
+              (activated)="seePlan()"
+            />
+          </cmn-list-section>
+          <cmn-list-section heading="Questions waiting" card>
+            @if (questionCount(); as asks) {
+              <cmn-list-item-row [label]="asks === 1 ? '1 question' : asks + ' questions'" />
+            }
+            @if (aldiQuestions().length; as waiting) {
+              <cmn-list-item-row
+                [label]="aldiQuestions()[0].product.name"
+                [sublabel]="'Same product at Aldi? · ' + waitingText(waiting)"
+                [action]="true"
+                (activated)="answerAldi()"
+              />
+            }
+            @if (!questionCount() && !aldiQuestions().length) {
+              <cmn-list-item-row label="Nothing waiting" />
+            }
+          </cmn-list-section>
+          @if (usually().length) {
+            <cmn-list-section heading="Usually bought" card>
+              @for (habit of usually(); track habit.productId) {
+                <ng-container
+                  [ngTemplateOutlet]="usualRow"
+                  [ngTemplateOutletContext]="{$implicit: habit}"
+                />
+              }
+            </cmn-list-section>
+          }
+        </section>
+      </div>
     </cmn-page>
 
-    <ng-template #row let-item>
-      <cmn-list-item-row
-        [label]="item.text"
-        [sublabel]="sublabel(item)"
-        [dimmed]="item.checked || item.unavailable"
-        [swipeLeading]="{
-          label: item.checked ? 'Untick' : 'Tick',
-          icon: item.checked ? 'Undo' : 'Check',
-          tone: 'positive',
-        }"
-        [swipeTrailing]="{label: 'Delete', icon: 'Trash2', tone: 'danger'}"
-        (swipeLeadingAction)="toggle(item, !item.checked)"
-        (swipeTrailingAction)="remove(item)"
-        class="[&_.truncate]:overflow-visible [&_.truncate]:whitespace-normal [&_.truncate]:break-words"
-      >
-        @if (item.quantity) {
-          <cmn-tag meta variant="info">×{{ item.quantity }}</cmn-tag>
-        }
-        @if (!item.productId) {
-          <cmn-tag meta variant="warning">Not linked</cmn-tag>
-        }
-        @if (shop(item); as name) {
-          <cmn-tag meta variant="neutral">{{ name }}</cmn-tag>
-        }
-        <cmn-checkbox
-          [checked]="item.checked"
-          [label]="(item.checked ? 'Untick ' : 'Tick ') + item.text"
-          (changed)="toggle(item, $event)"
-          avatar
-        />
-        <bk-list-photo [name]="item.text" [src]="item.imageUrl" avatar />
-        @if (guessOn() && !item.productId && !item.checked && !question(item)) {
-          <cmn-button
-            [aria-label]="'Guess the product for ' + item.text"
-            (clicked)="guess(item)"
-            actions
-            variant="ghost"
-            icon="Sparkles"
-            >Guess</cmn-button
-          >
-        }
+    <ng-template #usualRow let-habit>
+      <cmn-list-item-row [label]="habit.name" [sublabel]="'Bought on ' + habit.boughtIn + ' trips'">
         <cmn-button
-          [aria-label]="'More for ' + item.text"
-          (clicked)="more(item)"
+          [aria-label]="'Add ' + habit.name + ' to the list'"
+          (clicked)="addUsual(habit.productId)"
           actions
           variant="ghost"
-          icon="Ellipsis"
+          icon="Plus"
         />
       </cmn-list-item-row>
-      @if (question(item); as ask) {
+    </ng-template>
+
+    <ng-template #composer>
+      @if (reads(); as read) {
+        <cmn-list-section heading="basket reads" class="mb-cmn-2 block" card>
+          <cmn-list-item-row [label]="read.text" [sublabel]="read.detail" data-testid="reading" />
+        </cmn-list-section>
+      }
+      @if (suggestions().length) {
+        <cmn-list-section heading="On your Shelf" class="mb-cmn-2 block" card>
+          @for (tile of suggestions(); track tile.product.id) {
+            <cmn-list-item-row
+              [label]="tile.product.name"
+              [sublabel]="alsoCalled(tile.product)"
+              [action]="true"
+              (activated)="addSuggestion(tile.product)"
+            >
+              <bk-list-photo [name]="tile.product.name" [src]="tile.imageUrl" avatar />
+            </cmn-list-item-row>
+          }
+        </cmn-list-section>
+      }
+      @if (offerGuess()) {
+        <cmn-list-section heading="Guess" class="mb-cmn-2 block" card>
+          <cmn-list-item-row
+            label="Nothing on your Shelf matches"
+            sublabel="Guess searches the shops' catalogue"
+            data-testid="offer-guess"
+          >
+            <cmn-button
+              [loading]="store.adding()"
+              (clicked)="addAndGuess()"
+              actions
+              variant="secondary"
+              icon="Sparkles"
+              >Add and guess</cmn-button
+            >
+          </cmn-list-item-row>
+        </cmn-list-section>
+      }
+      <form [formGroup]="form" (ngSubmit)="add()" class="flex items-center gap-cmn-2">
+        <cmn-input
+          formControlName="text"
+          class="min-w-0 flex-1"
+          aria-label="Add an item"
+          placeholder="Add an item"
+          enterkeyhint="done"
+          autocomplete="off"
+        />
+        <cmn-button [loading]="store.adding()" type="submit" variant="primary" icon="Plus"
+          >Add</cmn-button
+        >
+      </form>
+    </ng-template>
+
+    <ng-template #line let-row>
+      <bk-list-line
+        [row]="row"
+        [selected]="selectedId() === row.item.id"
+        [dimmed]="row.item.checked || row.item.unavailable"
+        [badge]="shop(row.item)"
+        [guessable]="guessOn() && !row.item.productId && !row.item.checked && !question(row.item)"
+        (guess)="guess(row.item)"
+        (ticked)="toggle(row.item, $event)"
+        (opened)="open(row.item)"
+        (more)="more(row.item)"
+      />
+      @if (question(row.item); as ask) {
         <cmn-list-item-row [label]="'Is this ' + ask.name + '?'" data-testid="is-this">
           <cmn-button
-            [aria-label]="'Yes, ' + item.text + ' is ' + ask.name"
-            (clicked)="yes(item, ask)"
+            [aria-label]="'Yes, ' + row.item.text + ' is ' + ask.name"
+            (clicked)="yes(row.item, ask)"
             actions
             variant="secondary"
             icon="Check"
             >Yes</cmn-button
           >
           <cmn-button
-            [aria-label]="'No, keep ' + item.text + ' as typed'"
-            (clicked)="no(item, ask)"
+            [aria-label]="'No, keep ' + row.item.text + ' as typed'"
+            (clicked)="no(row.item, ask)"
             actions
             variant="ghost"
             >No</cmn-button
@@ -356,7 +583,86 @@ export class ListPage implements OnInit {
   private readonly toast = inject(ToastService);
   private readonly api = inject(ListApi);
 
+  private readonly router = inject(Router);
+  private readonly plan = inject(PlanStore);
+  private readonly history = inject(HistoryStore);
+  private readonly view = inject(ListViewSettings);
+  private readonly wakeLock = inject(WakeLockService);
+  private readonly cards = inject(CardsApi);
+  private readonly breakpoints = inject(BreakpointObserver);
+
+  private readonly plans = computed(
+    () => new Map(this.plan.items().map(item => [item.id, item] as const))
+  );
+
+  /** The rows the arrow keys move through, top to bottom as drawn. */
+  private readonly navigable = computed(() => [
+    ...this.groups().flatMap(group => group.rows),
+    ...this.unavailableRows(),
+    ...this.doneRows(),
+  ]);
+
   protected readonly store = inject(ListStore);
+
+  /** From the medium width the shell leaves the phone layout: the composer moves above the rows and shop mode is not offered. */
+  protected readonly wide = toSignal(
+    this.breakpoints.observe(CMN_MEDIA_MEDIUM).pipe(map(state => state.matches)),
+    {initialValue: this.breakpoints.isMatched(CMN_MEDIA_MEDIUM)}
+  );
+
+  protected readonly shopping = signal(false);
+  protected readonly cardLoading = signal(false);
+  protected readonly detailOpen = signal(false);
+  protected readonly selectedId = signal<string | null>(null);
+
+  protected readonly groups = computed(() =>
+    listGroups(this.store.available(), this.plans(), this.view.grouping(), this.view.prices())
+  );
+  protected readonly unavailableRows = computed(() => this.rowsOf(this.store.unavailable()));
+  protected readonly doneRows = computed(() => this.rowsOf(this.store.done()));
+
+  protected readonly lead = computed(() => listLead(this.store.available(), this.plans()));
+  protected readonly totalLine = computed(() => totalText(this.lead()));
+  protected readonly cheaperLine = computed(() => cheaperText(this.lead()));
+  protected readonly agedLine = computed(() => agedText(this.lead()));
+  protected readonly mainShopName = computed(() => shopName(activeRegion().mainShop));
+  protected readonly cardName = computed(() => `${this.mainShopName()} card`);
+  protected readonly progress = computed(() => {
+    const total = this.store.done().length + this.store.available().length;
+    return total ? Math.round((this.store.done().length / total) * PERCENT) : 0;
+  });
+
+  protected readonly selected = computed(
+    () => this.navigable().find(row => row.item.id === this.selectedId()) ?? null
+  );
+
+  /** Typed lines that ask "Is this …?", counted for the pane that shows nothing chosen. */
+  protected readonly questionCount = computed(
+    () => this.store.available().filter(item => this.question(item)).length
+  );
+
+  /** The newest trip in History: a row that opens it. */
+  protected readonly lastTrip = computed(() => {
+    const trip = this.history.trips()[0];
+    if (!trip) {
+      return null;
+    }
+    const day = new Date(trip.closedAt).toLocaleDateString(culture(), {
+      day: 'numeric',
+      month: 'short',
+      timeZone: activeRegion().timeZone || undefined,
+    });
+    const count = trip.items.length;
+    return {
+      label: day,
+      detail: [
+        count === 1 ? '1 item' : `${count} items`,
+        trip.total === null ? null : money(trip.total),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    };
+  });
 
   /**
    * What is usually bought and not already waiting on the list, as one-tap adds: the recent-items suggestions of AnyList and
@@ -454,21 +760,40 @@ export class ListPage implements OnInit {
     return detail ? {text: read.text, detail} : null;
   });
 
+  constructor() {
+    // Prices follow the lines: the plan is read again when a line is added, removed or ticked.
+    effect(() => {
+      this.store
+        .items()
+        .map(item => `${item.id}:${item.checked}:${item.productId}`)
+        .join();
+      untracked(() => void this.plan.load(true));
+    });
+    // Closing the pane or drawer clears the choice.
+    effect(() => {
+      if (!this.detailOpen()) {
+        this.selectedId.set(null);
+      }
+    });
+    this.destroyRef.onDestroy(() => void this.wakeLock.release());
+  }
+
   /** Pull to refresh on this tab root: the shell's pull gesture calls it and waits for the promise. */
   protected readonly reload = async (): Promise<void> => {
     await Promise.all([this.store.load(), this.habits.load()]);
   };
 
   public ngOnInit(): void {
+    void this.history.load();
+    void this.api.guessAvailable().then(
+      on => this.guessOn.set(on),
+      () => this.guessOn.set(false)
+    );
     void this.store.load();
     if (this.prices.status() !== 'ready') {
       void this.prices.load(true);
     }
     void this.habits.load();
-    void this.api.guessAvailable().then(
-      on => this.guessOn.set(on),
-      () => this.guessOn.set(false)
-    );
     interval(REFRESH_MS)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
@@ -492,6 +817,66 @@ export class ListPage implements OnInit {
           void this.habits.load();
         }
       });
+  }
+
+  private rowsOf(items: readonly ListItem[]): ListRow[] {
+    return listGroups(items, this.plans(), 'added', this.view.prices()).flatMap(g => g.rows);
+  }
+
+  protected open(item: ListItem): void {
+    this.selectedId.set(item.id);
+    this.detailOpen.set(true);
+  }
+
+  /** ArrowDown and ArrowUp move the chosen line one row; with none chosen, the first row is chosen. */
+  protected step(direction: 1 | -1): void {
+    const rows = this.navigable();
+    if (!rows.length) {
+      return;
+    }
+    const at = rows.findIndex(row => row.item.id === this.selectedId());
+    const next = at < 0 ? 0 : Math.min(rows.length - 1, Math.max(0, at + direction));
+    this.open(rows[next].item);
+  }
+
+  protected seePlan(): void {
+    void this.router.navigate(['/plan']);
+  }
+
+  protected openHistory(): void {
+    void this.router.navigate(['/history']);
+  }
+
+  protected viewOptions(): void {
+    this.drawer.open(ListViewSheetComponent, {title: 'View', mode: 'sheet'});
+  }
+
+  protected startShopping(): void {
+    this.detailOpen.set(false);
+    this.shopping.set(true);
+    void this.wakeLock.hold();
+  }
+
+  protected stopShopping(): void {
+    this.shopping.set(false);
+    void this.wakeLock.release();
+  }
+
+  /** Opens the main shop's loyalty card as a code for the till; says so when there is none. */
+  protected async showCard(): Promise<void> {
+    this.cardLoading.set(true);
+    try {
+      const card = await this.cards.get(activeRegion().mainShop);
+      if (card.number === null) {
+        this.toast.error(`The ${card.name} card cannot be read. Add it again under Cards.`);
+        return;
+      }
+      openTill(this.dialog, {...card, number: card.number});
+    } catch {
+      this.toast.error(`No ${this.mainShopName()} card yet. Add it under Cards.`);
+    } finally {
+      this.cardLoading.set(false);
+    }
   }
 
   protected async add(): Promise<void> {
@@ -679,6 +1064,8 @@ export class ListPage implements OnInit {
     if (confirmed) {
       if (await this.store.closeTrip()) {
         void this.habits.load();
+        void this.history.load();
+        this.stopShopping();
       }
     }
   }
