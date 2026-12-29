@@ -7,8 +7,9 @@ name: Release Please
 # the release and publishes the GitHub release. Deploys are not release-gated: every merge to main
 # still deploys (deploy.yml).
 #
-# Off until the release bot app is installed on this repo and RELEASE_APP_ID (variable) and
-# RELEASE_APP_PRIVATE_KEY (secret) are set; until then the job is skipped, not failed.
+# Skipped while the RELEASE_APP_ID variable is unset. Once it is set, the job fails unless the release bot
+# app is installed on this repository and RELEASE_APP_PRIVATE_KEY is an Actions secret: a push or a
+# schedule never reads the Dependabot secret of the same name.
 
 on:
   push:
