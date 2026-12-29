@@ -919,8 +919,6 @@ export async function signedIn(page: Page): Promise<void> {
   await page.route('**/api/household-settings', r =>
     r.fulfill({
       json: {
-        region: 'ie',
-        regionName: 'Ireland',
         packs: [
           {id: 'en', name: 'English', enabled: true},
           {id: 'uk', name: 'Ukrainian', enabled: false},

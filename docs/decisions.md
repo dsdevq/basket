@@ -3072,7 +3072,7 @@ and message (a paste box) were not chosen and are not built.
   (unit and count words) and `uk` (Ukrainian, the first language pack).
 - **Packs are on by a household setting.** One row in the new table `household_setting` (migration `20261228211821_HouseholdSetting`,
   additive) holds the enabled pack ids; a household that never chose has the packs whose `pack.json` says `"default": true` (`en`). `GET` and `PUT /api/household-settings` read and
-  set them; the owner only, as with the rest of the Workspace settings. The response also names the region, read from the `Household:Region` configuration until the region setting exists. Settings, under More, lists the region and
+  set them; the owner only, as with the rest of the Workspace settings. The region is not in this response: Settings reads it from the region plugin (`GET /api/region`). Settings, under More, lists the region and
   the packs with a tick each.
 - **The API runs with ICU, not invariant globalization.** `string.Normalize` returns its input unchanged under invariant mode, so
   accented and full-width forms would not fold in the deployed app while the tests (which run with ICU) passed. The image installs

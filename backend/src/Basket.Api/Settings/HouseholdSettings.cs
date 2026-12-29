@@ -7,8 +7,8 @@ namespace Basket.Api.Settings;
 
 public sealed record PackResponse(string Id, string Name, bool Enabled);
 
-/// <summary>The household settings: the region (from configuration until the region setting lands) and every language pack shipped, on or off.</summary>
-public sealed record HouseholdSettingsResponse(string Region, string RegionName, IReadOnlyList<PackResponse> Packs);
+/// <summary>The household settings: every language pack shipped, on or off. The region is the region plugin's, read from <c>GET /api/region</c>.</summary>
+public sealed record HouseholdSettingsResponse(IReadOnlyList<PackResponse> Packs);
 
 public sealed record UpdateHouseholdSettingsRequest(IReadOnlyList<string>? Packs);
 
@@ -30,17 +30,16 @@ public static class HouseholdSettings
         return ids.Select(LanguagePacks.Find).OfType<LanguagePack>().ToList();
     }
 
-    private static async Task<HouseholdSettingsResponse> ReadAsync(AppDbContext db, IConfiguration config, CancellationToken ct)
+    private static async Task<HouseholdSettingsResponse> ReadAsync(AppDbContext db, CancellationToken ct)
     {
         var on = (await EnabledPacksAsync(db, ct)).Select(p => p.Id).ToHashSet();
         var packs = LanguagePacks.All.OrderBy(p => p.Name, StringComparer.Ordinal).Select(p => new PackResponse(p.Id, p.Name, on.Contains(p.Id))).ToList();
-        // The region is configuration until the region setting replaces it; the core holds no country.
-        return new HouseholdSettingsResponse(config["Household:Region:Id"] ?? string.Empty, config["Household:Region:Name"] ?? string.Empty, packs);
+        return new HouseholdSettingsResponse(packs);
     }
 
-    private static async Task<IResult> Get(AppDbContext db, IConfiguration config, CancellationToken ct) => Results.Ok(await ReadAsync(db, config, ct));
+    private static async Task<IResult> Get(AppDbContext db, CancellationToken ct) => Results.Ok(await ReadAsync(db, ct));
 
-    private static async Task<IResult> Put(UpdateHouseholdSettingsRequest request, AppDbContext db, IConfiguration config, TimeProvider clock, CancellationToken ct)
+    private static async Task<IResult> Put(UpdateHouseholdSettingsRequest request, AppDbContext db, TimeProvider clock, CancellationToken ct)
     {
         if (request.Packs is null)
         {
@@ -73,6 +72,6 @@ public static class HouseholdSettings
             }
         }
 
-        return Results.Ok(await ReadAsync(db, config, ct));
+        return Results.Ok(await ReadAsync(db, ct));
     }
 }

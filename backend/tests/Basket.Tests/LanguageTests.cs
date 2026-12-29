@@ -217,7 +217,6 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
         var put = await ReadAsync(await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "en", "uk" } }));
         var unknown = await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "xx" } });
 
-        before.GetProperty("region").GetString().Should().Be("ie");
         before.GetProperty("packs").EnumerateArray().Where(p => p.GetProperty("enabled").GetBoolean()).Select(p => p.GetProperty("id").GetString())
             .Should().Equal("en");
         put.GetProperty("packs").EnumerateArray().Where(p => p.GetProperty("enabled").GetBoolean()).Select(p => p.GetProperty("id").GetString())

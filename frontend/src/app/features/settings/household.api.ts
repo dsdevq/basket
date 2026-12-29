@@ -9,8 +9,6 @@ export interface LanguagePack {
 }
 
 export interface HouseholdSettings {
-  readonly region: string;
-  readonly regionName: string;
   readonly packs: readonly LanguagePack[];
 }
 

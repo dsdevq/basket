@@ -6,8 +6,6 @@ import {HouseholdSectionComponent} from './household.section';
 
 /** Settings under More lists the region and the language packs, and turning one on is one tap. */
 const SETTINGS: HouseholdSettings = {
-  region: 'ie',
-  regionName: 'Ireland',
   packs: [
     {id: 'en', name: 'English', enabled: true},
     {id: 'uk', name: 'Ukrainian', enabled: false},
