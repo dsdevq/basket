@@ -108,21 +108,23 @@ import type {ListRow} from './list-view';
         }
       </button>
       @if (!shopping()) {
-        @if (guessable()) {
+        <span class="ml-cmn-6 flex shrink-0 items-center">
+          @if (guessable()) {
+            <cmn-button
+              [aria-label]="'Guess the product for ' + row().item.text"
+              (clicked)="guess.emit()"
+              variant="ghost"
+              icon="Sparkles"
+              >Guess</cmn-button
+            >
+          }
           <cmn-button
-            [aria-label]="'Guess the product for ' + row().item.text"
-            (clicked)="guess.emit()"
+            [aria-label]="'More for ' + row().item.text"
+            (clicked)="more.emit()"
             variant="ghost"
-            icon="Sparkles"
-            >Guess</cmn-button
-          >
-        }
-        <cmn-button
-          [aria-label]="'More for ' + row().item.text"
-          (clicked)="more.emit()"
-          variant="ghost"
-          icon="Ellipsis"
-        />
+            icon="Ellipsis"
+          />
+        </span>
       }
     </div>
   `,
