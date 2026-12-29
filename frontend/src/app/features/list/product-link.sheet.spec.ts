@@ -22,6 +22,8 @@ const LINE: ListItem = {
   boughtStore: null,
   quantity: null,
   note: null,
+  unavailable: false,
+  unavailableStore: null,
 };
 
 const EGGS: Product = {id: 'p1', name: 'Free Range Eggs', stores: []};

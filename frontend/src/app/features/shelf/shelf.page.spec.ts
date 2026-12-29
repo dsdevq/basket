@@ -68,6 +68,8 @@ function line(id: string, productId: string, store: StoreId | null): ListItem {
     boughtStore: null,
     quantity: null,
     note: null,
+    unavailable: false,
+    unavailableStore: null,
   };
 }
 

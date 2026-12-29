@@ -222,6 +222,34 @@ public sealed class LidlReceiptTests
     }
 
     [Fact]
+    public async Task The_lines_marked_unavailable_on_folded_trips_move_to_the_receipt_trip_and_a_miss_with_no_shop_was_at_lidl()
+    {
+        await using var factory = new BasketFactory();
+        var owner = await ConnectedOwnerAsync(factory);
+        await factory.WithDb(async db =>
+        {
+            var morning = Guid.NewGuid();
+            var evening = Guid.NewGuid();
+            db.Trips.Add(new Trip { Id = morning, ClosedAt = Monday.AddHours(-4) });
+            db.Trips.Add(new Trip { Id = evening, ClosedAt = Monday.AddHours(-1) });
+            db.TripItems.Add(new TripItem { Id = Guid.NewGuid(), TripId = morning, Text = "Eggs", CheckedAt = Monday.AddHours(-4) });
+            db.UnavailableItems.Add(new UnavailableItem { Id = Guid.NewGuid(), TripId = morning, Text = "Oat milk", MarkedAt = Monday.AddHours(-4) });
+            db.UnavailableItems.Add(new UnavailableItem { Id = Guid.NewGuid(), TripId = evening, Text = "Basmati rice", Store = Store.Aldi, MarkedAt = Monday.AddHours(-1) });
+            db.TripItems.Add(new TripItem { Id = Guid.NewGuid(), TripId = evening, Text = "Whole milk 2L", CheckedAt = Monday.AddHours(-1) });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        factory.Receipts.Add(Receipt("R-1", Monday, 3.78m, Line("Whole milk 2L", 1.29m), Line("Brown bread", 2.49m)));
+
+        (await PullAsync(factory)).Receipts.Should().Be(1);
+
+        var trip = (await TripsAsync(owner)).GetProperty("trips").EnumerateArray().Should().ContainSingle().Subject;
+        trip.GetProperty("source").GetString().Should().Be("lidl_plus");
+        trip.GetProperty("unavailable").EnumerateArray().Select(u => (u.GetProperty("text").GetString(), u.GetProperty("store").GetString()))
+            .Should().Equal(("Oat milk", "lidl"), ("Basmati rice", "aldi"));
+    }
+
+    [Fact]
     public async Task Trips_with_no_shop_recorded_do_not_crowd_older_ticks_out_of_the_walk_order_window()
     {
         await using var factory = new BasketFactory();

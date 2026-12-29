@@ -2,6 +2,7 @@ import {signal} from '@angular/core';
 import {TestBed} from '@angular/core/testing';
 import {CMN_DRAWER_DATA, CmnDrawerRef} from '@lifekit-hq/ui';
 
+import {IRELAND} from '../../core/region/region.fixture';
 import type {StoreId} from '../prices/prices.model';
 import {ItemActionsSheetComponent} from './item-actions.sheet';
 import type {ListItem} from './list.model';
@@ -24,6 +25,8 @@ function item(over: Partial<ListItem> = {}): ListItem {
     boughtStore: null,
     quantity: null,
     note: null,
+    unavailable: false,
+    unavailableStore: null,
     ...over,
   };
 }
@@ -31,12 +34,16 @@ function item(over: Partial<ListItem> = {}): ListItem {
 async function render(
   line: ListItem,
   setBoughtStore = vi.fn().mockResolvedValue(true),
-  setDetails = vi.fn().mockResolvedValue(true)
+  setDetails = vi.fn().mockResolvedValue(true),
+  setUnavailable = vi.fn().mockResolvedValue(true)
 ) {
   const ref = {close: vi.fn()};
   TestBed.configureTestingModule({
     providers: [
-      {provide: ListStore, useValue: {items: signal([line]), setBoughtStore, setDetails}},
+      {
+        provide: ListStore,
+        useValue: {items: signal([line]), setBoughtStore, setDetails, setUnavailable},
+      },
       {provide: CmnDrawerRef, useValue: ref},
       {provide: CMN_DRAWER_DATA, useValue: {item: line}},
     ],
@@ -52,7 +59,7 @@ async function render(
     await fixture.whenStable();
     fixture.detectChanges();
   };
-  return {ref, host, rows, press, setBoughtStore, setDetails, fixture};
+  return {ref, host, rows, press, setBoughtStore, setDetails, setUnavailable, fixture};
 }
 
 describe('ItemActionsSheetComponent', () => {
@@ -170,6 +177,54 @@ describe('ItemActionsSheetComponent', () => {
     await press(rows()[1]?.querySelector('button') ?? undefined);
 
     expect(ref.close).not.toHaveBeenCalled();
+  });
+
+  // The owner's ask: in the shop, a line that is not on the shelf is marked unavailable instead of deleted.
+  describe('unavailable', () => {
+    const button = (host: HTMLElement, label: string) =>
+      Array.from(host.querySelectorAll('button')).find(b => (b.textContent ?? '').includes(label));
+
+    it('offers Mark unavailable first on a line still to buy, and not on a ticked one', async () => {
+      const open = await render(item());
+      const labels = Array.from(open.host.querySelectorAll('button'))
+        .map(b => (b.textContent ?? '').trim())
+        .filter(Boolean);
+      expect(labels[0]).toBe('Mark unavailable');
+
+      await open.press(button(open.host, 'Mark unavailable'));
+      expect(open.ref.close).toHaveBeenCalledWith('unavailable');
+      TestBed.resetTestingModule();
+
+      const ticked = await render(item({checked: true}));
+      expect(button(ticked.host, 'Mark unavailable')).toBeUndefined();
+    });
+
+    it("lists the region's shops for an unavailable line, marks the one it was not at, and offers Mark available", async () => {
+      const {rows, host, press, ref} = await render(
+        item({unavailable: true, unavailableStore: 'aldi'})
+      );
+      const text = rows().map(row => (row.textContent ?? '').replace(/\s+/g, ' ').trim());
+
+      expect(host.textContent).toContain('Unavailable at');
+      expect(text.map(t => t.replace(' Unavailable here', ''))).toEqual(
+        IRELAND.shops.map(shop => shop.name)
+      );
+      expect(text.filter(t => t.includes('Unavailable here'))).toEqual(['Aldi Unavailable here']);
+      expect(button(host, 'Mark unavailable')).toBeUndefined();
+
+      await press(button(host, 'Mark available'));
+      expect(ref.close).toHaveBeenCalledWith('available');
+    });
+
+    it('changes the shop it was not at and closes once the server took it', async () => {
+      const line = item({unavailable: true, unavailableStore: null});
+      const {rows, press, setUnavailable, ref} = await render(line);
+
+      await press(rows()[0]?.querySelector('button') ?? undefined);
+
+      expect(setUnavailable).toHaveBeenCalledWith(line, true, 'lidl' satisfies StoreId);
+      expect(ref.close).toHaveBeenCalled();
+    });
   });
 
   it('does nothing when the shop on record is chosen again', async () => {

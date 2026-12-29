@@ -25,12 +25,14 @@ export interface ItemActionsData {
   readonly item: ListItem;
 }
 
-export type ItemAction = 'delete' | 'link';
+/** `unavailable` marks the line unavailable on this trip, `available` puts it back with what is to buy. */
+export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available';
 
 /**
  * The bottom sheet behind an item's "more" button. HIG: actions on a thing live in a sheet, not a dialog. For a ticked item it also
  * says where it was bought (recorded at the tick: the shop it was picked from, else the one the plan suggested) and lets the
- * person change it, as a list of the four shops like the compare sheet's.
+ * person change it, as a list of the four shops like the compare sheet's. A line still to buy can be marked unavailable, the
+ * action used in the shop, so it comes first; a line marked unavailable says at which shop the same way and can be put back.
  */
 @Component({
   selector: 'bk-item-actions-sheet',
@@ -53,6 +55,29 @@ export type ItemAction = 'delete' | 'link';
           · ticked by {{ data.item.checkedBy.name }}
         }
       </p>
+      @if (!data.item.checked) {
+        @if (data.item.unavailable) {
+          <cmn-button
+            (clicked)="choose('available')"
+            class="block [&_button]:w-full"
+            variant="secondary"
+            size="lg"
+            icon="Undo2"
+          >
+            Mark available
+          </cmn-button>
+        } @else {
+          <cmn-button
+            (clicked)="choose('unavailable')"
+            class="block [&_button]:w-full"
+            variant="secondary"
+            size="lg"
+            icon="PackageX"
+          >
+            Mark unavailable
+          </cmn-button>
+        }
+      }
       <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-cmn-3">
         <cmn-form-field
           [control]="quantity"
@@ -101,6 +126,21 @@ export type ItemAction = 'delete' | 'link';
             >
               @if (shop.id === current()) {
                 <cmn-tag variant="info" meta>Bought here</cmn-tag>
+              }
+            </cmn-list-item-row>
+          }
+        </cmn-list-section>
+      }
+      @if (data.item.unavailable) {
+        <cmn-list-section heading="Unavailable at" card>
+          @for (shop of shops; track shop.id) {
+            <cmn-list-item-row
+              [label]="shop.name"
+              [action]="!busy()"
+              (activated)="unavailableAt(shop.id)"
+            >
+              @if (shop.id === unavailableShop()) {
+                <cmn-tag variant="warning" meta>Unavailable here</cmn-tag>
               }
             </cmn-list-item-row>
           }
@@ -171,6 +211,11 @@ export class ItemActionsSheetComponent {
     () => this.list.items().find(item => item.id === this.data.item.id)?.boughtStore ?? null
   );
 
+  /** The shop the line is marked unavailable at now, read from the list so a change shows before the sheet closes. */
+  protected readonly unavailableShop = computed(
+    () => this.list.items().find(item => item.id === this.data.item.id)?.unavailableStore ?? null
+  );
+
   constructor() {
     this.quantity.valueChanges
       .pipe(takeUntilDestroyed())
@@ -184,6 +229,18 @@ export class ItemActionsSheetComponent {
     }
     this.busy.set(true);
     const saved = await this.list.setBoughtStore(this.data.item, shop);
+    this.busy.set(false);
+    if (saved) {
+      this.ref.close();
+    }
+  }
+
+  protected async unavailableAt(shop: StoreId): Promise<void> {
+    if (this.busy() || shop === this.unavailableShop()) {
+      return;
+    }
+    this.busy.set(true);
+    const saved = await this.list.setUnavailable(this.data.item, true, shop);
     this.busy.set(false);
     if (saved) {
       this.ref.close();

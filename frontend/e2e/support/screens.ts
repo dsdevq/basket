@@ -1,5 +1,7 @@
 import type {Page} from '@playwright/test';
 
+import {ITEMS, TRIPS} from './list-fixtures';
+
 // The app as the screen specs see it: one API mock per signed-in or guest visitor, and the list of
 // routed pages. The screen check, the baselines and the route scan all read it, so a new page is
 // added here once and every gate covers it.
@@ -9,56 +11,6 @@ export const FROZEN_NOW = new Date('2026-11-06T10:00:00Z');
 
 const OWNER = {authenticated: true, user: {id: 'u1', displayName: 'Anna', role: 'owner'}};
 const GUEST = {authenticated: false, user: null};
-const ITEMS: {
-  text: string;
-  checked: boolean;
-  productId?: string;
-  store?: string;
-  boughtStore?: string;
-}[] = [
-  {text: 'Milk', checked: false},
-  {text: 'Bread', checked: false},
-  {text: 'Apples', checked: false},
-  {text: 'Rice', checked: true, boughtStore: 'lidl'},
-  {text: 'Whole milk 2L', checked: false, productId: 'p1', store: 'aldi'},
-].map((item, i) => ({
-  id: `item-${i}`,
-  ...item,
-  productId: item.productId ?? null,
-  store: item.store ?? null,
-  boughtStore: item.boughtStore ?? null,
-  quantity: null,
-  note: null,
-  imageUrl: null,
-  addedAt: '2026-11-03T09:00:00Z',
-  addedBy: {id: 'u1', name: 'Anna'},
-  checkedAt: null,
-  checkedBy: null,
-}));
-const TRIPS = {
-  trips: [
-    {
-      id: 'trip-2',
-      closedAt: '2026-11-05T12:00:00Z',
-      items: [
-        {text: 'Whole milk 2L', by: 'Anna'},
-        {text: 'Sourdough bread', by: 'Anna'},
-        {text: 'Bananas', by: 'Ben'},
-      ],
-    },
-    {id: 'trip-1', closedAt: '2026-10-29T12:00:00Z', items: [{text: 'Rice', by: 'Ben'}]},
-  ].map(trip => ({
-    ...trip,
-    items: trip.items.map((item, i) => ({
-      id: `${trip.id}-item-${i}`,
-      text: item.text,
-      checkedAt: trip.closedAt,
-      checkedBy: {id: item.by === 'Anna' ? 'u1' : 'u2', name: item.by},
-      productId: item.text === 'Whole milk 2L' ? 'p1' : null,
-    })),
-  })),
-  hasMore: false,
-};
 const HABITS = {
   products: [
     ['p1', 'Whole milk 2L', 4, true],

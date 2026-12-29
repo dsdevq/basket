@@ -36,6 +36,7 @@ const TRIPS: Trip[] = [
         productId: null,
       },
     ],
+    unavailable: [],
   },
   {
     id: 't1',
@@ -45,6 +46,7 @@ const TRIPS: Trip[] = [
     items: [
       {id: 'i3', text: 'Rice', checkedAt: '2026-10-29T11:00:00Z', checkedBy: ANNA, productId: null},
     ],
+    unavailable: [],
   },
 ];
 
@@ -92,6 +94,51 @@ describe('HistoryPage', () => {
     expect(text.indexOf('5 Nov')).toBeLessThan(text.indexOf('29 Oct'));
   });
 
+  // The owner's ask: what was not on the shelf is kept, not lost with a deleted line.
+  it('lists what was marked unavailable after what was bought, with the shop it was not at', async () => {
+    const trip: Trip = {
+      ...TRIPS[0],
+      unavailable: [
+        {
+          id: 'u1',
+          text: 'Oat milk',
+          markedAt: '2026-11-05T11:10:00Z',
+          markedBy: ANNA,
+          store: 'aldi',
+        },
+        {id: 'u2', text: 'Хліб', markedAt: '2026-11-05T11:12:00Z', markedBy: null, store: null},
+      ],
+    };
+    const {host} = await render([trip]);
+
+    const rows = Array.from(host.querySelectorAll('cmn-list-item-row')).map(row =>
+      (row.textContent ?? '').replace(/\s+/g, ' ').trim()
+    );
+    expect(host.textContent).toContain('Thu 5 Nov 2026 · 2 items · 2 unavailable');
+    expect(rows.slice(2)).toEqual(['Oat milk Unavailable at Aldi', 'Хліб Unavailable']);
+  });
+
+  it('names only the unavailable count on a trip that bought nothing, with nothing to put back', async () => {
+    const trip: Trip = {
+      ...TRIPS[1],
+      items: [],
+      unavailable: [
+        {
+          id: 'u1',
+          text: 'Oat milk',
+          markedAt: '2026-10-29T11:00:00Z',
+          markedBy: null,
+          store: 'lidl',
+        },
+      ],
+    };
+    const {host} = await render([trip]);
+
+    expect(host.textContent).toContain('Thu 29 Oct 2026 · 1 unavailable');
+    expect(host.textContent).not.toContain('0 items');
+    expect(host.textContent).not.toContain('Same as last time');
+  });
+
   it('marks a trip made from a Lidl Plus receipt with its total, and leaves the others alone', async () => {
     const receipt: Trip = {
       id: 't3',
@@ -107,6 +154,7 @@ describe('HistoryPage', () => {
           productId: null,
         },
       ],
+      unavailable: [],
     };
     const {host} = await render([receipt, ...TRIPS]);
 

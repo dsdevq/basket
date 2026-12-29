@@ -53,6 +53,10 @@ Another name for a product in the household's own words (`ProductAlias`); a type
 **Trip**:
 A shopping trip. The one with no close time is the open trip, not yet in History; ticking an item records it there with its shop and time, and "Done shopping" closes it into **History**.
 
+**Unavailable item**:
+A **List item** marked unavailable while shopping: not on the shelf at that shop, out of stock or not found (`UnavailableItem`). The line stays on the list, set aside from what is to buy, and the open **Trip** records it with the shop and who marked it; "Done shopping" files it into **History** and the line is to buy again.
+_Avoid_: out of stock (one cause of it), deleted
+
 **History**:
 The closed trips, including those filed from Lidl Plus receipts. A past trip can be reloaded onto the list.
 
@@ -89,6 +93,7 @@ The org's machine identity (`fleet-agent`), whose scope `basket:catalog-add` let
 - A **Loyalty card** belongs to one **Store**, one per shop.
 - The **Fleet** uses scoped machine endpoints (catalog add only, since the PC reader was removed).
 - **Most bought** and **Usually bought** are counted from **History**; nothing is stored for them.
+- Marking a **List item** unavailable records an **Unavailable item** in the open **Trip**; ticking the line or putting it back takes the record out, and deleting the line keeps it.
 
 ## Flagged ambiguities
 - **Store** (code: `Store` enum, `Prices/Store.cs:6`, `Data/ListItem.cs:35`) and **shop** (UI and docs, e.g. `Data/ListItem.cs:7`, `docs/decisions.md:308`) are the same concept.

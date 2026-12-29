@@ -28,6 +28,9 @@ public sealed record SetBoughtAtRequest(string? Store);
 /// <summary>The line's quantity and note, both replaced: null or empty clears one. A quantity of 1 is the same as none.</summary>
 public sealed record SetDetailsRequest(int? Quantity, string? Note);
 
+/// <summary>The shop a line was found unavailable at; null leaves the choice to the server (the shop it was picked from, else the plan's).</summary>
+public sealed record MarkUnavailableRequest(string? Store = null);
+
 public sealed record Person(Guid Id, string Name);
 
 public sealed record ListItemResponse(
@@ -43,7 +46,9 @@ public sealed record ListItemResponse(
     string? ImageUrl,
     string? BoughtStore,
     int? Quantity = null,
-    string? Note = null);
+    string? Note = null,
+    bool Unavailable = false,
+    string? UnavailableStore = null);
 
 public static class ListEndpoints
 {
@@ -59,6 +64,8 @@ public static class ListEndpoints
         list.MapPatch("/items/{id:guid}/bought-at", SetBoughtAt);
         list.MapPatch("/items/{id:guid}/details", SetDetails);
         list.MapPut("/items/{id:guid}/product", LinkProduct);
+        list.MapPut("/items/{id:guid}/unavailable", MarkUnavailable);
+        list.MapDelete("/items/{id:guid}/unavailable", ClearUnavailable);
         list.MapDelete("/items/{id:guid}", DeleteItem);
     }
 
@@ -76,10 +83,13 @@ public static class ListEndpoints
         string? ImageUrl,
         Store? BoughtStore,
         int? Quantity,
-        string? Note);
+        string? Note,
+        bool Unavailable,
+        Store? UnavailableStore);
 
     private static ListItemResponse ToResponse(Row r) =>
-        new(r.Id, r.Text, r.Checked, r.AddedAt, r.AddedBy, r.CheckedAt, r.CheckedBy, r.ProductId, r.Store?.Slug(), r.ImageUrl, r.BoughtStore?.Slug(), r.Quantity, r.Note);
+        new(r.Id, r.Text, r.Checked, r.AddedAt, r.AddedBy, r.CheckedAt, r.CheckedBy, r.ProductId, r.Store?.Slug(), r.ImageUrl, r.BoughtStore?.Slug(), r.Quantity, r.Note,
+            r.Unavailable, r.UnavailableStore?.Slug());
 
     private static IQueryable<Row> Project(AppDbContext db, Guid? id = null) =>
         from i in db.ListItems.AsNoTracking().Where(i => id == null || i.Id == id)
@@ -106,7 +116,9 @@ public static class ListEndpoints
             // Where a ticked line was bought, from its record in the open trip; a closed trip's items point at no line.
             db.TripItems.Where(t => t.ListItemId == i.Id).Select(t => t.BoughtStore).FirstOrDefault(),
             i.Quantity,
-            i.Note);
+            i.Note,
+            db.UnavailableItems.Any(u => u.ListItemId == i.Id),
+            db.UnavailableItems.Where(u => u.ListItemId == i.Id).Select(u => u.Store).FirstOrDefault());
 
     private static async Task<IResult> GetList(AppDbContext db, CancellationToken ct)
     {
@@ -276,6 +288,12 @@ public static class ListEndpoints
             return Results.Json(new { error = "already_on_list", message = "That is already on the list again." }, statusCode: 409);
         }
 
+        if (isChecked)
+        {
+            // Found after all: a ticked line was bought, so it was not unavailable on this trip.
+            await db.UnavailableItems.Where(u => u.ListItemId == id).ExecuteDeleteAsync(ct);
+        }
+
         if (!isChecked)
         {
             await db.TripItems.Where(t => t.ListItemId == id).ExecuteDeleteAsync(ct);
@@ -439,7 +457,94 @@ public static class ListEndpoints
         return Results.Ok(ToResponse(await Project(db, id).SingleAsync(ct)));
     }
 
-    /// <summary>Deleting a ticked line takes its record out of the open trip too: it was never bought.</summary>
+    /// <summary>
+    /// Marks a line unavailable at a shop while shopping, instead of deleting it: the line stays on the list and the open trip records
+    /// the miss, with the shop and who marked it, so "Done shopping" files it into History. The shop is the one sent, else the one the
+    /// line was picked from, else the plan's best; marking a line that is already marked with a shop changes only the shop. A ticked
+    /// line was bought, so it cannot be unavailable (409 <c>ticked</c>).
+    /// </summary>
+    private static async Task<IResult> MarkUnavailable(
+        Guid id,
+        MarkUnavailableRequest? request,
+        ClaimsPrincipal principal,
+        AppDbContext db,
+        TimeProvider clock,
+        CancellationToken ct)
+    {
+        Store? chosen = null;
+        if (request?.Store is not null)
+        {
+            if (!Stores.TryParseListed(request.Store, out var parsed))
+            {
+                return Results.Json(new { error = "store_unknown", message = "basket does not know that shop." }, statusCode: 400);
+            }
+
+            chosen = parsed;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await OpenTrips.LockAsync(db, ct);
+
+        var line = await db.ListItems.AsNoTracking().SingleOrDefaultAsync(i => i.Id == id, ct);
+        if (line is null)
+        {
+            return Results.NotFound();
+        }
+
+        if (line.IsChecked)
+        {
+            return Results.Json(new { error = "ticked", message = "A ticked item was bought. Untick it first." }, statusCode: 409);
+        }
+
+        var marked = await db.UnavailableItems.SingleOrDefaultAsync(u => u.ListItemId == id, ct);
+        if (marked is not null)
+        {
+            // A second phone marking the same line keeps the first record; only a shop the person chose replaces it.
+            if (chosen is not null)
+            {
+                marked.Store = chosen;
+            }
+        }
+        else
+        {
+            var trip = await OpenTrips.GetOrStartAsync(db, ct);
+            db.UnavailableItems.Add(new UnavailableItem
+            {
+                Id = Guid.NewGuid(),
+                TripId = trip.Id,
+                Text = line.Text,
+                ProductId = line.ProductId,
+                Store = chosen ?? await PlanEndpoints.PlannedStoreAsync(db, clock, line, ct),
+                MarkedAt = clock.GetUtcNow(),
+                MarkedByUserId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!),
+                ListItemId = id,
+            });
+        }
+
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(ToResponse(await Project(db, id).SingleAsync(ct)));
+    }
+
+    /// <summary>Puts an unavailable line back with what is still to buy (a mistaken mark): its record leaves the open trip.</summary>
+    private static async Task<IResult> ClearUnavailable(Guid id, AppDbContext db, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await OpenTrips.LockAsync(db, ct);
+        if (!await db.ListItems.AnyAsync(i => i.Id == id, ct))
+        {
+            return Results.NotFound();
+        }
+
+        await db.UnavailableItems.Where(u => u.ListItemId == id).ExecuteDeleteAsync(ct);
+        await transaction.CommitAsync(ct);
+        return Results.Ok(ToResponse(await Project(db, id).SingleAsync(ct)));
+    }
+
+    /// <summary>
+    /// Deleting a ticked line takes its record out of the open trip too: it was never bought. A line marked unavailable keeps its
+    /// record (the foreign key lets go of the line): it was still not on the shelf, wanted or not.
+    /// </summary>
     private static async Task<IResult> DeleteItem(Guid id, AppDbContext db, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);

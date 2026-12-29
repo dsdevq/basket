@@ -3014,3 +3014,41 @@ Ireland's time zone, currency, culture and shops were written into about ten fil
   `region.fixture.ts`), never retyped.
 - **Not done.** Only Ireland exists. Other regions, the promotion wording of other languages and the Lidl Plus language setting
   are added with the region that needs them.
+
+## Mark a line unavailable while shopping (2026-12-28)
+
+Owner's ask: in the shop, a line whose item is not there (out of stock, or not found) could only be deleted, so the household lost
+both the line and the fact that the shop did not have it. It is now marked unavailable instead.
+
+- **Borrowed pattern, named:** the picking apps of grocery delivery services, where an item that is not on the shelf is marked
+  not found and set aside rather than removed from the order. No new gesture: the mark is an action in the item's More sheet.
+- **The line stays; the open trip records the miss.** A new table, `unavailable_item` (text, product, shop, `marked_at`,
+  `marked_by_user_id`, and `list_item_id` while the trip is open), sits beside `trip_item` rather than as a flag on it, so every
+  reader of bought lines (History's items, reload, the habits, the scorecard, walk order, receipt names) is unchanged. The first
+  mark of a trip opens it, as a tick does, under the same advisory lock.
+- **The API.** `PUT /api/list/items/{id}/unavailable` with `{store}` marks a line (404 for an unknown line, 400 `store_unknown`,
+  409 `ticked` for a ticked one); `DELETE` on the same address puts it back. The list response gains `unavailable` and
+  `unavailableStore`; each trip in `GET /api/trips` and the close's answer gains `unavailable` (text, `markedAt`, `markedBy`, `store`).
+- **The shop follows the tick's rule:** the one sent, else the shop the line was picked from, else the plan's best shop, else none.
+  A second mark with no shop (another phone) keeps the one recorded. The sheet of an unavailable line lists the region's shops to
+  change it, as "Bought at" does for a ticked one.
+- **Tick clears, put back clears, delete keeps.** Ticking an unavailable line means it was found after all, so its record goes.
+  "Mark available" is for a mistaken mark and takes the record out too. Deleting the line keeps the record: the shop still did not
+  have it, wanted or not.
+- **Done shopping files the records and keeps the lines.** Closing sets the records' `list_item_id` to null, so the lines are to
+  buy again: the next trip may be another shop or another day. A trip with only unavailable lines closes too; `nothing_ticked` now
+  means nothing ticked and nothing marked. The confirm names both counts.
+- **A Lidl Plus receipt fold** moves the records of a folded tick-off trip with its ticks; a record with no shop becomes Lidl, and
+  records count, as ticks do, when deciding whether a same-day trip was to Lidl.
+- **On the phone.** "Mark unavailable" is the first action in the sheet of a line still to buy, with Undo in a toast, since the row
+  moves out of sight. The list shows an "Unavailable · N" section before Ticked, its rows dimmed with the shop chip, and carries Done
+  shopping when nothing is ticked. History lists the unavailable lines after the bought ones ("Unavailable at Lidl") and counts them
+  in the heading; a trip that bought nothing offers no "Same as last time".
+- **The swipe stays Tick and Delete** ("Swipe actions on list rows" above): the library's row takes one action per edge, and putting
+  the mark there would take Delete off the swipe, which reverses that decision.
+- **Offline.** Marking and putting back are queued with no signal like the other list edits (edit kind `unavailable`).
+- **Migration: additive.** `UnavailableItems` creates the table and its indexes and touches no existing table or row; `Down` drops it.
+- **Not built.** The Plan does not yet avoid a shop where a line was unavailable, and nothing counts how often a product is
+  unavailable where; the records are kept for that.
+- **Screens.** The List and History mocks gain an unavailable line, so the `list` and `history` baselines change; the Linux images
+  are re-rendered by the Update screen baselines workflow on the branch. `e2e/unavailable-flow.spec.ts` covers the flow on a phone.

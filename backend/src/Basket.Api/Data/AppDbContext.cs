@@ -15,6 +15,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<TripItem> TripItems => Set<TripItem>();
 
+    public DbSet<UnavailableItem> UnavailableItems => Set<UnavailableItem>();
+
     public DbSet<Invite> Invites => Set<Invite>();
 
     public DbSet<IngestToken> IngestTokens => Set<IngestToken>();
@@ -107,6 +109,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             item.HasOne<Product>().WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.SetNull);
             item.Property(i => i.BoughtStore).HasConversion<string>().HasMaxLength(16);
             // The list line it records: gone (set null) once the line leaves the list. A line has at most one record in the open trip.
+            item.HasOne<ListItem>().WithMany().HasForeignKey(i => i.ListItemId).OnDelete(DeleteBehavior.SetNull);
+            item.HasIndex(i => i.ListItemId).IsUnique().HasFilter("list_item_id IS NOT NULL");
+        });
+
+        builder.Entity<UnavailableItem>(item =>
+        {
+            item.ToTable("unavailable_item");
+            item.HasKey(i => i.Id);
+            item.Property(i => i.Text).HasMaxLength(ListItem.MaxTextLength).IsRequired();
+            item.HasOne<Trip>().WithMany().HasForeignKey(i => i.TripId).OnDelete(DeleteBehavior.Cascade);
+            item.HasIndex(i => i.TripId);
+            item.HasOne<Product>().WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.SetNull);
+            item.Property(i => i.Store).HasConversion<string>().HasMaxLength(16);
+            item.HasOne<AppUser>().WithMany().HasForeignKey(i => i.MarkedByUserId).OnDelete(DeleteBehavior.SetNull);
+            // A line is marked at most once in the open trip; deleting the line keeps the record (set null), since the miss happened.
             item.HasOne<ListItem>().WithMany().HasForeignKey(i => i.ListItemId).OnDelete(DeleteBehavior.SetNull);
             item.HasIndex(i => i.ListItemId).IsUnique().HasFilter("list_item_id IS NOT NULL");
         });

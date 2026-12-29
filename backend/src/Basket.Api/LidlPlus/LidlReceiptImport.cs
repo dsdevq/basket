@@ -316,8 +316,9 @@ public sealed partial class LidlReceiptImport(
     /// The tick-off trip(s) of the receipt's Dublin day that were to Lidl or to no recorded shop, folded into one that the receipt then
     /// takes over, so the visit is stored once: it keeps its ticks (their order is what walk order learns from) and its lines are now
     /// known to be bought at Lidl. A line whose shop was not recorded becomes Lidl; one the person set to another shop stays, and a
-    /// trip whose lines are all for another shop is a different visit and is left alone. The changes are tracked, so they are saved
-    /// (or dropped) with the receipt. Null trip when no trip was ticked off that day.
+    /// trip whose lines are all for another shop is a different visit and is left alone. The lines marked unavailable on a folded trip
+    /// move with it and are read the same way: one with no shop recorded was not at Lidl, and they count when deciding whether a trip was
+    /// to Lidl. The changes are tracked, so they are saved (or dropped) with the receipt. Null trip when no trip was ticked off that day.
     /// </summary>
     private async Task<(Trip? Trip, List<TripItem> Ticked)> FoldTickOffTripsAsync(LidlReceipt receipt, CancellationToken ct)
     {
@@ -332,7 +333,11 @@ public sealed partial class LidlReceiptImport(
         var candidateIds = candidates.Select(t => t.Id).ToList();
         var lines = (await db.TripItems.Where(i => candidateIds.Contains(i.TripId)).ToListAsync(ct))
             .ToLookup(i => i.TripId);
-        var trips = candidates.Where(t => lines[t.Id].Any(i => i.BoughtStore is null or Store.Lidl)).ToList();
+        var unavailable = (await db.UnavailableItems.Where(u => candidateIds.Contains(u.TripId)).ToListAsync(ct))
+            .ToLookup(u => u.TripId);
+        var trips = candidates
+            .Where(t => lines[t.Id].Any(i => i.BoughtStore is null or Store.Lidl) || unavailable[t.Id].Any(u => u.Store is null or Store.Lidl))
+            .ToList();
         if (trips.Count == 0)
         {
             return (null, []);
@@ -344,6 +349,13 @@ public sealed partial class LidlReceiptImport(
         {
             item.TripId = target.Id;
             item.BoughtStore ??= Store.Lidl;
+        }
+
+        // Moved before the other trips are removed: removing a trip deletes what is still on it.
+        foreach (var missed in trips.SelectMany(t => unavailable[t.Id]))
+        {
+            missed.TripId = target.Id;
+            missed.Store ??= Store.Lidl;
         }
 
         db.ChangeTracker.DetectChanges();
