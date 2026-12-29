@@ -1,9 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
-  <PropertyGroup>
-    <InvariantGlobalization>true</InvariantGlobalization>
-  </PropertyGroup>
-
   <ItemGroup>
     <EmbeddedResource Include="Language\Packs\**\pack.json" LogicalName="Basket.LanguagePacks.%(RecursiveDir)pack.json" />
   </ItemGroup>

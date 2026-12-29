@@ -3074,6 +3074,10 @@ and message (a paste box) were not chosen and are not built.
   additive) holds the enabled pack ids; a household that never chose has the packs whose `pack.json` says `"default": true` (`en`). `GET` and `PUT /api/household-settings` read and
   set them; the owner only, as with the rest of the Workspace settings. The response also names the region, read from the `Household:Region` configuration until the region setting exists. Settings, under More, lists the region and
   the packs with a tick each.
+- **The API runs with ICU, not invariant globalization.** `string.Normalize` returns its input unchanged under invariant mode, so
+  accented and full-width forms would not fold in the deployed app while the tests (which run with ICU) passed. The image installs
+  `icu-libs` and `icu-data-full` and sets `DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false` (the Alpine base sets it true); the project no longer
+  turns invariant mode on. The image grows by the ICU data.
 - **An amount goes to the note, a count to the quantity.** A number then a unit word ("2 kg", "2 кг") is an amount and becomes the
   note; a number then a count word ("2 pcs", "2 шт", "2 пачки") becomes the quantity (1 to 99). A line with nothing taken out stays
   exactly as typed. Words that name nothing of the product go to the note once a product fits.

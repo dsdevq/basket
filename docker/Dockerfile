@@ -3,7 +3,8 @@
 #   1. web:     node builds the Angular app. @lifekit-hq/* come from GitHub Packages, so the build needs the
 #               `npm_token` secret (a token with read:packages); it never lands in a layer.
 #   2. api:     the .NET SDK publishes the API.
-#   3. runtime: ASP.NET on Alpine, non-root, with tzdata for the Europe/Dublin Hangfire schedule.
+#   3. runtime: ASP.NET on Alpine, non-root, with tzdata for the Hangfire schedule's time zone and ICU,
+#               so Unicode normalisation folds accents in the typed-words matcher (invariant globalization would not).
 #
 # Build context: the repository root.
 #   docker build -f docker/Dockerfile --secret id=npm_token,env=NODE_AUTH_TOKEN -t basket .
@@ -31,13 +32,14 @@ RUN dotnet publish backend/src/Basket.Api/Basket.Api.csproj -c Release --no-rest
 
 # --- 3. runtime -----------------------------------------------------------------------------------
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-alpine AS runtime
-RUN apk add --no-cache tzdata \
+RUN apk add --no-cache tzdata icu-libs icu-data-full \
     && mkdir /keys \
     && chown "$APP_UID" /keys
 WORKDIR /app
 COPY --from=api /out ./
 COPY --from=web /web/dist/basket/browser ./wwwroot
 ENV ASPNETCORE_HTTP_PORTS=3310 \
+    DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=false \
     DOTNET_gcServer=0 \
     DataProtection__KeyDirectory=/keys
 USER $APP_UID
