@@ -3,7 +3,7 @@ import {inject, Injectable} from '@angular/core';
 import {firstValueFrom} from 'rxjs';
 
 import type {StoreId} from '../prices/prices.model';
-import type {ListItem, Reading} from './list.model';
+import type {Guess, ListItem, Reading} from './list.model';
 
 /**
  * Edits skip the service worker: with no signal it answers 504 for them, and the list tells "no signal" (status 0, so the
@@ -39,6 +39,17 @@ export class ListApi {
   /** What basket reads in the words being typed; the server applies the household's enabled language packs. */
   public read(text: string): Promise<Reading> {
     return firstValueFrom(this.http.get<Reading>('/api/list/interpret', {params: {text}}));
+  }
+
+  /** Whether this basket has a Guess provider: without one the button is hidden. */
+  public async guessAvailable(): Promise<boolean> {
+    const status = await firstValueFrom(this.http.get<{available: boolean}>('/api/list/guess'));
+    return status.available;
+  }
+
+  /** Asks the provider which catalogue products a typed line means; one request, answered in about ten seconds. */
+  public guess(id: string): Promise<Guess> {
+    return firstValueFrom(this.http.post<Guess>(`/api/list/items/${id}/guess`, {}));
   }
 
   /** "No": these words are not that product, and the List does not ask again. */

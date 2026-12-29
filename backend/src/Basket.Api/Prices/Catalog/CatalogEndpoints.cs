@@ -95,24 +95,7 @@ public static partial class CatalogEndpoints
         }
 
         var take = Math.Clamp(limit ?? MaxResults, 1, MaxResults);
-
-        // Every word is a prefix, all of them must match: "choc milk" finds "Milk Chocolate" and a half-typed word still finds
-        // something. The words are letters and digits only, so nothing here can be query syntax.
-        var tsQuery = string.Join(" & ", tokens.Select(t => t + ":*"));
-        var matches = db.StoreProducts.AsNoTracking()
-            .Where(p => p.DiscontinuedAt == null && p.SearchVector.Matches(EF.Functions.ToTsQuery(TsConfig, tsQuery)));
-        // A search with no shop named still searches only the listed shops: an old Tesco or Dunnes row stays readable by id, never found.
-        matches = shop is { } only
-            ? matches.Where(p => p.Store == only)
-            : matches.Where(p => Stores.Listed.Contains(p.Store));
-
-        // Rank first, then name and id, so equal ranks (the usual case) come back in the same order every time.
-        var found = await matches
-            .OrderByDescending(p => p.SearchVector.Rank(EF.Functions.ToTsQuery(TsConfig, tsQuery)))
-            .ThenBy(p => p.Name)
-            .ThenBy(p => p.Id)
-            .Take(take)
-            .ToListAsync(ct);
+        var found = await FindRowsAsync(db, tokens, shop, take, ct);
 
         var prices = await LatestPricesAsync(db, found.Select(p => p.Id).ToList(), ct);
         var today = RegionRegistry.Active.DayOf(clock.GetUtcNow());
@@ -158,7 +141,35 @@ public static partial class CatalogEndpoints
         return product is null ? Results.NotFound() : Results.Ok(await CatalogEquivalents.BuildAsync(db, product, RegionRegistry.Active.DayOf(clock.GetUtcNow()), ct));
     }
 
+    /// <summary>
+    /// The catalog rows a search finds, best first: what <c>GET /api/catalog/search</c> answers and what Guess's tools read.
+    /// <paramref name="tokens"/> come from <see cref="Words"/>.
+    /// </summary>
+    internal static async Task<List<StoreProduct>> FindRowsAsync(AppDbContext db, IReadOnlyList<string> tokens, Store? shop, int take, CancellationToken ct)
+    {
+        // Every word is a prefix, all of them must match: "choc milk" finds "Milk Chocolate" and a half-typed word still finds
+        // something. The words are letters and digits only, so nothing here can be query syntax.
+        var tsQuery = string.Join(" & ", tokens.Select(t => t + ":*"));
+        var matches = db.StoreProducts.AsNoTracking()
+            .Where(p => p.DiscontinuedAt == null && p.SearchVector.Matches(EF.Functions.ToTsQuery(TsConfig, tsQuery)));
+        // A search with no shop named still searches only the listed shops: an old Tesco or Dunnes row stays readable by id, never found.
+        matches = shop is { } only
+            ? matches.Where(p => p.Store == only)
+            : matches.Where(p => Stores.Listed.Contains(p.Store));
+
+        // Rank first, then name and id, so equal ranks (the usual case) come back in the same order every time.
+        return await matches
+            .OrderByDescending(p => p.SearchVector.Rank(EF.Functions.ToTsQuery(TsConfig, tsQuery)))
+            .ThenBy(p => p.Name)
+            .ThenBy(p => p.Id)
+            .Take(take)
+            .ToListAsync(ct);
+
+    }
+
     /// <summary>The words of a search, lower-cased: runs of letters and digits, at most 8 of them within the length cap.</summary>
+    internal static List<string> Words(string? raw) => Tokens(raw);
+
     private static List<string> Tokens(string? raw)
     {
         var text = raw is null ? string.Empty : raw.Length > MaxQueryLength ? raw[..MaxQueryLength] : raw;

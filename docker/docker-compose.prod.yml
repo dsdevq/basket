@@ -33,6 +33,10 @@ services:
       Auth__Oidc__ClientSecret: "${AUTH_OIDC_CLIENT_SECRET:?set AUTH_OIDC_CLIENT_SECRET in the env file}"
       Auth__Oidc__PublicBaseUrl: "${AUTH_OIDC_PUBLIC_BASE_URL:?set AUTH_OIDC_PUBLIC_BASE_URL in the env file}"
       Auth__Oidc__BackchannelAuthority: "${AUTH_OIDC_BACKCHANNEL_AUTHORITY:-}"
+      # The Guess button (docs/decisions.md "Guess a product for a list line"). Empty key = no Guess button, no call to the model.
+      Anthropic__ApiKey: "${ANTHROPIC_API_KEY:-}"
+      Guess__Model: "${GUESS_MODEL:-claude-opus-5-5}"
+      Guess__DailyCap: "${GUESS_DAILY_CAP:-20}"
       TZ: Europe/Dublin
     volumes:
       - keys:/keys

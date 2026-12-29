@@ -24,6 +24,9 @@
          the test project; the API takes Identity.Core from the ASP.NET Core shared framework instead -->
     <PackageVersion Include="Microsoft.Extensions.Identity.Core" Version="10.0.16" />
 
+    <!-- Claude API: the Guess button's first provider -->
+    <PackageVersion Include="Anthropic" Version="13.25.0" />
+
     <!-- Hangfire -->
     <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />

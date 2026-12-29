@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Basket.Api.Data;
+using Basket.Api.Guess;
 using Basket.Api.Language;
 using Basket.Api.Matching;
 using Basket.Api.Plan;
@@ -62,6 +63,7 @@ public static class ListEndpoints
         var list = api.MapGroup("/list");
         list.MapGet("/", GetList);
         list.MapInterpretEndpoint();
+        list.MapGuessEndpoints();
         list.MapPost("/items", AddItem);
         list.MapPatch("/items/{id:guid}", SetChecked);
         list.MapPatch("/items/{id:guid}/bought-at", SetBoughtAt);

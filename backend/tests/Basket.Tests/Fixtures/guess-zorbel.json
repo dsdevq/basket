@@ -1,0 +1,33 @@
+{
+  "note": "One guess for the invented words 'zorbel juice', in the shape the model answered a tool-use run: a search, a read, then the answer. The ids are the rows GuessTests seeds.",
+  "turns": [
+    {
+      "inputTokens": 812,
+      "outputTokens": 64,
+      "calls": [
+        { "id": "toolu_01", "name": "search", "input": { "query": "zorbel juice" } }
+      ]
+    },
+    {
+      "inputTokens": 1103,
+      "outputTokens": 41,
+      "calls": [
+        { "id": "toolu_02", "name": "read_product", "input": { "id": "11111111-0000-4000-8000-000000000001" } }
+      ]
+    },
+    {
+      "inputTokens": 1290,
+      "outputTokens": 58,
+      "calls": [
+        {
+          "id": "toolu_03",
+          "name": "answer",
+          "input": {
+            "best": "11111111-0000-4000-8000-000000000001",
+            "others": [ "11111111-0000-4000-8000-000000000003", "99999999-0000-4000-8000-000000000009" ]
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -6,6 +6,7 @@ import {
   DestroyRef,
   inject,
   type OnInit,
+  signal,
 } from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
@@ -51,6 +52,7 @@ import {PricesStore} from '../prices/prices.store';
 import {StoreLinkSheetComponent} from '../prices/store-link.sheet';
 import {toCheckRows} from '../prices/to-check';
 import {shelfTiles} from '../shelf/shelf-format';
+import {type GuessData, GuessSheetComponent} from './guess.sheet';
 import {
   type ItemAction,
   type ItemActionsData,
@@ -65,6 +67,9 @@ import {type ProductLinkData, ProductLinkSheetComponent} from './product-link.sh
 
 /** How often the list re-reads while the page is open and visible, so the other person's changes show. */
 const REFRESH_MS = 15_000;
+
+/** Fewest typed letters before the add bar offers Guess. */
+const MIN_GUESS_LENGTH = 2;
 
 /** How many "usually bought" suggestions the basket shows at once. */
 const USUAL_SHOWN = 5;
@@ -236,6 +241,24 @@ const SUGGESTIONS_SHOWN = 4;
             }
           </cmn-list-section>
         }
+        @if (offerGuess()) {
+          <cmn-list-section heading="Guess" class="mb-cmn-2 block" card>
+            <cmn-list-item-row
+              label="Nothing on your Shelf matches"
+              sublabel="Guess searches the shops' catalogue"
+              data-testid="offer-guess"
+            >
+              <cmn-button
+                [loading]="store.adding()"
+                (clicked)="addAndGuess()"
+                actions
+                variant="secondary"
+                icon="Sparkles"
+                >Add and guess</cmn-button
+              >
+            </cmn-list-item-row>
+          </cmn-list-section>
+        }
         <form [formGroup]="form" (ngSubmit)="add()" class="flex items-center gap-cmn-2">
           <cmn-input
             formControlName="text"
@@ -283,6 +306,16 @@ const SUGGESTIONS_SHOWN = 4;
           avatar
         />
         <bk-list-photo [name]="item.text" [src]="item.imageUrl" avatar />
+        @if (guessOn() && !item.productId && !item.checked && !question(item)) {
+          <cmn-button
+            [aria-label]="'Guess the product for ' + item.text"
+            (clicked)="guess(item)"
+            actions
+            variant="ghost"
+            icon="Sparkles"
+            >Guess</cmn-button
+          >
+        }
         <cmn-button
           [aria-label]="'More for ' + item.text"
           (clicked)="more(item)"
@@ -359,6 +392,9 @@ export class ListPage implements OnInit {
 
   protected readonly typed = toSignal(this.text.valueChanges, {initialValue: ''});
 
+  /** Whether this basket has a Guess provider; without a key the button is nowhere. */
+  protected readonly guessOn = signal(false);
+
   /** What the server reads in the words being typed, once typing pauses; null when nothing is typed or it could not be read. */
   protected readonly reading = toSignal(
     this.text.valueChanges.pipe(
@@ -386,6 +422,18 @@ export class ListPage implements OnInit {
       ...products.filter(product => !read.has(product.id) && productMatches(product, query)),
     ];
     return shelfTiles(matching, 'all').slice(0, SUGGESTIONS_SHOWN);
+  });
+
+  /** Typing something that reads as no Shelf product: Guess is offered beside Add, which would only keep the words as typed. */
+  protected readonly offerGuess = computed(() => {
+    const read = this.reading();
+    return (
+      this.guessOn() &&
+      this.typed().trim().length >= MIN_GUESS_LENGTH &&
+      read !== null &&
+      !read.matches.length &&
+      !this.suggestions().length
+    );
   });
 
   /**
@@ -417,6 +465,10 @@ export class ListPage implements OnInit {
       void this.prices.load(true);
     }
     void this.habits.load();
+    void this.api.guessAvailable().then(
+      on => this.guessOn.set(on),
+      () => this.guessOn.set(false)
+    );
     interval(REFRESH_MS)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => {
@@ -452,6 +504,31 @@ export class ListPage implements OnInit {
       this.text.reset('');
       this.offerUndo(before);
     }
+  }
+
+  /** Adds the typed words as a line and, if the server did not already know them, asks Guess about it. */
+  protected async addAndGuess(): Promise<void> {
+    const value = this.text.value.trim();
+    if (!value) {
+      return;
+    }
+    const before = new Set(this.store.items().map(item => item.id));
+    if (await this.store.add(value)) {
+      this.text.reset('');
+      const line = this.store.items().find(item => !before.has(item.id));
+      if (line && !line.productId) {
+        this.guess(line);
+      }
+    }
+  }
+
+  /** Opens Guess for a typed line: it asks the server at once and shows the products it found. */
+  protected guess(item: ListItem): void {
+    this.drawer.open<boolean, GuessData>(GuessSheetComponent, {
+      title: `Guess “${item.text}”`,
+      data: {item},
+      mode: 'sheet',
+    });
   }
 
   /** "Also called …" under a suggestion that matched on another name of the product, so it is clear why it is listed. */
@@ -626,7 +703,7 @@ export class ListPage implements OnInit {
     const ask = this.question(item);
     const ref = this.drawer.open<ItemAction, ItemActionsData>(ItemActionsSheetComponent, {
       title: item.text,
-      data: {item, question: ask?.name ?? null},
+      data: {item, question: ask?.name ?? null, guess: this.guessOn()},
       mode: 'sheet',
     });
     const action = await firstValueFrom(ref.afterClosed(), {defaultValue: undefined});
@@ -634,6 +711,8 @@ export class ListPage implements OnInit {
       this.remove(item);
     } else if (action === 'link') {
       this.link(item);
+    } else if (action === 'guess') {
+      this.guess(item);
     } else if (action === 'unavailable') {
       void this.markUnavailable(item);
     } else if (action === 'available') {

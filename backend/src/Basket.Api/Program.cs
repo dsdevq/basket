@@ -1,6 +1,7 @@
 using Basket.Api.Auth;
 using Basket.Api.Cards;
 using Basket.Api.Data;
+using Basket.Api.Guess;
 using Basket.Api.Infrastructure;
 using Basket.Api.LidlPlus;
 using Basket.Api.Lists;
@@ -120,6 +121,7 @@ builder.Services.AddScoped<CatalogIngest>();
 builder.Services.AddScoped<LidlCatalogSweep>();
 builder.Services.AddScoped<LidlCatalogJob>();
 builder.Services.AddScoped<ServerCandidates>();
+builder.Services.AddGuess(builder.Configuration);
 builder.Services.AddBasketAuth(builder.Configuration);
 builder.Services.Configure<SecurityOptions>(builder.Configuration.GetSection(SecurityOptions.Section));
 builder.Services.AddHostedService<FirstRunSetup>();

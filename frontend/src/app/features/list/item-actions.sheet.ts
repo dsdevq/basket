@@ -25,10 +25,12 @@ export interface ItemActionsData {
   readonly item: ListItem;
   /** The product the line probably is, when it has one to ask about: the sheet repeats the line's "Is this …?" with Yes and No. */
   readonly question?: string | null;
+  /** Guess is set up on this basket: an unlinked line offers it. */
+  readonly guess?: boolean;
 }
 
 /** `unavailable` marks the line unavailable on this trip, `available` puts it back with what is to buy. */
-export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available' | 'yes' | 'no';
+export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available' | 'yes' | 'no' | 'guess';
 
 /**
  * The bottom sheet behind an item's "more" button. HIG: actions on a thing live in a sheet, not a dialog. For a ticked item it also
@@ -155,6 +157,17 @@ export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available' | 'yes'
             </cmn-list-item-row>
           }
         </cmn-list-section>
+      }
+      @if (!data.item.productId && data.guess && !data.item.checked) {
+        <cmn-button
+          (clicked)="choose('guess')"
+          class="block [&_button]:w-full"
+          variant="secondary"
+          size="lg"
+          icon="Sparkles"
+        >
+          Guess the product
+        </cmn-button>
       }
       @if (!data.item.productId) {
         <cmn-button
