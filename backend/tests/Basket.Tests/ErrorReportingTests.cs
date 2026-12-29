@@ -16,29 +16,42 @@ namespace Basket.Tests;
 /// The plan's acceptance for the backend: a deliberate exception, unhandled in a request or logged at Error, reaches the
 /// tracker as one event with the deployed release and no personal data. The tracker is a stand-in transport.
 /// </summary>
-public class ErrorReportingTests : IAsyncLifetime
+public class ErrorReportingTests(ErrorReportingTests.ReportingHost host) : IClassFixture<ErrorReportingTests.ReportingHost>
 {
     private const string Release = "795ae0ad6384e753a17a24894b19272f0de6cb3e";
 
-    private readonly CapturingTransport _transport = new();
-    private ReportingFactory? _factory;
+    private readonly CapturingTransport _transport = host.Transport;
+    private readonly ReportingFactory _factory = host.Factory;
 
-    public Task InitializeAsync()
+    /// <summary>
+    /// One host for the class: the SDK's hub is process-wide, and a second host starting after the first one closed it
+    /// does not get a working hub back, so every test shares the one that was started once.
+    /// </summary>
+    public sealed class ReportingHost : IAsyncLifetime
     {
-        _factory = new ReportingFactory(_transport);
-        return Task.CompletedTask;
-    }
+        public CapturingTransport Transport { get; } = new();
 
-    public async Task DisposeAsync()
-    {
-        await _factory!.DisposeAsync();
-        SentrySdk.Close();
+        public ReportingFactory Factory { get; private set; } = null!;
+
+        public Task InitializeAsync()
+        {
+            Factory = new ReportingFactory(Transport);
+            Factory.CreateClient();
+            return Task.CompletedTask;
+        }
+
+        public async Task DisposeAsync()
+        {
+            await Factory.DisposeAsync();
+            SentrySdk.Close();
+        }
     }
 
     [Fact]
     public async Task An_unhandled_exception_in_a_request_is_one_event_without_the_caller_s_details()
     {
-        var client = _factory!.NewBrowser();
+        _transport.Clear();
+        var client = _factory.NewBrowser();
         client.DefaultRequestHeaders.Add("Authorization", "Bearer abc.def.ghi");
 
         // The in-memory server hands the exception to the caller where a real host would answer 500.
@@ -56,8 +69,7 @@ public class ErrorReportingTests : IAsyncLifetime
     [Fact]
     public async Task An_error_level_log_line_is_one_event_and_a_warning_is_none()
     {
-        // The SDK starts with the server, which a request (or this client) starts; the host's services alone do not.
-        _factory!.CreateClient();
+        _transport.Clear();
         var log = _factory.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Basket.Tests");
 
         log.LogWarning("retrying the Lidl Plus refresh");
@@ -73,7 +85,7 @@ public class ErrorReportingTests : IAsyncLifetime
     [Fact]
     public async Task The_page_is_told_where_to_report_and_may_connect_there()
     {
-        var client = _factory!.NewBrowser();
+        var client = _factory.NewBrowser();
 
         var response = await client.GetAsync("/api/errors/reporter");
 
@@ -85,9 +97,14 @@ public class ErrorReportingTests : IAsyncLifetime
 
     private sealed class DeliberateTestException(string message) : Exception(message);
 
-    private sealed class CapturingTransport : ITransport
+    public sealed class CapturingTransport : ITransport
     {
         private readonly List<string> _events = [];
+
+        public void Clear()
+        {
+            lock (_events) { _events.Clear(); }
+        }
 
         public IReadOnlyList<string> Events
         {
@@ -110,7 +127,7 @@ public class ErrorReportingTests : IAsyncLifetime
         }
     }
 
-    private sealed class ReportingFactory(ITransport transport) : BasketFactory
+    public sealed class ReportingFactory(ITransport transport) : BasketFactory
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
