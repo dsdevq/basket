@@ -42,7 +42,7 @@ import {
   switchMap,
 } from 'rxjs';
 
-import {activeRegion, culture, shopName} from '../../core/region/region';
+import {activeRegion, shopName} from '../../core/region/region';
 import {ComposerBarComponent} from '../../core/shell/composer-bar.component';
 import {CardsApi} from '../cards/cards.api';
 import {openTill} from '../cards/till.dialog';
@@ -54,7 +54,6 @@ import {
   type MatchSheetData,
   type MatchSheetResult,
 } from '../prices/match.sheet';
-import {money} from '../prices/price-format';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 import type {AliasProposal} from '../prices/prices.model';
 import {PricesStore} from '../prices/prices.store';
@@ -73,7 +72,15 @@ import type {ListItem, Reading} from './list.model';
 import {ListStore} from './list.store';
 import {ListLineComponent} from './list-line.component';
 import {ListPhotoComponent} from './list-photo.component';
-import {agedText, cheaperText, listGroups, listLead, type ListRow, totalText} from './list-view';
+import {
+  agedText,
+  cheaperText,
+  listGroups,
+  listLead,
+  type ListRow,
+  totalText,
+  tripRow,
+} from './list-view';
 import {ListViewSettings} from './list-view.settings';
 import {ListViewSheetComponent} from './list-view.sheet';
 import {type ProductLinkData, ProductLinkSheetComponent} from './product-link.sheet';
@@ -642,27 +649,7 @@ export class ListPage implements OnInit {
   );
 
   /** The newest trip in History: a row that opens it. */
-  protected readonly lastTrip = computed(() => {
-    const trip = this.history.trips()[0];
-    if (!trip) {
-      return null;
-    }
-    const day = new Date(trip.closedAt).toLocaleDateString(culture(), {
-      day: 'numeric',
-      month: 'short',
-      timeZone: activeRegion().timeZone || undefined,
-    });
-    const count = trip.items.length;
-    return {
-      label: day,
-      detail: [
-        count === 1 ? '1 item' : `${count} items`,
-        trip.total === null ? null : money(trip.total),
-      ]
-        .filter(Boolean)
-        .join(' · '),
-    };
-  });
+  protected readonly lastTrip = computed(() => tripRow(this.history.trips()[0]));
 
   /**
    * What is usually bought and not already waiting on the list, as one-tap adds: the recent-items suggestions of AnyList and

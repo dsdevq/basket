@@ -1,4 +1,5 @@
-import {activeRegion, shopName} from '../../core/region/region';
+import {activeRegion, culture, shopName} from '../../core/region/region';
+import type {Trip} from '../history/history.model';
 import type {PlanItem, PlanStorePrice} from '../plan/plan.model';
 import {money, shortDate} from '../prices/price-format';
 import type {ListItem} from './list.model';
@@ -196,4 +197,25 @@ export function cheaperText(lead: ListLead): string | null {
 /** "Prices from 5 Nov": the age of the oldest price counted. */
 export function agedText(lead: ListLead): string | null {
   return lead.oldest ? `Prices from ${shortDate(lead.oldest)}` : null;
+}
+
+/** The last-trip row: the day it was filed in the region's zone, and how many items and what it came to. Null when there is no trip. */
+export function tripRow(trip: Trip | undefined): {label: string; detail: string} | null {
+  if (!trip) {
+    return null;
+  }
+  const count = trip.items.length;
+  return {
+    label: new Date(trip.closedAt).toLocaleDateString(culture(), {
+      day: 'numeric',
+      month: 'short',
+      timeZone: activeRegion().timeZone || undefined,
+    }),
+    detail: [
+      count === 1 ? '1 item' : `${count} items`,
+      trip.total === null ? null : money(trip.total),
+    ]
+      .filter(Boolean)
+      .join(' · '),
+  };
 }
