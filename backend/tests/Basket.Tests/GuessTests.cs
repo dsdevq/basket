@@ -147,7 +147,7 @@ public sealed class GuessTests : IClassFixture<GuessFactory>
 
         var call = await _factory.WithDb(db => db.GuessCalls.SingleAsync());
         (call.InputTokens, call.OutputTokens, call.Model).Should().Be((812 + 1103 + 1290, 64 + 41 + 58, "recorded-model"));
-        _factory.Logs.Lines.Should().Contain(l => l.Contains("Guess used 3205 input and 163 output tokens"));
+        _factory.Usage.Lines.Should().Contain("Guess used 3205 input and 163 output tokens on recorded-model");
     }
 
     [Fact]

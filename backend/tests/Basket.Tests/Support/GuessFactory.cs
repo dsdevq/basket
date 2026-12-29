@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 
 namespace Basket.Tests.Support;
 
@@ -10,6 +11,9 @@ namespace Basket.Tests.Support;
 public class GuessFactoryBase : BasketFactory
 {
     public RecordedGuessModel Model { get; } = new("guess-zorbel.json");
+
+    /// <summary>The usage log of this host only: the shared log capture can miss a line when parallel hosts swap Serilog's logger.</summary>
+    public UsageLog Usage { get; } = new();
 
     public virtual int DailyCap => 20;
 
@@ -22,8 +26,23 @@ public class GuessFactoryBase : BasketFactory
         {
             services.RemoveAll<IGuessModel>();
             services.AddSingleton<IGuessModel>(Model);
+            services.AddSingleton<ILogger<GuessUsage>>(Usage);
         });
     }
 }
 
 public sealed class GuessFactory : GuessFactoryBase;
+
+public sealed class UsageLog : ILogger<GuessUsage>
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<string> _lines = new();
+
+    public IReadOnlyCollection<string> Lines => _lines.ToArray();
+
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
+        _lines.Enqueue(formatter(state, exception));
+}
