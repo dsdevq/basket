@@ -4,7 +4,6 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using Sentry;
 using Sentry.AspNetCore;
 using Sentry.Extensibility;
@@ -70,10 +69,11 @@ public class ErrorReportingTests(ErrorReportingTests.ReportingHost host) : IClas
     public async Task An_error_level_log_line_is_one_event_and_a_warning_is_none()
     {
         _transport.Clear();
-        var log = _factory.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Basket.Tests");
+        // This host's own Serilog logger: ILoggerFactory writes to Serilog's static logger, which belongs to whichever test host was built last.
+        var log = _factory.Services.GetRequiredService<Serilog.ILogger>();
 
-        log.LogWarning("retrying the Lidl Plus refresh");
-        log.LogError(new InvalidOperationException("refresh refused"), "Lidl Plus refresh failed for jane.doe@example.com with token=" + SecretShapes.Hex);
+        log.Warning("retrying the Lidl Plus refresh");
+        log.Error(new InvalidOperationException("refresh refused"), "Lidl Plus refresh failed for {Who} with {Credential}", "jane.doe@example.com", "token=" + SecretShapes.Hex);
         await SentrySdk.FlushAsync(TimeSpan.FromSeconds(30));
 
         var single = Assert.Single(_transport.Events);
