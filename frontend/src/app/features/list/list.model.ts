@@ -35,6 +35,27 @@ export interface ListItem {
   readonly unavailable: boolean;
   /** The shop it was not available at: the pick, else the plan's shop, until the person changes it. Null when none was known. */
   readonly unavailableStore: StoreId | null;
+  /** The product this typed line probably is, which the List asks "Is this …?" about; null once linked, turned down or when none fits. */
+  readonly suggestion?: Suggestion | null;
+}
+
+export interface Suggestion {
+  readonly productId: string;
+  readonly name: string;
+  /** The words the matcher read, without an amount or count: the ones Yes saves as a name and No turns down. */
+  readonly words: string;
+}
+
+/** What basket reads in typed words: the item's words, a count as the quantity, an amount (and leftover words) as the note, and the Shelf products that fit. */
+export interface Reading {
+  readonly text: string;
+  readonly quantity: number | null;
+  readonly note: string | null;
+  readonly matches: readonly {
+    readonly productId: string;
+    readonly name: string;
+    readonly kind: 'known' | 'likely' | 'possible';
+  }[];
 }
 
 /** The most packs of one line, as the server accepts. */

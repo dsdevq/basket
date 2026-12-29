@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Basket.Api.Data;
+using Basket.Api.Language;
 using Basket.Api.Matching;
 using Basket.Api.Plan;
 using Basket.Api.Prices;
@@ -48,7 +49,8 @@ public sealed record ListItemResponse(
     int? Quantity = null,
     string? Note = null,
     bool Unavailable = false,
-    string? UnavailableStore = null);
+    string? UnavailableStore = null,
+    Suggestion? Suggestion = null);
 
 public static class ListEndpoints
 {
@@ -59,6 +61,7 @@ public static class ListEndpoints
     {
         var list = api.MapGroup("/list");
         list.MapGet("/", GetList);
+        list.MapInterpretEndpoint();
         list.MapPost("/items", AddItem);
         list.MapPatch("/items/{id:guid}", SetChecked);
         list.MapPatch("/items/{id:guid}/bought-at", SetBoughtAt);
@@ -123,6 +126,8 @@ public static class ListEndpoints
     private static async Task<IResult> GetList(AppDbContext db, CancellationToken ct)
     {
         var all = (await Project(db).ToListAsync(ct)).Select(ToResponse).ToList();
+        var suggestions = await ListWords.SuggestAsync(db, all, ct);
+        all = all.Select(i => suggestions.TryGetValue(i.Id, out var s) ? i with { Suggestion = s } : i).ToList();
         // To buy first, oldest on top; ticked ones after, latest tick first.
         var items = all.Where(i => !i.Checked).OrderBy(i => i.AddedAt)
             .Concat(all.Where(i => i.Checked).OrderByDescending(i => i.CheckedAt));
@@ -137,6 +142,9 @@ public static class ListEndpoints
         CancellationToken ct)
     {
         string? text;
+        int? quantity = null;
+        string? note = null;
+        ListWords.Reader? reader = null;
         Store? shop = null;
         var linkedTo = request.ProductId;
         if (request.ProductId is { } productId)
@@ -189,6 +197,28 @@ public static class ListEndpoints
                     return Results.Ok(open);
                 }
             }
+            else if (text is not null)
+            {
+                // An amount ("2 kg") goes to the note and a count ("2 pcs") to the quantity; a known name still links to its product.
+                reader = await ListWords.LoadAsync(db, ct);
+                var read = reader.Interpret(text);
+                if (UserNames.Clean(read.Text, ListItem.MaxTextLength) is { } kept)
+                {
+                    text = kept;
+                    quantity = read.Quantity;
+                    note = read.Note is { Length: <= ListItem.MaxNoteLength } n ? n : null;
+                }
+
+                if (read.Matches is [{ Kind: MatchKind.Known } known, ..])
+                {
+                    linkedTo = known.ProductId;
+                    var open = await OpenLineAsync(db, known.ProductId, null, ct);
+                    if (open is not null)
+                    {
+                        return Results.Ok(open);
+                    }
+                }
+            }
         }
 
         if (text is null)
@@ -209,6 +239,8 @@ public static class ListEndpoints
             AddedByUserId = Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!),
             ProductId = linkedTo,
             Store = shop,
+            Quantity = quantity,
+            Note = note,
         };
         db.ListItems.Add(item);
         try
@@ -228,6 +260,11 @@ public static class ListEndpoints
         }
 
         var created = ToResponse(await Project(db, item.Id).SingleAsync(ct));
+        if (linkedTo is null && reader?.SuggestionFor(item.Text) is { } suggestion)
+        {
+            created = created with { Suggestion = suggestion };
+        }
+
         return Results.Created($"/api/list/items/{item.Id}", created);
     }
 
@@ -368,7 +405,9 @@ public static class ListEndpoints
         }
 
         string? remembered = null;
-        if (request.Remember == true && UserNames.Clean(line.Text, ProductAlias.MaxLength) is { } words && ProductAliases.Normalize(words) != ProductAliases.Normalize(product.Name))
+        // The name saved is the line as the matcher reads it, without an amount or count, so it is the words the question was asked about.
+        var reading = request.Remember == true ? (await ListWords.LoadAsync(db, ct)).Interpret(line.Text).Keyed : null;
+        if (reading is not null && UserNames.Clean(reading, ProductAlias.MaxLength) is { } words && ProductAliases.Normalize(words).Length > 0 && ProductAliases.Fits(ProductAliases.Normalize(words)) && ProductAliases.Normalize(words) != ProductAliases.Normalize(product.Name))
         {
             var known = await ProductAliases.FindAsync(db, words, ct);
             if (known is { } other && other.ProductId != productId)

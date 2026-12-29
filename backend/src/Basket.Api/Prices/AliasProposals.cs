@@ -56,9 +56,9 @@ public static class AliasProposals
                 .ToListAsync(ct))
             .ToLookup(i => i.TripId);
 
-        var taken = (await db.ProductAliases.AsNoTracking().Select(a => a.NormalizedText).ToListAsync(ct)).ToHashSet();
+        var taken = (await db.ProductAliases.AsNoTracking().Select(a => a.NormalizedText).ToListAsync(ct)).Select(ProductAliases.Stored).ToHashSet();
         var rejected = (await db.AliasRejections.AsNoTracking().Select(r => new { r.NormalizedText, r.ProductId }).ToListAsync(ct))
-            .Select(r => (r.NormalizedText, r.ProductId))
+            .Select(r => (ProductAliases.Stored(r.NormalizedText), r.ProductId))
             .ToHashSet();
         var names = await db.Products.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name, ct);
         var full = (await db.ProductAliases.AsNoTracking()
@@ -186,7 +186,14 @@ public static class AliasProposals
         }
 
         var key = ProductAliases.Normalize(words);
-        if (!await db.AliasRejections.AnyAsync(r => r.NormalizedText == key && r.ProductId == productId, ct))
+        if (key.Length == 0 || !ProductAliases.Fits(key))
+        {
+            return Results.Json(new { error = "pair_required", message = "Those words are too long or empty once separated." }, statusCode: 400);
+        }
+
+        var turnedDown = (await db.AliasRejections.AsNoTracking().Where(r => r.ProductId == productId).Select(r => r.NormalizedText).ToListAsync(ct))
+            .Any(stored => ProductAliases.Stored(stored) == key);
+        if (!turnedDown)
         {
             db.AliasRejections.Add(new AliasRejection { Id = Guid.NewGuid(), ProductId = productId, NormalizedText = key, RejectedAt = clock.GetUtcNow() });
             try

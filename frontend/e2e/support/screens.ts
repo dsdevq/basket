@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {ITEMS, TRIPS} from './list-fixtures';
+import {routeListData} from './list-fixtures';
 
 // The app as the screen specs see it: one API mock per signed-in or guest visitor, and the list of
 // routed pages. The screen check, the baselines and the route scan all read it, so a new page is
@@ -897,8 +897,7 @@ export interface Route {
 
 export async function signedIn(page: Page): Promise<void> {
   await page.route('**/api/session', r => r.fulfill({json: OWNER}));
-  await page.route('**/api/list', r => r.fulfill({json: {items: ITEMS}}));
-  await page.route('**/api/trips', r => r.fulfill({json: TRIPS}));
+  await routeListData(page);
   await page.route('**/api/trips/habits', r => r.fulfill({json: HABITS}));
   await page.route('**/api/products', r => r.fulfill({json: PRODUCTS}));
   await page.route('**/api/alias-proposals', r => r.fulfill({json: {proposals: []}}));

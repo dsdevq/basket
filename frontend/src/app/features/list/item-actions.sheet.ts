@@ -23,10 +23,12 @@ const QUANTITY = /^([1-9]\d?)?$/;
 
 export interface ItemActionsData {
   readonly item: ListItem;
+  /** The product the line probably is, when it has one to ask about: the sheet repeats the line's "Is this …?" with Yes and No. */
+  readonly question?: string | null;
 }
 
 /** `unavailable` marks the line unavailable on this trip, `available` puts it back with what is to buy. */
-export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available';
+export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available' | 'yes' | 'no';
 
 /**
  * The bottom sheet behind an item's "more" button. HIG: actions on a thing live in a sheet, not a dialog. For a ticked item it also
@@ -77,6 +79,14 @@ export type ItemAction = 'delete' | 'link' | 'unavailable' | 'available';
             Mark unavailable
           </cmn-button>
         }
+      }
+      @if (data.question; as ask) {
+        <cmn-list-item-row [label]="'Is this ' + ask + '?'" data-testid="sheet-is-this">
+          <cmn-button (clicked)="choose('yes')" actions variant="secondary" icon="Check"
+            >Yes</cmn-button
+          >
+          <cmn-button (clicked)="choose('no')" actions variant="ghost">No</cmn-button>
+        </cmn-list-item-row>
       }
       <form [formGroup]="form" (ngSubmit)="save()" class="flex flex-col gap-cmn-3">
         <cmn-form-field

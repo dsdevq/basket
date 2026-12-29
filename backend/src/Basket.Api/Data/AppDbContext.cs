@@ -51,6 +51,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<UserPreference> UserPreferences => Set<UserPreference>();
 
+    public DbSet<HouseholdSetting> HouseholdSettings => Set<HouseholdSetting>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -171,6 +173,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             alias.HasIndex(a => a.ProductId);
             // The same words never mean two products: a typed line has exactly one product to link to.
             alias.HasIndex(a => a.NormalizedText).IsUnique();
+        });
+
+        builder.Entity<HouseholdSetting>(setting =>
+        {
+            setting.ToTable("household_setting");
+            setting.HasKey(s => s.Id);
+            setting.Property(s => s.Id).ValueGeneratedNever();
+            setting.Property(s => s.Packs).HasMaxLength(200).IsRequired();
         });
 
         builder.Entity<AliasRejection>(rejection =>

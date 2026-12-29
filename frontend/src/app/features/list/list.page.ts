@@ -26,7 +26,16 @@ import {
   TagComponent,
   ToastService,
 } from '@lifekit-hq/ui';
-import {firstValueFrom, fromEvent, interval} from 'rxjs';
+import {
+  catchError,
+  debounceTime,
+  defer,
+  firstValueFrom,
+  fromEvent,
+  interval,
+  of,
+  switchMap,
+} from 'rxjs';
 
 import {shopName} from '../../core/region/region';
 import {ComposerBarComponent} from '../../core/shell/composer-bar.component';
@@ -37,13 +46,19 @@ import {
   type MatchSheetResult,
 } from '../prices/match.sheet';
 import type {Product, ProductStore, StoreId} from '../prices/prices.model';
+import type {AliasProposal} from '../prices/prices.model';
 import {PricesStore} from '../prices/prices.store';
 import {StoreLinkSheetComponent} from '../prices/store-link.sheet';
 import {toCheckRows} from '../prices/to-check';
 import {shelfTiles} from '../shelf/shelf-format';
-import {type ItemAction, ItemActionsSheetComponent} from './item-actions.sheet';
-import {exactAlias, matchedAlias, productMatches} from './link-format';
-import type {ListItem} from './list.model';
+import {
+  type ItemAction,
+  type ItemActionsData,
+  ItemActionsSheetComponent,
+} from './item-actions.sheet';
+import {fold, matchedAlias, productMatches} from './link-format';
+import {ListApi} from './list.api';
+import type {ListItem, Reading} from './list.model';
 import {ListStore} from './list.store';
 import {ListPhotoComponent} from './list-photo.component';
 import {type ProductLinkData, ProductLinkSheetComponent} from './product-link.sheet';
@@ -53,6 +68,18 @@ const REFRESH_MS = 15_000;
 
 /** How many "usually bought" suggestions the basket shows at once. */
 const USUAL_SHOWN = 5;
+
+/** How long typing pauses before the words are read again by the server. */
+const READ_DEBOUNCE_MS = 250;
+
+/** "Is this <product>?": from the server's reading of a typed line, or from a receipt that paired the same words with a product. */
+interface Question {
+  readonly productId: string;
+  readonly name: string;
+  /** The words the answer is about: what the matcher read, or the receipt's. */
+  readonly words: string;
+  readonly proposal: AliasProposal | null;
+}
 
 /** How many Shelf products the composer offers while typing. */
 const SUGGESTIONS_SHOWN = 4;
@@ -190,6 +217,11 @@ const SUGGESTIONS_SHOWN = 4;
         }
       </cmn-async-state>
       <bk-composer-bar>
+        @if (reads(); as read) {
+          <cmn-list-section heading="basket reads" class="mb-cmn-2 block" card>
+            <cmn-list-item-row [label]="read.text" [sublabel]="read.detail" data-testid="reading" />
+          </cmn-list-section>
+        }
         @if (suggestions().length) {
           <cmn-list-section heading="On your Shelf" class="mb-cmn-2 block" card>
             @for (tile of suggestions(); track tile.product.id) {
@@ -259,6 +291,25 @@ const SUGGESTIONS_SHOWN = 4;
           icon="Ellipsis"
         />
       </cmn-list-item-row>
+      @if (question(item); as ask) {
+        <cmn-list-item-row [label]="'Is this ' + ask.name + '?'" data-testid="is-this">
+          <cmn-button
+            [aria-label]="'Yes, ' + item.text + ' is ' + ask.name"
+            (clicked)="yes(item, ask)"
+            actions
+            variant="secondary"
+            icon="Check"
+            >Yes</cmn-button
+          >
+          <cmn-button
+            [aria-label]="'No, keep ' + item.text + ' as typed'"
+            (clicked)="no(item, ask)"
+            actions
+            variant="ghost"
+            >No</cmn-button
+          >
+        </cmn-list-item-row>
+      }
     </ng-template>
   `,
 })
@@ -270,6 +321,7 @@ export class ListPage implements OnInit {
   private readonly habits = inject(HabitsStore);
   private readonly prices = inject(PricesStore);
   private readonly toast = inject(ToastService);
+  private readonly api = inject(ListApi);
 
   protected readonly store = inject(ListStore);
 
@@ -307,16 +359,51 @@ export class ListPage implements OnInit {
 
   protected readonly typed = toSignal(this.text.valueChanges, {initialValue: ''});
 
+  /** What the server reads in the words being typed, once typing pauses; null when nothing is typed or it could not be read. */
+  protected readonly reading = toSignal(
+    this.text.valueChanges.pipe(
+      debounceTime(READ_DEBOUNCE_MS),
+      switchMap(value =>
+        value.trim()
+          ? defer(() => this.api.read(value.trim())).pipe(catchError(() => of(null)))
+          : of(null)
+      )
+    ),
+    {initialValue: null as Reading | null}
+  );
+
   /** Shelf products whose name or other name matches what is typed (Cyrillic or Latin), with their photos, for a one-tap add. */
   protected readonly suggestions = computed(() => {
     const query = this.typed().trim();
     if (!query) {
       return [];
     }
-    return shelfTiles(
-      this.prices.products().filter(product => productMatches(product, query)),
-      'all'
-    ).slice(0, SUGGESTIONS_SHOWN);
+    // The products the server's reading found (through the language packs) come first, then the ones whose names contain the words.
+    const read = new Set(this.reading()?.matches.map(match => match.productId));
+    const products = this.prices.products();
+    const matching = [
+      ...products.filter(product => read.has(product.id)),
+      ...products.filter(product => !read.has(product.id) && productMatches(product, query)),
+    ];
+    return shelfTiles(matching, 'all').slice(0, SUGGESTIONS_SHOWN);
+  });
+
+  /**
+   * The "basket reads" panel: the quantity and note taken out of the words, and the Shelf products that fit. Absent when there is
+   * nothing to say beyond what was typed.
+   */
+  protected readonly reads = computed(() => {
+    const read = this.reading();
+    if (!read || !this.typed().trim()) {
+      return null;
+    }
+    const detail = [
+      read.quantity ? `Quantity ${read.quantity}` : null,
+      read.note ? `Note: ${read.note}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return detail ? {text: read.text, detail} : null;
   });
 
   /** Pull to refresh on this tab root: the shell's pull gesture calls it and waits for the promise. */
@@ -360,13 +447,10 @@ export class ListPage implements OnInit {
     if (!value) {
       return;
     }
-    const known = exactAlias(this.prices.products(), value);
     const before = new Set(this.store.items().map(item => item.id));
     if (await this.store.add(value)) {
       this.text.reset('');
-      if (known) {
-        this.offerUndo(known, before);
-      }
+      this.offerUndo(before);
     }
   }
 
@@ -376,10 +460,22 @@ export class ListPage implements OnInit {
     return name ? `Also called “${name}”` : null;
   }
 
-  /** One tap on a suggestion puts the product on the list as its own line, with its photo. */
+  /**
+   * One tap on a suggestion puts the product on the list as its own line, with its photo, and keeps the quantity and note the
+   * "basket reads" panel showed for the typed words.
+   */
   protected async addSuggestion(product: Product): Promise<void> {
+    const read = this.reads() ? this.reading() : null;
+    const before = new Set(this.store.items().map(item => item.id));
     if (await this.store.addProduct(product.id, null)) {
       this.text.reset('');
+      // A product already waiting answers with its own line; its quantity and note are the household's, not this reading's.
+      const line = this.store
+        .items()
+        .find(item => !before.has(item.id) && item.productId === product.id);
+      if (line && read) {
+        await this.store.setDetails(line, read.quantity, read.note);
+      }
     }
   }
 
@@ -387,15 +483,43 @@ export class ListPage implements OnInit {
    * Words that are exactly a saved alias are linked to the product by the server as the line is added. Say so, with Undo, which takes
    * that new line back. Nothing is offered when the product was already waiting (nothing new was added) or the line was only queued.
    */
-  private offerUndo(product: Product, before: ReadonlySet<string>): void {
-    const line = this.store
-      .items()
-      .find(item => !before.has(item.id) && item.productId === product.id);
-    if (line) {
+  private offerUndo(before: ReadonlySet<string>): void {
+    const line = this.store.items().find(item => !before.has(item.id) && item.productId);
+    const product = line && this.prices.products().find(p => p.id === line.productId);
+    if (line && product) {
       this.toast.info(`Added as ${product.name}`, {
         action: {label: 'Undo', run: () => this.remove(line)},
       });
     }
+  }
+
+  /** The question a typed line asks: the server's reading of its words, else a receipt that paired the same words with a product. */
+  protected question(item: ListItem): Question | null {
+    if (item.checked || item.productId) {
+      return null;
+    }
+    if (item.suggestion) {
+      return {...item.suggestion, proposal: null};
+    }
+    const key = fold(item.text);
+    const proposal = this.prices.proposals().find(p => fold(p.text) === key);
+    return proposal
+      ? {productId: proposal.productId, name: proposal.productName, words: proposal.text, proposal}
+      : null;
+  }
+
+  /** Yes: the line is linked to the product and its words are saved as another name of it. */
+  protected async yes(item: ListItem, ask: Question): Promise<void> {
+    if (await this.store.linkProduct(item, ask.productId, true)) {
+      void this.prices.load(true);
+    }
+  }
+
+  /** No: the line stays as typed and the pair is not asked again. */
+  protected async no(item: ListItem, ask: Question): Promise<void> {
+    await (ask.proposal
+      ? this.prices.rejectProposal(ask.proposal)
+      : this.store.declineSuggestion(item, ask.productId, ask.words));
   }
 
   protected waitingText(count: number): string {
@@ -499,9 +623,10 @@ export class ListPage implements OnInit {
   }
 
   protected async more(item: ListItem): Promise<void> {
-    const ref = this.drawer.open<ItemAction, {item: ListItem}>(ItemActionsSheetComponent, {
+    const ask = this.question(item);
+    const ref = this.drawer.open<ItemAction, ItemActionsData>(ItemActionsSheetComponent, {
       title: item.text,
-      data: {item},
+      data: {item, question: ask?.name ?? null},
       mode: 'sheet',
     });
     const action = await firstValueFrom(ref.afterClosed(), {defaultValue: undefined});
@@ -513,6 +638,10 @@ export class ListPage implements OnInit {
       void this.markUnavailable(item);
     } else if (action === 'available') {
       void this.store.setUnavailable(item, false);
+    } else if (ask && action === 'yes') {
+      await this.yes(item, ask);
+    } else if (ask && action === 'no') {
+      await this.no(item, ask);
     }
   }
 

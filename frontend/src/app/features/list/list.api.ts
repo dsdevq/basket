@@ -3,7 +3,7 @@ import {inject, Injectable} from '@angular/core';
 import {firstValueFrom} from 'rxjs';
 
 import type {StoreId} from '../prices/prices.model';
-import type {ListItem} from './list.model';
+import type {ListItem, Reading} from './list.model';
 
 /**
  * Edits skip the service worker: with no signal it answers 504 for them, and the list tells "no signal" (status 0, so the
@@ -34,6 +34,16 @@ export class ListApi {
     return firstValueFrom(
       this.http.put<ListItem>(`/api/list/items/${id}/product`, {productId, remember})
     );
+  }
+
+  /** What basket reads in the words being typed; the server applies the household's enabled language packs. */
+  public read(text: string): Promise<Reading> {
+    return firstValueFrom(this.http.get<Reading>('/api/list/interpret', {params: {text}}));
+  }
+
+  /** "No": these words are not that product, and the List does not ask again. */
+  public rejectSuggestion(text: string, productId: string): Promise<void> {
+    return firstValueFrom(this.http.post<void>('/api/alias-proposals/reject', {text, productId}));
   }
 
   public setChecked(id: string, checked: boolean): Promise<ListItem> {

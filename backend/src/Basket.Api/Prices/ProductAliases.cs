@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Basket.Api.Data;
+using Basket.Api.Language;
 using Basket.Api.Lists;
 using Basket.Api.Matching;
 using Microsoft.EntityFrameworkCore;
@@ -24,10 +25,19 @@ public static class ProductAliases
         aliases.MapDelete("/{aliasId:guid}", Delete);
     }
 
-    /// <summary>The words folded for comparison: case-insensitive, whitespace collapsed by <see cref="UserNames.Clean"/> first.</summary>
-    public static string Normalize(string cleaned) => cleaned.ToLowerInvariant();
+    /// <summary>The words folded for comparison: letter case, accents, apostrophes, punctuation and Unicode forms do not tell two names apart (<see cref="TextFold.Key"/>).</summary>
+    public static string Normalize(string cleaned) => TextFold.Key(cleaned);
 
-    /// <summary>The alias whose words are exactly <paramref name="text"/> (any letter case), or null. Used to link a typed line.</summary>
+    /// <summary>
+    /// A stored key folded again. A row saved before the key took its present form (lower case only, punctuation kept) still
+    /// compares right this way, and nothing is rewritten, so a revert reads the rows as it always did.
+    /// </summary>
+    public static string Stored(string storedKey) => TextFold.Key(storedKey);
+
+    /// <summary>A key is at most as long as the column that holds it; folding can add a space ("2l" is "2 l"), so a name at the limit may not fit.</summary>
+    public static bool Fits(string key) => key.Length <= ProductAlias.MaxLength;
+
+    /// <summary>The alias whose words are <paramref name="text"/> once folded (any letter case, accent, apostrophe or punctuation, by <see cref="TextFold.Key"/>), or null. Used to link a typed line.</summary>
     public static async Task<ProductAlias?> FindAsync(AppDbContext db, string? text, CancellationToken ct)
     {
         var cleaned = UserNames.Clean(text, ListItem.MaxTextLength);
@@ -37,7 +47,8 @@ public static class ProductAliases
         }
 
         var key = Normalize(cleaned);
-        return await db.ProductAliases.AsNoTracking().SingleOrDefaultAsync(a => a.NormalizedText == key, ct);
+        var all = await db.ProductAliases.AsNoTracking().ToListAsync(ct);
+        return all.FirstOrDefault(a => Stored(a.NormalizedText) == key);
     }
 
     /// <summary>Another name for every product that has one, for the matcher and the shelf: product id to its aliases' texts.</summary>
@@ -104,15 +115,23 @@ public static class ProductAliases
         }
 
         var key = Normalize(cleaned);
+        if (key.Length == 0)
+        {
+            return (null, Results.Json(new { error = "alias_required", message = "Type the other name with letters or digits." }, statusCode: 400));
+        }
+
+        if (!Fits(key))
+        {
+            return (null, Results.Json(new { error = "alias_too_long", message = "That name is too long once its words are separated. Shorten it.", }, statusCode: 400));
+        }
+
         if (key == Normalize(product.Name))
         {
             return (null, Results.Json(new { error = "alias_is_name", message = $"That is already the name of {product.Name}." }, statusCode: 409));
         }
 
-        var taken = await db.ProductAliases.AsNoTracking()
-            .Where(a => a.NormalizedText == key && a.Id != self)
-            .Select(a => new { a.ProductId })
-            .FirstOrDefaultAsync(ct);
+        var taken = (await db.ProductAliases.AsNoTracking().Select(a => new { a.Id, a.ProductId, a.NormalizedText }).ToListAsync(ct))
+            .FirstOrDefault(a => a.Id != self && Stored(a.NormalizedText) == key);
         if (taken is not null)
         {
             var owner = taken.ProductId == product.Id
