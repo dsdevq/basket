@@ -101,14 +101,14 @@ public static class Interpreter
         out List<string> leftover)
     {
         leftover = [];
-        var wholeKey = TextFold.Fold(text);
+        var wholeKey = TextFold.Key(text);
         if (wholeKey.Length == 0)
         {
             return [];
         }
 
         // Only a confirmed name is known: a line typed as a product's own name still asks, since the Shelf may hold two products that read alike.
-        var known = candidates.FirstOrDefault(c => c.Aliases.Any(a => TextFold.Fold(a) == wholeKey));
+        var known = candidates.FirstOrDefault(c => c.Aliases.Any(a => TextFold.Key(a) == wholeKey));
         if (known is not null)
         {
             return [new ProductMatch(known.ProductId, known.Name, MatchKind.Known)];

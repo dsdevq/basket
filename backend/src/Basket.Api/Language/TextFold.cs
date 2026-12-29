@@ -69,6 +69,12 @@ public static class TextFold
     }
 
     /// <summary>
+    /// The one key of a line: its words and numbers, folded and joined by single spaces. A saved name, a turned-down pair and the
+    /// interpreter's reading of a line all compare by it, so "7up" or an emoji before "eggs" is the same key everywhere.
+    /// </summary>
+    public static string Key(string? text) => string.Join(' ', Tokenize(text).Select(t => t.Folded));
+
+    /// <summary>
     /// The words and numbers of a text, in order. A number is digits with one decimal comma or point, and it splits from letters
     /// ("2кг" is "2" and "кг"). Anything else between words is dropped.
     /// </summary>

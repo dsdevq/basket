@@ -25,8 +25,8 @@ public static class ProductAliases
         aliases.MapDelete("/{aliasId:guid}", Delete);
     }
 
-    /// <summary>The words folded for comparison: letter case, accents, apostrophes and Unicode forms do not tell two names apart (<see cref="TextFold.Fold"/>).</summary>
-    public static string Normalize(string cleaned) => TextFold.Fold(cleaned);
+    /// <summary>The words folded for comparison: letter case, accents, apostrophes, punctuation and Unicode forms do not tell two names apart (<see cref="TextFold.Key"/>).</summary>
+    public static string Normalize(string cleaned) => TextFold.Key(cleaned);
 
     /// <summary>The alias whose words are <paramref name="text"/> once folded (any letter case, accent, apostrophe or punctuation), or null. Used to link a typed line.</summary>
     public static async Task<ProductAlias?> FindAsync(AppDbContext db, string? text, CancellationToken ct)

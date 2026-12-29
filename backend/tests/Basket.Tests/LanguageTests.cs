@@ -322,4 +322,61 @@ public sealed class LanguageTests : IClassFixture<BasketFactory>
         read.GetProperty("matches")[0].GetProperty("productId").GetGuid().Should().Be(milk);
         read.GetProperty("matches")[0].GetProperty("kind").GetString().Should().Be("likely");
     }
+
+    [Fact]
+    public void A_line_has_one_key_wherever_it_is_read_with_a_number_beside_letters_or_an_emoji()
+    {
+        var soda = Product("Lemonade 1.5L", "7UP");
+
+        var read = Interpreter.Interpret("7up 2 pcs", [English], [soda]);
+
+        TextFold.Key("7up").Should().Be("7 up");
+        TextFold.Key("🥚 Free-range eggs").Should().Be("free range eggs");
+        read.Matches.Should().ContainSingle().Which.Kind.Should().Be(MatchKind.Known);
+        read.Quantity.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task A_no_on_a_line_with_a_number_beside_letters_sticks_across_loads()
+    {
+        var (owner, _, _) = await SeedAsync("en");
+        var soda = await _factory.WithDb(async db =>
+        {
+            var by = await db.Users.Select(u => u.Id).FirstAsync();
+            var product = new Product { Id = Guid.NewGuid(), Name = "7UP Lemonade", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by };
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+            return product.Id;
+        });
+        await owner.PostAsJsonAsync("/api/list/items", new { text = "7up" });
+        var before = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+
+        await owner.PostAsJsonAsync("/api/alias-proposals/reject", new { text = "7up", productId = soda });
+        var after = (await owner.GetFromJsonAsync<JsonElement>("/api/list")).GetProperty("items")[0].GetProperty("suggestion");
+
+        before.GetProperty("productId").GetGuid().Should().Be(soda);
+        after.ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task Names_and_turned_down_pairs_saved_under_an_older_key_are_folded_again_at_start()
+    {
+        var (_, milk, eggs) = await SeedAsync();
+        await _factory.WithDb(async db =>
+        {
+            var by = await db.Users.Select(u => u.Id).FirstAsync();
+            db.ProductAliases.Add(new ProductAlias { Id = Guid.NewGuid(), ProductId = milk, Text = "Free-range Milk", NormalizedText = "free-range milk", AddedAt = DateTimeOffset.UtcNow, AddedByUserId = by });
+            db.AliasRejections.Add(new AliasRejection { Id = Guid.NewGuid(), ProductId = eggs, NormalizedText = "free-range eggs" });
+            await db.SaveChangesAsync();
+            await Basket.Api.Prices.AliasKeys.RekeyAsync(db, CancellationToken.None);
+            return 0;
+        });
+
+        var keys = await _factory.WithDb(async db => (
+            await db.ProductAliases.Select(a => a.NormalizedText).ToListAsync(),
+            await db.AliasRejections.Select(r => r.NormalizedText).ToListAsync()));
+
+        keys.Item1.Should().Equal("free range milk");
+        keys.Item2.Should().Equal("free range eggs");
+    }
 }
