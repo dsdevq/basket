@@ -61,6 +61,7 @@ services:
       lifekit.contract.metrics: /metrics
       lifekit.contract.ingress: edge
       lifekit.contract.service: basket
+      lifekit.contract.errors: Errors__Dsn
     tmpfs:
       - /tmp:size=16m
     read_only: true
