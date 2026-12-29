@@ -35,9 +35,9 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
 
     <!-- Serilog -->
-    <PackageVersion Include="Serilog.AspNetCore" Version="10.0.0" />
-    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.1" />
-    <PackageVersion Include="Serilog.Formatting.Compact" Version="3.0.0" />
+    <PackageVersion Include="Serilog.AspNetCore" Version="11.0.1" />
+    <PackageVersion Include="Serilog.Sinks.Console" Version="6.1.2" />
+    <PackageVersion Include="Serilog.Formatting.Compact" Version="3.1.0" />
 
     <!-- Error reporting: unhandled exceptions and Error-level logs go to the shared tracker (docs/decisions.md "Error reporting"). -->
     <PackageVersion Include="Sentry.AspNetCore" Version="7.1.1" />
