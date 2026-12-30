@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import {cpSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {createServer, type Server} from 'node:http';
 import type {AddressInfo} from 'node:net';
@@ -10,6 +11,9 @@ import {expect, type Page, test} from '@playwright/test';
 // it runs for real, against a copy of the production build served by a server of its own that answers `/api`, because a
 // page controlled by the worker no longer goes through page.route.
 test.use({serviceWorkers: 'allow'});
+// Each test waits for a real registration and a full install of the shell (`installed`), which a loaded machine
+// stretches past the default 30 s; every wait ends as soon as the worker reports the state it waits for.
+test.describe.configure({timeout: 90_000});
 
 const DIST = join(__dirname, '..', 'dist', 'basket', 'browser');
 const SETTINGS = join(__dirname, '..', '..', 'backend', 'src', 'Basket.Api', 'appsettings.json');
@@ -95,32 +99,81 @@ test.beforeEach(() => {
   apiHits.length = 0;
 });
 
+interface Manifest {
+  timestamp: number;
+  assetGroups: {installMode: string; urls: string[]}[];
+}
+
+/** A release as the worker knows it: its manifest's hash and the shell files it downloads before serving it. */
+interface Release {
+  hash: string;
+  shell: string[];
+}
+
+function manifestFile(): string {
+  return join(root, 'ngsw.json');
+}
+
+/** The worker names a release by the SHA-1 of its manifest's JSON, the hash `/ngsw/state` reports. */
+function release(manifest: Manifest): Release {
+  return {
+    hash: createHash('sha1').update(JSON.stringify(manifest)).digest('hex'),
+    shell: manifest.assetGroups
+      .filter(group => group.installMode === 'prefetch')
+      .flatMap(group => group.urls),
+  };
+}
+
+function served(): {manifest: Manifest; release: Release} {
+  const manifest = JSON.parse(readFileSync(manifestFile(), 'utf8')) as Manifest;
+  return {manifest, release: release(manifest)};
+}
+
+/** Puts a new release on the server, as a deploy does: a new ngsw.json. */
+function publish(manifest: Manifest): Release {
+  writeFileSync(manifestFile(), JSON.stringify(manifest));
+  return release(manifest);
+}
+
 /**
- * Resolves once the worker controls the page and has downloaded the shell. The worker only starts on the first
- * request it sees, so the page is loaded a second time (as a second visit is) before the cache is waited for.
+ * The worker's own account of itself, read from the page: whether it controls the page, the state and latest release
+ * its `/ngsw/state` page reports, and which shell files of that release it has not stored yet.
  */
-async function shellCached(page: Page): Promise<void> {
-  await page.waitForFunction(
-    async () => (await navigator.serviceWorker.getRegistration())?.active?.state === 'activated',
-    undefined,
-    {timeout: 45_000}
-  );
-  await page.reload();
-  await page.waitForFunction(
-    async () => {
-      for (const name of await caches.keys()) {
-        if (
-          name.endsWith(':assets:app:cache') &&
-          (await (await caches.open(name)).match('/index.html'))
-        ) {
-          return true;
+async function workerState(
+  page: Page,
+  shell: string[]
+): Promise<{controlled: boolean; driver: string | null; latest: string | null; missing: string[]}> {
+  return page.evaluate(async files => {
+    const controlled = navigator.serviceWorker.controller !== null;
+    // Only the worker answers /ngsw/state; this server answers an unknown path with the shell.
+    const state = controlled ? await (await fetch('/ngsw/state')).text() : '';
+    const stored = new Set<string>();
+    for (const name of await caches.keys()) {
+      if (/:assets:[^:]+:cache$/.test(name)) {
+        for (const request of await (await caches.open(name)).keys()) {
+          stored.add(new URL(request.url).pathname);
         }
       }
-      return false;
-    },
-    undefined,
-    {timeout: 30_000}
-  );
+    }
+    return {
+      controlled,
+      driver: /^Driver state: (\S+)/m.exec(state)?.[1] ?? null,
+      latest: /^Latest manifest hash: (\S+)/m.exec(state)?.[1] ?? null,
+      missing: files.filter(file => !stored.has(file)),
+    };
+  }, shell);
+}
+
+/**
+ * Resolves once the worker controls the page, is running normally, takes `current` as its latest release and has
+ * stored every shell file of it. `expect.poll` awaits each reading; `page.waitForFunction` takes the Promise an async
+ * predicate returns as truthy and returns at once. Registration waits for the app to settle (up to 30 s,
+ * REGISTRATION_DELAY_MS) and the first install downloads the whole shell, hence the 45 s.
+ */
+async function installed(page: Page, current: Release): Promise<void> {
+  await expect
+    .poll(() => workerState(page, current.shell), {timeout: 45_000})
+    .toEqual({controlled: true, driver: 'NORMAL', latest: current.hash, missing: []});
 }
 
 test('serves the app shell with no network, and never keeps an API answer', async ({
@@ -129,7 +182,7 @@ test('serves the app shell with no network, and never keeps an API answer', asyn
 }) => {
   await page.goto(`${origin}/sign-in`);
   await expect(page.locator('cmn-page')).toBeVisible();
-  await shellCached(page);
+  await installed(page, served().release);
 
   await context.setOffline(true);
   await page.reload();
@@ -153,17 +206,20 @@ test('serves the app shell with no network, and never keeps an API answer', asyn
 });
 
 test('offers the new version once it is downloaded, and runs it on Reload', async ({page}) => {
+  const {manifest, release: current} = served();
   await page.goto(`${origin}/sign-in`);
-  await shellCached(page);
+  await installed(page, current);
 
-  // A release is a new ngsw.json; changing its timestamp changes the manifest hash the worker compares.
-  const manifestFile = join(root, 'ngsw.json');
-  const manifest = JSON.parse(readFileSync(manifestFile, 'utf8')) as {timestamp: number};
-  writeFileSync(manifestFile, JSON.stringify({...manifest, timestamp: manifest.timestamp + 1}));
-
+  // A returning visit: the worker answers this navigation, so the page runs the installed release. The new release goes
+  // on the server only after that; published earlier, the worker's own update checks (on navigation and when idle)
+  // could take it before the page runs the old one, and there would be nothing to offer.
   signedIn = true;
   await page.goto(`${origin}/list`);
   await expect(page.locator('cmn-page').first()).toBeVisible();
+  await installed(page, current);
+
+  // Changing the timestamp changes the manifest hash the worker compares.
+  const next = publish({...manifest, timestamp: manifest.timestamp + 1});
   // The worker also checks on navigation, after an idle delay; coming back to the app is the quicker trigger.
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   const prompt = page.locator('lk-update-prompt');
@@ -175,4 +231,6 @@ test('offers the new version once it is downloaded, and runs it on Reload', asyn
   ]);
   await expect(page.locator('cmn-page').first()).toBeVisible();
   await expect(prompt.getByRole('button', {name: /reload/i})).toHaveCount(0);
+  // The worker gives a new page its latest release, which is now the new one.
+  await installed(page, next);
 });
