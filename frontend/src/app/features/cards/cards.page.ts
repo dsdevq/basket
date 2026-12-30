@@ -1,4 +1,11 @@
-import {ChangeDetectionStrategy, Component, inject, type OnInit, signal} from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  type OnInit,
+  signal,
+} from '@angular/core';
 import {Router} from '@angular/router';
 import {
   CmnDrawerService,
@@ -64,7 +71,14 @@ export class CardsPage implements OnInit {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
 
-  protected readonly rows = signal<readonly Row[]>([]);
+  private readonly cards = signal<readonly CardSummary[] | null>(null);
+  /** Computed from the region's card shops, so the list fills in when the region arrives after the cards. */
+  protected readonly rows = computed<readonly Row[]>(() =>
+    cardChains().map(chain => ({
+      chain,
+      card: this.cards()?.find(card => card.store === chain.store) ?? null,
+    }))
+  );
   protected readonly loading = signal(true);
   protected readonly failed = signal(false);
 
@@ -75,16 +89,10 @@ export class CardsPage implements OnInit {
   /** Also the pull to refresh of this tab root: the shell's pull gesture calls it and waits for the promise. */
   protected readonly load = async (): Promise<void> => {
     try {
-      const cards = await this.api.list();
-      this.rows.set(
-        cardChains().map(chain => ({
-          chain,
-          card: cards.find(card => card.store === chain.store) ?? null,
-        }))
-      );
+      this.cards.set(await this.api.list());
       this.failed.set(false);
     } catch {
-      if (this.rows().length > 0) {
+      if (this.cards() !== null) {
         this.toast.error('Could not refresh your cards. Try again.');
       } else {
         this.failed.set(true);
