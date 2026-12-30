@@ -106,9 +106,12 @@ public static class CrewLinks
     /// <summary>Removes exactly the links one run made that nobody has taken over since, and reopens the proposals they set aside. Returns the links removed.</summary>
     public static async Task<int> UndoAsync(AppDbContext db, Guid runId, CancellationToken ct)
     {
+        // One transaction: a failure between the delete and the reopening would leave proposals hidden with no link to explain it.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var removed = await db.StoreListings.Where(l => l.LinkRunId == runId && l.LinkedByBasketAt != null).ExecuteDeleteAsync(ct);
         Reopen(await db.MatchCandidates.Where(c => c.SettledByRunId == runId && c.Status == CandidateStatus.Settled).ToListAsync(ct));
         await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
         return removed;
     }
 

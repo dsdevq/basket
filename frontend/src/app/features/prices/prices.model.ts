@@ -31,7 +31,7 @@ export interface Listing {
   readonly category?: string | null;
   /** True once the shop's sweeps no longer list the catalog product this page is. */
   readonly discontinued?: boolean;
-  /** True once a person chose this page as the product's equivalent in the shop (a page only suggested is false). */
+  /** True once a person or basket's crew chose this page as the product's equivalent in the shop (a page only suggested is false). */
   readonly confirmed?: boolean;
   /** True when basket's crew linked this page (so `confirmed` is true too): the row says so and offers Unlink, which keeps it from being linked again. */
   readonly linkedByBasket?: boolean;

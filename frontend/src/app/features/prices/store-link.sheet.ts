@@ -52,9 +52,7 @@ export interface StoreLinkData {
         />
       </cmn-form-field>
       @if (data.entry.listing?.title; as title) {
-        <p class="text-cmn-xs text-text-secondary">
-          Now linked to {{ title }}{{ crewLinked ? ' by basket' : '' }}.
-        </p>
+        <p class="text-cmn-xs text-text-secondary">Now linked to {{ title }}.</p>
       }
       @if (crewLinked) {
         <p class="text-cmn-xs text-text-secondary" data-testid="crew-link-note">

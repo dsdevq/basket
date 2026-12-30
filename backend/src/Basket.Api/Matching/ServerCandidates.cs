@@ -182,7 +182,7 @@ public sealed class ServerCandidates(AppDbContext db, TimeProvider clock, ILogge
 
     /// <summary>
     /// What is known of the product: its name, and what its confirmed pages add (the barcode when the product has none, the size when
-    /// its name states none, the category). A page a machine linked and no person confirmed is not evidence of anything.
+    /// its name states none, the category). A page the fleet linked and nobody confirmed (a person or the crew) is not evidence of anything.
     /// </summary>
     internal static ProductFacts FactsOf(Product product, List<StoreListing> listings, Dictionary<Guid, StoreProduct> linked)
     {

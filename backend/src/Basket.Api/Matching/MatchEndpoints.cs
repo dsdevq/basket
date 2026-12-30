@@ -161,7 +161,7 @@ public static class MatchEndpoints
 
     /// <summary>
     /// A person says an open proposal is the product's equivalent in that shop: the shop's listing now points at it and is
-    /// confirmed (the same as pasting the page), and the shop's other open proposals are settled. Rejected rows stay.
+    /// confirmed (the same as pasting the page), and the shop's other proposals, open or set aside by the crew, are deleted. Rejected rows stay.
     /// </summary>
     private static async Task<IResult> Confirm(Guid id, Guid candidateId, AppDbContext db, ServerCandidates candidates, TimeProvider clock, CancellationToken ct)
     {

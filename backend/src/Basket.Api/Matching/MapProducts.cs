@@ -33,7 +33,7 @@ public sealed record MapApplied(string Schema, Guid Run, int Linked, IReadOnlyLi
 
 /// <summary>
 /// The container commands for the crew's mapping (docs/decisions.md "The crew links matches"): <c>map-products export</c> lists every Shelf
-/// product with what a decision needs, <c>map-products apply FILE</c> links the decided pairs as one run, and <c>map-products undo RUN</c>
+/// product with what a decision needs, <c>map-products apply FILE</c> (<c>-</c> reads standard input, the way into the read-only container) links the decided pairs as one run, and <c>map-products undo RUN</c>
 /// takes that run back. Like <c>fleet-queue</c> they run before the web host exists and speak JSON on stdout; export's database
 /// session is read-only. Apply and undo write only through <see cref="CrewLinks"/>.
 /// </summary>
@@ -46,7 +46,7 @@ public static class MapProducts
     /// <summary>Catalogue rows listed per product and shop: enough to choose from, few enough to read 450 products at once.</summary>
     public const int MaxCandidates = 8;
 
-    private const string Usage = "usage: map-products export | map-products apply DECISIONS-FILE | map-products undo RUN-ID";
+    private const string Usage = "usage: map-products export | map-products apply DECISIONS-FILE-OR-DASH | map-products undo RUN-ID";
 
     private static readonly JsonSerializerOptions Json = new()
     {
@@ -54,7 +54,7 @@ public static class MapProducts
         DefaultIgnoreCondition = JsonIgnoreCondition.Never,
     };
 
-    public static async Task<int> RunAsync(string[] args, IConfiguration configuration, TextWriter stdout, TextWriter stderr, CancellationToken ct = default)
+    public static async Task<int> RunAsync(string[] args, IConfiguration configuration, TextWriter stdout, TextWriter stderr, CancellationToken ct = default, TextReader? stdin = null)
     {
         try
         {
@@ -70,7 +70,7 @@ public static class MapProducts
 
                     return 0;
                 case ["apply", var file]:
-                    var decisions = JsonSerializer.Deserialize<MapDecisions>(await File.ReadAllTextAsync(file, ct), Json) ?? throw new ArgumentException("the decisions file is empty");
+                    var decisions = JsonSerializer.Deserialize<MapDecisions>(file == "-" ? await (stdin ?? Console.In).ReadToEndAsync(ct) : await File.ReadAllTextAsync(file, ct), Json) ?? throw new ArgumentException("the decisions file is empty");
                     await using (var scope = Open(connectionString, out var db))
                     {
                         await stdout.WriteLineAsync(JsonSerializer.Serialize(await ApplyAsync(db, decisions, Guid.NewGuid(), DateTimeOffset.UtcNow, ct), Json));
@@ -118,6 +118,8 @@ public static class MapProducts
         var linkedIds = listings.SelectMany(g => g).Where(l => l.ConfirmedAt != null && l.StoreProductId != null).Select(l => l.StoreProductId!.Value).ToList();
         var linked = await db.StoreProducts.AsNoTracking().Where(p => linkedIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
         var rowsByUrl = new Dictionary<(Store, string), Guid>();
+        var rejected = (await db.MatchCandidates.AsNoTracking().Where(c => c.Status == CandidateStatus.Rejected).Select(c => new { c.ProductId, c.Store, c.Url }).ToListAsync(ct))
+            .ToLookup(c => (c.ProductId, c.Store), c => c.Url);
 
         var result = new List<MapProduct>();
         foreach (var product in products.OrderByDescending(p => habits.TryGetValue(p.Id, out var h) ? h.BoughtIn : 0).ThenBy(p => p.Name, StringComparer.Ordinal).ThenBy(p => p.Id))
@@ -140,7 +142,7 @@ public static class MapProducts
                     suggestions.Add(new MapSuggestion(id == Guid.Empty ? null : id, c.Url, c.Title, c.Basis, c.Score));
                 }
 
-                var candidates = listing is null ? await CandidatesAsync(db, store, names, ct) : [];
+                var candidates = listing is null ? await CandidatesAsync(db, store, names, rejected[(product.Id, store)].ToHashSet(StringComparer.Ordinal), ct) : [];
                 shops.Add(new MapShop(store.Slug(), listing?.Url, listing?.LinkedByBasketAt is not null, listing?.ConfirmedAt is not null, suggestions, candidates));
             }
 
@@ -155,7 +157,7 @@ public static class MapProducts
     /// The catalogue rows worth comparing (by barcode, size, and the receipt-name words), the ones the matcher accepts first and best,
     /// then the rest in the full-text rank order, at most <see cref="MaxCandidates"/>.
     /// </summary>
-    private static async Task<IReadOnlyList<MapCatalogueRow>> CandidatesAsync(AppDbContext db, Store store, IReadOnlyList<ProductFacts> names, CancellationToken ct)
+    private static async Task<IReadOnlyList<MapCatalogueRow>> CandidatesAsync(AppDbContext db, Store store, IReadOnlyList<ProductFacts> names, IReadOnlySet<string> rejected, CancellationToken ct)
     {
         var rows = new Dictionary<Guid, StoreProduct>();
         foreach (var name in names)
@@ -171,7 +173,9 @@ public static class MapProducts
             }
         }
 
+        // As the matcher does, leave out a page a person turned down (an Unlinked crew link included), so it takes no slot and is never picked again.
         var scored = rows.Values
+            .Where(row => !Stores.TryNormalizeProductUrl(store, row.Url, out var page) || !rejected.Contains(page.ToString()))
             .Select((row, order) => (Row: row, Order: order, Verdict: CandidateMatcher.EvaluateAny(names, new CandidateFacts(CatalogRows.TitleOf(row), row.Barcode, row.Category, CatalogRows.SizeOf(row)), receiptNames: true)))
             .OrderByDescending(r => r.Verdict?.Score ?? -1).ThenBy(r => r.Order)
             .Take(MaxCandidates)

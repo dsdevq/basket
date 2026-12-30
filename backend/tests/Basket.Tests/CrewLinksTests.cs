@@ -267,7 +267,7 @@ public sealed class CrewLinksTests : IClassFixture<BasketFactory>
     {
         var owner = await CleanAsync();
         var milk = await AddAsync(owner, Milk);
-        var butter = await AddAsync(owner, "Butter 250g");
+        await AddAsync(owner, "Butter 250g");
         var milkRow = await AldiRowAsync("6001", "Fresh whole milk");
         await AldiRowAsync("6002", "Irish butter", "250 g");
         await ProposeAsync(milk, milkRow);
@@ -291,6 +291,40 @@ public sealed class CrewLinksTests : IClassFixture<BasketFactory>
         candidate.Price.Should().Be(1.49m);
         export.Products[1].Shops.Single(s => s.Shop == "aldi").Candidates.Should().ContainSingle(c => c.Name == "Irish butter");
         (await CountsAsync()).Should().Be(before);
-        butter.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task Export_leaves_out_a_page_a_person_turned_down_so_the_crew_never_picks_it_again()
+    {
+        var owner = await CleanAsync();
+        var milk = await AddAsync(owner, Milk);
+        var turnedDown = await AldiRowAsync("7001", "Fresh whole milk");
+        var other = await AldiRowAsync("7002", "Whole milk");
+        await ApplyAsync(Guid.NewGuid(), (milk, "aldi", turnedDown.Id, "sure"));
+        (await owner.DeleteAsync($"/api/products/{milk}/stores/aldi")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        var export = await _factory.WithDb(db => MapProducts.ExportAsync(db, _factory.Clock.GetUtcNow(), CancellationToken.None));
+
+        export.Products.Single().Shops.Single(s => s.Shop == "aldi").Candidates.Select(c => c.Catalogue).Should().Equal(other.Id);
+    }
+
+    [Fact]
+    public async Task Apply_reads_the_decisions_from_standard_input_when_the_file_is_a_dash_and_prints_the_run()
+    {
+        var owner = await CleanAsync();
+        var milk = await AddAsync(owner, Milk);
+        var row = await AldiRowAsync("7101", "Fresh whole milk");
+        var connection = await _factory.WithDb(db => Task.FromResult(db.Database.GetConnectionString()!));
+        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Default"] = connection }).Build();
+        var stdin = new StringReader($$"""{"decisions":[{"product":"{{milk}}","shop":"aldi","catalogue":"{{row.Id}}","confidence":"sure"}]}""");
+        var stdout = new StringWriter();
+
+        var exit = await MapProducts.RunAsync(["apply", "-"], configuration, stdout, new StringWriter(), CancellationToken.None, stdin);
+
+        exit.Should().Be(0);
+        var printed = JsonDocument.Parse(stdout.ToString()).RootElement;
+        printed.GetProperty("linked").GetInt32().Should().Be(1);
+        (await _factory.WithDb(db => db.StoreListings.AsNoTracking().SingleAsync())).LinkRunId.Should().Be(printed.GetProperty("run").GetGuid());
     }
 }

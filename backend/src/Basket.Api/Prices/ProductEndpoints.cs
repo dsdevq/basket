@@ -17,7 +17,7 @@ public sealed record AddProductRequest(string? Name = null, string? Barcode = nu
 public sealed record LinkStoreRequest(string? Url, string? ImageUrl = null);
 
 /// <summary>
-/// <see cref="Confirmed"/>: a person chose this page as the product's equivalent here (see <c>StoreListing.ConfirmedAt</c>).
+/// <see cref="Confirmed"/>: a person or basket's crew chose this page as the product's equivalent here (see <c>StoreListing.ConfirmedAt</c>).
 /// <see cref="Discontinued"/>: the shop's sweeps no longer list the catalog product this page is.
 /// <see cref="LinkedByBasket"/>: basket's crew linked this page (<c>map-products apply</c>) rather than a person; <see cref="Confirmed"/> is true too, and Unlink is offered.
 /// <see cref="CatalogId"/>: the catalog row this page is (<c>GET /api/catalog/{id}</c>), when a sweep has listed it; what the
@@ -395,7 +395,7 @@ public static class ProductEndpoints
         listing.ImageUrl = imageUrl ?? listing.ImageUrl;
         if (byPerson)
         {
-            // A person pasting a page is choosing it: that is a confirmed match, and the shop's open proposals are settled.
+            // A person pasting a page is choosing it: that is a confirmed match, and the shop's proposals (open or set aside by the crew) are deleted.
             listing.ConfirmedAt = clock.GetUtcNow();
             // A person's choice always wins over the crew's: the mark and the run that could undo it go.
             listing.LinkedByBasketAt = null;
