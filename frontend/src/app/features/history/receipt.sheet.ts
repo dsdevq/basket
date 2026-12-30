@@ -13,6 +13,7 @@ import {
 } from '@lifekit-hq/ui';
 
 import {statusOf} from '../../core/http-status';
+import {activeRegion} from '../../core/region/region';
 import {money as formatMoney} from '../prices/price-format';
 import type {Trip} from './history.model';
 import {regionDay} from './history-format';
@@ -187,13 +188,16 @@ function plain(value: number): string {
                   inputmode="decimal"
                   placeholder="Qty"
                 />
-                <cmn-input
-                  [aria-label]="'Price of line ' + (i + 1)"
-                  class="w-28"
-                  formControlName="price"
-                  inputmode="decimal"
-                  placeholder="Price"
-                />
+                <div class="flex w-32 items-center gap-cmn-1" data-testid="price-field">
+                  <span aria-hidden="true" class="text-text-secondary">{{ currency }}</span>
+                  <cmn-input
+                    [aria-label]="'Price of line ' + (i + 1)"
+                    class="min-w-0 flex-1"
+                    formControlName="price"
+                    inputmode="decimal"
+                    placeholder="Price"
+                  />
+                </div>
               </div>
             </div>
           }
@@ -217,6 +221,7 @@ export class ReceiptSheetComponent {
   private readonly api = inject(ReceiptsApi);
   private readonly shrinker = inject(PhotoShrinker);
   private readonly changes = signal(0);
+  protected readonly currency = activeRegion().currencySymbol;
   protected readonly data = inject<ReceiptSheetData>(CMN_DRAWER_DATA);
   protected readonly ref = inject<CmnDrawerRef<Trip>>(CmnDrawerRef);
 

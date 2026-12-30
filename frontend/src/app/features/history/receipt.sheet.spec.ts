@@ -143,6 +143,11 @@ describe('ReceiptSheetComponent', () => {
       'Quantity of line 2',
       'Price of line 2',
     ]);
+    expect(
+      Array.from(host.querySelectorAll('[data-testid="price-field"]')).map(f =>
+        f.textContent?.trim().startsWith('€')
+      )
+    ).toEqual([true, true]);
     expect(host.querySelector('[data-testid="sum"]')?.textContent).toContain(
       'Lines add up to €3.26.'
     );
