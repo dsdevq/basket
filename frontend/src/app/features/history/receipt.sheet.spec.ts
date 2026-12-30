@@ -131,6 +131,18 @@ describe('ReceiptSheetComponent', () => {
       '0.74',
       '1.11',
     ]);
+    expect(
+      Array.from(host.querySelectorAll<HTMLInputElement>('[data-testid="line"] input')).map(input =>
+        input.getAttribute('aria-label')
+      )
+    ).toEqual([
+      'Name of line 1',
+      'Quantity of line 1',
+      'Price of line 1',
+      'Name of line 2',
+      'Quantity of line 2',
+      'Price of line 2',
+    ]);
     expect(host.querySelector('[data-testid="sum"]')?.textContent).toContain(
       'Lines add up to €3.26.'
     );

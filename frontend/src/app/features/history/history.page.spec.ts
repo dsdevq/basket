@@ -292,10 +292,12 @@ describe('HistoryPage', () => {
     });
 
     it('opens the receipt sheet with the readers and only the receipt shops the household has on', async () => {
-      // The region lists only the shops the household has on, so Dunnes, which takes receipts, is left out here as it is in My shops.
+      // Only the shops with the receipts role are offered: Dunnes is on but here has no such role.
       setRegion({
         ...IRELAND,
-        shops: IRELAND.shops.filter(shop => ['lidl', 'tesco', 'polonez'].includes(shop.slug)),
+        shops: IRELAND.shops
+          .filter(shop => ['lidl', 'tesco', 'polonez', 'dunnes'].includes(shop.slug))
+          .map(shop => (shop.slug === 'dunnes' ? {...shop, roles: ['card']} : shop)),
       });
       const {fixture, host, drawer} = await render(TRIPS, false, MODEL_READER);
 

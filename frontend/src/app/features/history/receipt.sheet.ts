@@ -84,7 +84,7 @@ function plain(value: number): string {
           <cmn-select
             [formControl]="shop"
             [options]="shopOptions"
-            ariaLabel="Shop"
+            aria-label="Shop"
             placeholder="Choose a shop"
           />
         </cmn-form-field>
@@ -161,38 +161,40 @@ function plain(value: number): string {
             <cmn-input [formControl]="total" inputmode="decimal" placeholder="0.00" />
           </cmn-form-field>
         </div>
-        <div class="text-cmn-xs text-text-secondary flex gap-cmn-2 pr-cmn-10" aria-hidden="true">
-          <span class="min-w-0 flex-1">Name</span>
-          <span class="w-16">Qty</span>
-          <span class="w-20">Price</span>
-        </div>
-        <div class="flex flex-col gap-cmn-3" data-testid="lines">
+        <div class="flex flex-col gap-cmn-4" data-testid="lines">
           @for (line of lines.controls; track line; let i = $index) {
-            <div [formGroup]="line" class="flex items-center gap-cmn-2" data-testid="line">
-              <cmn-input
-                [ariaLabel]="'Name of line ' + (i + 1)"
-                class="min-w-0 flex-1"
-                formControlName="name"
-                autocomplete="off"
-              />
-              <cmn-input
-                [ariaLabel]="'Quantity of line ' + (i + 1)"
-                class="w-16"
-                formControlName="quantity"
-                inputmode="decimal"
-              />
-              <cmn-input
-                [ariaLabel]="'Price of line ' + (i + 1)"
-                class="w-20"
-                formControlName="price"
-                inputmode="decimal"
-              />
-              <cmn-button
-                [aria-label]="'Remove ' + (line.controls.name.value || 'line')"
-                (clicked)="remove(i)"
-                variant="ghost"
-                icon="Trash2"
-              />
+            <div [formGroup]="line" class="flex flex-col gap-cmn-2" data-testid="line">
+              <div class="flex items-center gap-cmn-2">
+                <cmn-input
+                  [aria-label]="'Name of line ' + (i + 1)"
+                  class="min-w-0 flex-1"
+                  formControlName="name"
+                  autocomplete="off"
+                  placeholder="Name"
+                />
+                <cmn-button
+                  [aria-label]="'Remove ' + (line.controls.name.value || 'line')"
+                  (clicked)="remove(i)"
+                  variant="ghost"
+                  icon="Trash2"
+                />
+              </div>
+              <div class="flex gap-cmn-2">
+                <cmn-input
+                  [aria-label]="'Quantity of line ' + (i + 1)"
+                  class="w-24"
+                  formControlName="quantity"
+                  inputmode="decimal"
+                  placeholder="Qty"
+                />
+                <cmn-input
+                  [aria-label]="'Price of line ' + (i + 1)"
+                  class="w-28"
+                  formControlName="price"
+                  inputmode="decimal"
+                  placeholder="Price"
+                />
+              </div>
             </div>
           }
         </div>

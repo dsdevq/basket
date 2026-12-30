@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Basket.Api.Data;
+using Basket.Api.Language;
 using Basket.Api.Lists;
 using Basket.Api.Prices;
 using Basket.Api.Settings;
@@ -126,7 +127,7 @@ public static class ReceiptEndpoints
             await db.SaveChangesAsync(ct);
         }
 
-        var noise = ReceiptScrub.NoisePhrases(await HouseholdSettings.EnabledPacksAsync(db, ct), RegionRegistry.Active.Shops);
+        var noise = ReceiptScrub.NoisePhrases(LanguagePacks.All, RegionRegistry.Active.Shops);
         var lines = reading.Lines
             .Select(l => (Name: ReceiptScrub.ReadName(l.Name, noise), l.Quantity, l.Price))
             .Where(l => l.Name is not null)

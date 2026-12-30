@@ -54,7 +54,7 @@ A page basket's crew linked as a product's **Equivalent** (`map-products apply`)
 Another name for a product in the household's own words (`ProductAlias`); a typed list line that matches an alias links to the product.
 
 **Language pack**:
-A plug-in folder of public grocery words, unit and count words and inflection endings for one language (`Language/Packs`); a household turns packs on in Settings, and the core names none of them.
+A plug-in folder of public grocery words, unit and count words, inflection endings and receipt noise phrases for one language (`Language/Packs`); a household turns packs on in Settings, and the core names none of them.
 
 **Trip**:
 A shopping trip. The one with no close time is the open trip, not yet in History; ticking an item records it there with its shop and time, and "Done shopping" closes it into **History**.

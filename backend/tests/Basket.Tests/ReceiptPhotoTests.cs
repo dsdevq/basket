@@ -146,6 +146,24 @@ public sealed class ReceiptPhotoTests : IClassFixture<ReceiptFactory>, IClassFix
     }
 
     [Fact]
+    public async Task A_household_with_only_the_Ukrainian_pack_on_still_loses_the_cashier_line_of_an_English_receipt()
+    {
+        var (owner, _) = await _factory.OwnerAsync();
+        await SeedShelfAsync(_factory);
+        (await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "uk" } })).EnsureSuccessStatusCode();
+        try
+        {
+            var body = await (await ReadAsync(owner, "tesco")).Content.ReadAsStringAsync();
+
+            body.Should().NotContain("O'BRIEN");
+        }
+        finally
+        {
+            (await owner.PutAsJsonAsync("/api/household-settings", new { packs = new[] { "en" } })).EnsureSuccessStatusCode();
+        }
+    }
+
+    [Fact]
     public async Task Saving_files_a_closed_trip_for_the_shop_and_day_with_matched_lines_last_paid_prices_and_the_rest_as_text()
     {
         var (owner, _) = await _factory.OwnerAsync();
