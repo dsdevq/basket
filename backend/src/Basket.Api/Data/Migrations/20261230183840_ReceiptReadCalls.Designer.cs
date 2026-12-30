@@ -13,7 +13,7 @@ using NpgsqlTypes;
 namespace Basket.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261230143859_ReceiptReadCalls")]
+    [Migration("20261230183840_ReceiptReadCalls")]
     partial class ReceiptReadCalls
     {
         /// <inheritdoc />
@@ -563,6 +563,10 @@ namespace Basket.Api.Data.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("score");
 
+                    b.Property<Guid?>("SettledByRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("settled_by_run_id");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -967,6 +971,14 @@ namespace Basket.Api.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("last_error");
+
+                    b.Property<Guid?>("LinkRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("link_run_id");
+
+                    b.Property<DateTimeOffset?>("LinkedByBasketAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("linked_by_basket_at");
 
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid")
