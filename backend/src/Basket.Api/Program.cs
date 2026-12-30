@@ -43,6 +43,14 @@ if (args is [ReceiptNamePromotion.UndoCommand, .. var undoArgs])
     return;
 }
 
+// `dotnet Basket.Api.dll map-products export|apply FILE|undo RUN`: the crew's mapping of Shelf products to catalogue rows
+// (docs/decisions.md "The crew links matches"). Like fleet-queue it runs before the web host exists.
+if (args is [MapProducts.Command, .. var mapArgs])
+{
+    Environment.ExitCode = await MapProducts.RunAsync(mapArgs, WebApplication.CreateBuilder().Configuration, Console.Out, Console.Error);
+    return;
+}
+
 // `dotnet Basket.Api.dll report-test`: one deliberate exception through the real error-reporting configuration.
 if (args is [ErrorReporting.TestCommand])
 {

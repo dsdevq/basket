@@ -69,6 +69,15 @@ public sealed class StoreListing
     /// </summary>
     public DateTimeOffset? ConfirmedAt { get; set; }
 
+    /// <summary>
+    /// When basket's crew linked this page (map-products apply) instead of a person. A crew link also sets <see cref="ConfirmedAt"/>, so
+    /// everything that counts a confirmed equivalent counts it; this mark says it is open to Unlink. A person choosing a page clears it.
+    /// </summary>
+    public DateTimeOffset? LinkedByBasketAt { get; set; }
+
+    /// <summary>The map-products run that made the crew link, for <c>map-products undo</c>; null when not crew-linked.</summary>
+    public Guid? LinkRunId { get; set; }
+
     /// <summary>Why the last read did not produce a price; null when it did.</summary>
     public string? LastError { get; set; }
 }
@@ -83,6 +92,12 @@ public enum CandidateStatus
     /// and both users see the decision; it is not an open proposal and counts toward no limit.
     /// </summary>
     Rejected,
+
+    /// <summary>
+    /// A crew link took the product's page in this shop, so this proposal is set aside (<see cref="MatchCandidate.SettledByRunId"/>);
+    /// Unlink or <c>map-products undo</c> makes it a proposal again. Not an open proposal and never proposed beside a link.
+    /// </summary>
+    Settled,
 }
 
 /// <summary>
@@ -115,6 +130,9 @@ public sealed class MatchCandidate
     public CandidateStatus Status { get; set; }
 
     public DateTimeOffset ProposedAt { get; set; }
+
+    /// <summary>The map-products run whose link set this proposal aside; null unless <see cref="Status"/> is <see cref="CandidateStatus.Settled"/>.</summary>
+    public Guid? SettledByRunId { get; set; }
 }
 
 /// <summary>One dated price reading. One row per listing per Dublin day; a second read the same day replaces it.</summary>

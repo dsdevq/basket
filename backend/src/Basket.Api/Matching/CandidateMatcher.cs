@@ -23,6 +23,9 @@ public static class MatchBasis
     /// <summary>Both sides carry the same barcode.</summary>
     public const string Barcode = "barcode";
 
+    /// <summary>Not a matcher verdict: the rejected row an Unlink of a crew link leaves, so the pair is never linked again.</summary>
+    public const string Crew = "crew_link";
+
     /// <summary>The names agree and both state the same size.</summary>
     public const string NameAndSize = "name_size";
 

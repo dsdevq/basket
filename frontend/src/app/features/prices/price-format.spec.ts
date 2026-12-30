@@ -109,6 +109,18 @@ describe('price formatting', () => {
     );
   });
 
+  it('says on its first line that basket linked the page (BASK-91: Linked by basket)', () => {
+    const base = entry({store: 'aldi', name: 'Aldi', price: null});
+    const crew = {...base, listing: {...base.listing!, confirmed: true, linkedByBasket: true}};
+
+    expect(detailLines(crew)).toEqual([
+      'Linked by basket',
+      'Not read yet - the nightly pull will fetch it',
+    ]);
+    expect(detailLines({...crew, price: price()})[0]).toBe('Linked by basket');
+    expect(detailLines(base)).not.toContain('Linked by basket');
+  });
+
   it('says a linked row waits for the nightly pull until a reading arrives, never "unavailable"', () => {
     const unlinked = entry({
       store: 'tesco',

@@ -45,7 +45,7 @@ A current offer shown in the Promotions view, ranked by unit price, with a "Lowe
 A shop page the matcher proposes as a product's equivalent (`MatchCandidate`), either proposed or rejected, until a person confirms it on the match sheet.
 
 **Equivalent**:
-The product in another shop that stands for the same thing; confirmed by a person, never guessed by a model.
+The product in another shop that stands for the same thing; confirmed by a person, or linked by basket and open to Unlink, never guessed by a model inside the app.
 
 **Alias**:
 Another name for a product in the household's own words (`ProductAlias`); a typed list line that matches an alias links to the product.

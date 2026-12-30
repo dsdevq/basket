@@ -33,6 +33,8 @@ export interface Listing {
   readonly discontinued?: boolean;
   /** True once a person chose this page as the product's equivalent in the shop (a page only suggested is false). */
   readonly confirmed?: boolean;
+  /** True when basket's crew linked this page (so `confirmed` is true too): the row says so and offers Unlink, which keeps it from being linked again. */
+  readonly linkedByBasket?: boolean;
   /** The catalog row this page is, once a sweep has listed it: what the product's equivalents in the other shops' catalogs are looked up from. */
   readonly catalogId?: string | null;
 }

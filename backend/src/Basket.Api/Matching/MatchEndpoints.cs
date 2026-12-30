@@ -175,11 +175,13 @@ public static class MatchEndpoints
         var listing = await db.StoreListings.SingleOrDefaultAsync(l => l.ProductId == id && l.Store == candidate.Store, ct);
         listing = await ProductEndpoints.PointListingAsync(db, listing, id, candidate.Store, candidate.Url, now, ct);
         listing.ConfirmedAt = now;
-        await db.MatchCandidates.Where(c => c.ProductId == id && c.Store == candidate.Store && c.Status == CandidateStatus.Proposed).ExecuteDeleteAsync(ct);
+        listing.LinkedByBasketAt = null;
+        listing.LinkRunId = null;
+        await db.MatchCandidates.Where(c => c.ProductId == id && c.Store == candidate.Store && c.Status != CandidateStatus.Rejected).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
         // A confirmed page tells the product its barcode, size and category: look again at the shops it still has no page in.
         await candidates.RunForProductAsync(id, ct);
-        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, true, false, listing.StoreProductId));
+        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, true, false, listing.StoreProductId, false));
     }
 
     /// <summary>A person says an open proposal is not the equivalent. It is kept as rejected so it never comes back.</summary>

@@ -112,8 +112,9 @@ export function detailLines(entry: ProductStore): string[] {
   const gone = entry.listing?.discontinued
     ? [`${entry.name} no longer lists this product. Link another page`]
     : [];
+  const crew = entry.listing?.linkedByBasket ? ['Linked by basket'] : [];
   if (!price) {
-    return [...gone, unreadLine(entry), paid].filter(Boolean);
+    return [...crew, ...gone, unreadLine(entry), paid].filter(Boolean);
   }
   const read = [`Seen ${shortDate(price.observedOn)}`];
   if (paid) {
@@ -122,7 +123,7 @@ export function detailLines(entry: ProductStore): string[] {
   if (entry.listing?.error) {
     read.push(`Last read failed: ${entry.listing.error}`);
   }
-  return [...gone, priceParts(price).join(' · '), read.join(' · ')].filter(Boolean);
+  return [...crew, ...gone, priceParts(price).join(' · '), read.join(' · ')].filter(Boolean);
 }
 
 const OUTCOME_TITLES: Record<RunOutcome, string> = {
