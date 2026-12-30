@@ -1,6 +1,6 @@
 import type {Page} from '@playwright/test';
 
-import {routeListData, withListPlan} from './list-fixtures';
+import {browseTilesDrawn, routeListData, withListPlan} from './list-fixtures';
 
 // The app as the screen specs see it: one API mock per signed-in or guest visitor, and the list of
 // routed pages. The screen check, the baselines and the route scan all read it, so a new page is
@@ -934,14 +934,7 @@ async function lifekitSignInOn(page: Page): Promise<void> {
 export const ROUTES: readonly Route[] = [
   {name: 'list', path: '/list', setup: page => withListPlan(page, signedIn)},
   {name: 'history', path: '/history', setup: signedIn},
-  {
-    name: 'browse',
-    path: '/shelf',
-    setup: signedIn,
-    reveal: async page => {
-      await page.locator('bk-browse-sheet bk-shelf-card').first().waitFor();
-    },
-  },
+  {name: 'browse', path: '/shelf', setup: signedIn, reveal: browseTilesDrawn},
   {name: 'plan', path: '/plan', setup: signedIn},
   {
     name: 'plan-covered',

@@ -169,3 +169,8 @@ export async function withListPlan(page: Page, base: (page: Page) => Promise<voi
   await base(page);
   await page.route('**/api/plan', r => r.fulfill({json: PLAN_FOR_LIST}));
 }
+
+/** Waits for the Browse sheet that /shelf opens on the List to draw its tiles, so a screen is taken with them. */
+export async function browseTilesDrawn(page: Page): Promise<void> {
+  await page.locator('bk-browse-sheet bk-shelf-card').first().waitFor();
+}
