@@ -397,7 +397,7 @@ export class ListPage implements OnInit {
 
   /** Browse: the products as tiles, a bottom sheet on a phone and a side panel on a wide screen, where one tap adds a line. */
   protected openBrowse(): void {
-    this.drawer.open(BrowseSheetComponent, {title: 'Browse', mode: 'sheet'});
+    this.drawer.open(BrowseSheetComponent, {title: 'Browse', mode: 'responsive', width: '40rem'});
   }
 
   protected viewOptions(): void {

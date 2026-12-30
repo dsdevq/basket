@@ -13,7 +13,7 @@ describe('ListPage Browse', () => {
     TestBed.resetTestingModule();
   });
 
-  it('opens Browse as a sheet from the button in the add bar, and adds nothing', async () => {
+  it('opens Browse, a sheet on a phone and a side panel on a PC, from the button in the add bar, and adds nothing', async () => {
     const h = await render([], [], []);
 
     h.host.querySelector<HTMLButtonElement>('button[aria-label="Browse products"]')?.click();
@@ -24,7 +24,7 @@ describe('ListPage Browse', () => {
       {title: string; mode: string},
     ];
     expect(component).toBe(BrowseSheetComponent);
-    expect(config).toMatchObject({title: 'Browse', mode: 'sheet'});
+    expect(config).toMatchObject({title: 'Browse', mode: 'responsive'});
     expect(h.api.add).not.toHaveBeenCalled();
   });
 });
