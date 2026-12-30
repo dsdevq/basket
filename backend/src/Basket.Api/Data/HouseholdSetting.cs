@@ -12,5 +12,11 @@ public sealed class HouseholdSetting
 
     public string Packs { get; set; } = string.Empty;
 
+    /// <summary>
+    /// The slugs of the region's shops this household uses (comma separated). Null until the household chooses: every shop the
+    /// region offers is on, including one a later version adds.
+    /// </summary>
+    public string? Shops { get; set; }
+
     public DateTimeOffset UpdatedAt { get; set; }
 }

@@ -10,9 +10,17 @@ const SETTINGS: HouseholdSettings = {
     {id: 'en', name: 'English', enabled: true},
     {id: 'uk', name: 'Ukrainian', enabled: false},
   ],
+  shops: [
+    {slug: 'lidl', name: 'Lidl', enabled: true},
+    {slug: 'tesco', name: 'Tesco', enabled: false},
+  ],
 };
 
-async function render(api: {read: ReturnType<typeof vi.fn>; setPacks: ReturnType<typeof vi.fn>}) {
+async function render(api: {
+  read: ReturnType<typeof vi.fn>;
+  setPacks?: ReturnType<typeof vi.fn>;
+  setShops?: ReturnType<typeof vi.fn>;
+}) {
   TestBed.configureTestingModule({
     providers: [
       {provide: HouseholdApi, useValue: api},
@@ -30,7 +38,7 @@ async function render(api: {read: ReturnType<typeof vi.fn>; setPacks: ReturnType
 
 describe('HouseholdSectionComponent', () => {
   it('lists the region and every pack, with the enabled ones ticked', async () => {
-    const fixture = await render({read: vi.fn().mockResolvedValue(SETTINGS), setPacks: vi.fn()});
+    const fixture = await render({read: vi.fn().mockResolvedValue(SETTINGS)});
 
     const text = (fixture.nativeElement as HTMLElement).textContent;
     expect(text).toContain('Ireland');
@@ -39,7 +47,12 @@ describe('HouseholdSectionComponent', () => {
     const boxes = [
       ...(fixture.nativeElement as HTMLElement).querySelectorAll('[role="checkbox"]'),
     ] as HTMLElement[];
-    expect(boxes.map(box => box.getAttribute('aria-checked') === 'true')).toEqual([true, false]);
+    expect(boxes.map(box => box.getAttribute('aria-checked') === 'true')).toEqual([
+      true,
+      false,
+      true,
+      false,
+    ]);
   });
 
   it('turns a pack on by sending every pack that should be on', async () => {
@@ -52,7 +65,23 @@ describe('HouseholdSectionComponent', () => {
     const boxes = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
       '[role="checkbox"]'
     );
-    boxes[1]?.click();
+    boxes[3]?.click();
     await vi.waitFor(() => expect(setPacks).toHaveBeenCalledWith(['en', 'uk']));
+  });
+
+  it('turns a shop on by sending every shop that should be on', async () => {
+    const setShops = vi.fn().mockResolvedValue({
+      ...SETTINGS,
+      shops: SETTINGS.shops.map(shop => ({...shop, enabled: true})),
+    });
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')));
+    const fixture = await render({read: vi.fn().mockResolvedValue(SETTINGS), setShops});
+
+    const boxes = (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>(
+      '[role="checkbox"]'
+    );
+    boxes[1]?.click();
+    await vi.waitFor(() => expect(setShops).toHaveBeenCalledWith(['lidl', 'tesco']));
+    vi.unstubAllGlobals();
   });
 });

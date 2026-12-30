@@ -186,6 +186,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
             setting.HasKey(s => s.Id);
             setting.Property(s => s.Id).ValueGeneratedNever();
             setting.Property(s => s.Packs).HasMaxLength(200).IsRequired();
+            setting.Property(s => s.Shops).HasMaxLength(200);
         });
 
         builder.Entity<GuessCacheEntry>(entry =>

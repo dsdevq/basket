@@ -207,7 +207,7 @@ describe('ItemActionsSheetComponent', () => {
 
       expect(host.textContent).toContain('Unavailable at');
       expect(text.map(t => t.replace(' Unavailable here', ''))).toEqual(
-        IRELAND.shops.map(shop => shop.name)
+        IRELAND.shops.filter(shop => shop.roles.includes('reader')).map(shop => shop.name)
       );
       expect(text.filter(t => t.includes('Unavailable here'))).toEqual(['Aldi Unavailable here']);
       expect(button(host, 'Mark unavailable')).toBeUndefined();

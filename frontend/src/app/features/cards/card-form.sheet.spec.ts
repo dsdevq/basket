@@ -4,10 +4,15 @@ import {CMN_DRAWER_DATA, CmnDrawerRef} from '@lifekit-hq/ui';
 
 import {CardFormSheetComponent} from './card-form.sheet';
 import {CardsApi} from './cards.api';
-import {type Card, CHAINS} from './cards.model';
+import {type Card, cardChains, type Chain} from './cards.model';
 
-const LIDL = CHAINS[0];
-const TESCO = CHAINS[2];
+const chain = (store: string): Chain => {
+  const found = cardChains().find(c => c.store === store);
+  if (!found) {
+    throw new Error(`No card shop ${store}`);
+  }
+  return found;
+};
 const SAVED: Card = {
   store: 'tesco',
   name: 'Tesco',
@@ -46,7 +51,7 @@ describe('CardFormSheetComponent', () => {
 
   it("saves the typed number as the shop's usual code and closes with the card", async () => {
     const save = vi.fn().mockResolvedValue(SAVED);
-    const {ref, submit} = render({save}, {chain: TESCO, existing: null});
+    const {ref, submit} = render({save}, {chain: chain('tesco'), existing: null});
 
     await submit(' 634004 0123 4567 8923 ');
 
@@ -56,7 +61,7 @@ describe('CardFormSheetComponent', () => {
 
   it('starts Lidl on the QR code the Lidl Plus app shows', async () => {
     const save = vi.fn().mockResolvedValue({...SAVED, store: 'lidl', format: 'qr'});
-    const {submit} = render({save}, {chain: LIDL, existing: null});
+    const {submit} = render({save}, {chain: chain('lidl'), existing: null});
 
     await submit('LIDLPLUS-0001');
 
@@ -66,7 +71,7 @@ describe('CardFormSheetComponent', () => {
   it('starts from the saved card when one is changed', async () => {
     const save = vi.fn().mockResolvedValue(SAVED);
     const existing: Card = {...SAVED, format: 'qr', number: 'LIDLPLUS-0001'};
-    const {host, submit} = render({save}, {chain: TESCO, existing});
+    const {host, submit} = render({save}, {chain: chain('tesco'), existing});
 
     expect((host.querySelector('input') as HTMLInputElement).value).toBe('LIDLPLUS-0001');
     await submit('LIDLPLUS-0001');
@@ -77,7 +82,7 @@ describe('CardFormSheetComponent', () => {
 
   it('asks for a number before calling the server', async () => {
     const save = vi.fn();
-    const {ref, host, submit} = render({save}, {chain: TESCO, existing: null});
+    const {ref, host, submit} = render({save}, {chain: chain('tesco'), existing: null});
 
     await submit('   ');
 
@@ -95,7 +100,7 @@ describe('CardFormSheetComponent', () => {
       },
     });
     const save = vi.fn().mockRejectedValue(refusal);
-    const {ref, host, submit} = render({save}, {chain: TESCO, existing: null});
+    const {ref, host, submit} = render({save}, {chain: chain('tesco'), existing: null});
 
     await submit('1234');
 
@@ -106,7 +111,7 @@ describe('CardFormSheetComponent', () => {
 
   it('says to check the connection when the server cannot be reached', async () => {
     const save = vi.fn().mockRejectedValue(new HttpErrorResponse({status: 0}));
-    const {host, submit} = render({save}, {chain: TESCO, existing: null});
+    const {host, submit} = render({save}, {chain: chain('tesco'), existing: null});
 
     await submit('634004');
 

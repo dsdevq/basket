@@ -63,7 +63,7 @@ import {itemCount, monthLead, TRIP_SOURCE_LABEL, tripShop, tripSource} from './h
           />
         }
         @default {
-          @if (!store.trips().length) {
+          @if (!shownTrips().length) {
             <cmn-empty-state
               icon="History"
               message="No trips yet"
@@ -79,7 +79,7 @@ import {itemCount, monthLead, TRIP_SOURCE_LABEL, tripShop, tripSource} from './h
               <p class="text-cmn-sm text-text-secondary">{{ lead().text }}</p>
             </div>
             <cmn-list-section heading="Trips" card>
-              @for (trip of store.trips(); track trip.id) {
+              @for (trip of shownTrips(); track trip.id) {
                 <cmn-list-item-row
                   [label]="(trip.closedAt | date: 'EEE d MMM') ?? ''"
                   [sublabel]="subline(trip)"
@@ -178,6 +178,15 @@ export class HistoryPage implements OnInit {
   protected readonly store = inject(HistoryStore);
   protected readonly detailOpen = signal(false);
   protected readonly selectedId = signal<string | null>(null);
+  /** Trips at a shop the household turned off in My shops stay stored but are not listed. */
+  protected readonly shownTrips = computed(() => {
+    const chosen = new Set(activeRegion().shops.map(shop => shop.slug));
+    return this.store.trips().filter(trip => {
+      const shop = tripShop(trip);
+      return shop === null || chosen.has(shop);
+    });
+  });
+
   protected readonly selected = computed(
     () => this.store.trips().find(trip => trip.id === this.selectedId()) ?? null
   );

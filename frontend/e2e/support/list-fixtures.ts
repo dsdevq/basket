@@ -89,7 +89,7 @@ export const TRIPS = {
   hasMore: false,
 };
 
-// The routes behind the List and Settings screens. The household has chosen no pack beyond English, so Ukrainian is off.
+// The routes behind the List and Settings screens. The household has chosen no pack beyond English, so Ukrainian is off, and all six shops are on.
 export async function routeListData(page: Page): Promise<void> {
   await page.route('**/api/list', r => r.fulfill({json: {items: ITEMS}}));
   await page.route('**/api/trips', r => r.fulfill({json: TRIPS}));
@@ -100,6 +100,11 @@ export async function routeListData(page: Page): Promise<void> {
           {id: 'en', name: 'English', enabled: true},
           {id: 'uk', name: 'Ukrainian', enabled: false},
         ],
+        shops: ['lidl', 'aldi', 'tesco', 'dunnes', 'centra', 'polonez'].map(slug => ({
+          slug,
+          name: slug.charAt(0).toUpperCase() + slug.slice(1),
+          enabled: true,
+        })),
       },
     })
   );

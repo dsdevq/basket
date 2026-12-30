@@ -1,5 +1,7 @@
 using Basket.Api.Data;
 using Basket.Api.Prices;
+using Basket.Api.Regions;
+using Basket.Api.Settings;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -38,8 +40,10 @@ public static class CardEndpoints
 
     private static async Task<IResult> GetCards(AppDbContext db, CardNumberProtector protector, CancellationToken ct)
     {
+        var chosen = await HouseholdSettings.ChosenShopsAsync(db, ct);
         var cards = await db.LoyaltyCards.AsNoTracking().ToListAsync(ct);
         var summaries = cards
+            .Where(c => chosen.Contains(c.Store))
             .OrderBy(c => c.Store)
             .Select(c =>
             {
@@ -57,7 +61,7 @@ public static class CardEndpoints
 
     private static async Task<IResult> GetCard(string store, AppDbContext db, CardNumberProtector protector, CancellationToken ct)
     {
-        if (!Stores.TryParse(store, out var shop))
+        if (!Stores.TryParse(store, out var shop) || !(await HouseholdSettings.ChosenShopsAsync(db, ct)).Contains(shop))
         {
             return UnknownStore();
         }
@@ -77,7 +81,10 @@ public static class CardEndpoints
         TimeProvider clock,
         CancellationToken ct)
     {
-        if (!Stores.TryParse(store, out var shop))
+        // A card is kept for a shop the household uses that has the card role: Lidl Plus, Clubcard, Value Club, My Centra, SAVE Club.
+        if (!Stores.TryParse(store, out var shop)
+            || RegionRegistry.Active.Shop(shop) is not { } definition || !definition.Has(ShopRoles.Card)
+            || !(await HouseholdSettings.ChosenShopsAsync(db, ct)).Contains(shop))
         {
             return UnknownStore();
         }
@@ -139,7 +146,7 @@ public static class CardEndpoints
     private static string Key(Store store) => store.ToString().ToLowerInvariant();
 
     private static IResult UnknownStore() =>
-        Results.Json(new { error = "unknown_store", message = "basket knows Lidl, Aldi, Tesco and Dunnes." }, statusCode: 404);
+        Results.Json(new { error = "unknown_store", message = "That shop has no loyalty card in basket, or it is turned off in My shops." }, statusCode: 404);
 
     private static string NumberHint(CardFormat format) => format switch
     {

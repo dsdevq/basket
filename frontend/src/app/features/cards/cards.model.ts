@@ -1,3 +1,4 @@
+import {cardShops} from '../../core/region/region';
 import type {StoreId} from '../prices/prices.model';
 
 /** How a card is drawn as a code: the linear barcode shops print, and the QR code Lidl Plus shows. */
@@ -31,18 +32,15 @@ export interface Chain {
   readonly hint: string;
 }
 
-/** The four shops, in the order the household uses them. Matches the server's list of shops. */
-export const CHAINS: readonly Chain[] = [
-  {
-    store: 'lidl',
-    name: 'Lidl',
-    defaultFormat: 'qr',
-    hint: 'The text behind the QR code in the Lidl Plus app',
-  },
-  {store: 'aldi', name: 'Aldi', defaultFormat: 'code128', hint: 'The number on the card'},
-  {store: 'tesco', name: 'Tesco', defaultFormat: 'code128', hint: 'The Clubcard number'},
-  {store: 'dunnes', name: 'Dunnes', defaultFormat: 'code128', hint: 'The ValueClub card number'},
-];
+/** The chosen shops that take a loyalty card, as the region names them. */
+export function cardChains(): readonly Chain[] {
+  return cardShops().map(shop => ({
+    store: shop.slug,
+    name: shop.name,
+    defaultFormat: shop.cardFormat,
+    hint: shop.cardHint,
+  }));
+}
 
 export const FORMAT_LABELS: Readonly<Record<CardFormat, string>> = {
   code128: 'Code 128',

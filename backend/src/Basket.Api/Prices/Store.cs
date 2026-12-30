@@ -12,21 +12,22 @@ public enum Store
     Aldi,
     Tesco,
     Dunnes,
-    // Retired (docs/decisions.md, "Centra"): basket reads no Centra prices and Centra is in no shop list. The member stays so
-    // the rows stored under it (the catalog and price history kept from before) still load; nothing iterates it.
+    // Centra's catalogue rows from before it was removed (docs/decisions.md, "Centra: removed") stay stored and unread; it is
+    // back as a card and receipt shop only.
     Centra,
+    Polonez,
 }
 
 public static class Stores
 {
-    /// <summary>Every shop with stored rows in the active region, retired ones included.</summary>
-    public static IReadOnlyList<Store> All => RegionRegistry.Active.AllShops.Select(s => s.Store).ToList();
+    /// <summary>Every shop the active region offers, whatever its roles.</summary>
+    public static IReadOnlyList<Store> All => RegionRegistry.Active.Shops.Select(s => s.Store).ToList();
 
     /// <summary>
-    /// The shops the lists, the Plan, By shop and the comparison show: the active region's shops, the main shop first. A retired
-    /// shop's rows stay in the database and in <see cref="All"/>, unshown.
+    /// The shops with the reader role, the main shop first: the ones the lists, the Plan, By shop, matching and the comparison use.
+    /// A card or receipt shop is in <see cref="All"/> only.
     /// </summary>
-    public static IReadOnlyList<Store> Listed => RegionRegistry.Active.Shops.Select(s => s.Store).ToList();
+    public static IReadOnlyList<Store> Listed => RegionRegistry.Active.ReaderShops.Select(s => s.Store).ToList();
 
     /// <summary>The shop named by <paramref name="value"/> (any case), as it appears in an address or a posted batch.</summary>
     public static bool TryParse(string? value, out Store store)
@@ -46,7 +47,7 @@ public static class Stores
 
     /// <summary>
     /// <see cref="TryParse"/> for a door that takes a shop from a new request: a shop left off <see cref="Listed"/> is refused,
-    /// so a retired shop can be read back from old rows but never added, linked or proposed.
+    /// so a shop with no reader can be read back from old rows but never added, linked or proposed.
     /// </summary>
     public static bool TryParseListed(string? value, out Store store) =>
         TryParse(value, out store) && Listed.Contains(store);
@@ -89,8 +90,7 @@ public static class Stores
         }
 
         var path = parsed.AbsolutePath.TrimEnd('/');
-        var match = shop.ProductPath.Match(path);
-        if (!match.Success)
+        if (shop.ProductPath is null || shop.ProductPath.Match(path) is not { Success: true } match)
         {
             return false;
         }
@@ -111,12 +111,12 @@ public static class Stores
     /// </summary>
     public static string? ProductId(Store store, string? url)
     {
-        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || RegionRegistry.Active.Shop(store) is not { } shop)
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var parsed) || RegionRegistry.Active.Shop(store) is not { ProductPath: { } } shop)
         {
             return null;
         }
 
-        var match = shop.ProductPath.Match(parsed.AbsolutePath.TrimEnd('/'));
+        var match = shop.ProductPath!.Match(parsed.AbsolutePath.TrimEnd('/'));
         return match.Success ? match.Groups["id"].Value : null;
     }
 

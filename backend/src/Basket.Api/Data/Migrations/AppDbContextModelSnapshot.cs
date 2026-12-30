@@ -240,6 +240,11 @@ namespace Basket.Api.Data.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("packs");
 
+                    b.Property<string>("Shops")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("shops");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
