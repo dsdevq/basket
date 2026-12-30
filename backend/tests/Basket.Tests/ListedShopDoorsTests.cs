@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Basket.Tests;
 
 /// <summary>
-/// The doors that take a shop from a request refuse a shop left off the lists (Tesco, Dunnes), so an old row's shop can be read
+/// The doors that take a shop from a request refuse a shop with no reader (Tesco, Dunnes, Centra, Polonez), so an old row's shop can be read
 /// back but never added, proposed, searched, listed, confirmed or linked. Each door is one test here, and each seeds an old row
 /// or listing that only that door's guard keeps out, so the test fails if the guard is removed.
 /// </summary>
@@ -90,6 +90,22 @@ public sealed class ListedShopDoorsTests : IClassFixture<BasketFactory>
         (await owner.GetAsync($"/api/products/{product}/stores/{shop}/history")).StatusCode.Should().Be(HttpStatusCode.NotFound, shop);
 
         (await _factory.WithDb(db => db.StoreListings.AsNoTracking().SingleAsync(l => l.ProductId == product && l.Store == store))).Url.Should().Be(listingUrl, shop);
+    }
+
+    [Theory]
+    [InlineData(Store.Tesco, "https://www.tesco.ie/groceries/en-IE/products/254317390")]
+    [InlineData(Store.Dunnes, "https://www.dunnesstoresgrocery.com/product/dunnes-stores-swede-100317581")]
+    [InlineData(Store.Centra, "https://www.centra.ie/product/swede-100317581")]
+    [InlineData(Store.Polonez, "https://polonez.example/product/swede-100317581")]
+    public async Task A_product_page_of_a_shop_with_no_reader_is_not_linked(Store store, string page)
+    {
+        var (owner, _) = await _factory.OwnerAsync();
+        var product = await ProductAsync(owner, $"Linking {store} milk");
+
+        var response = await owner.PutAsJsonAsync($"/api/products/{product}/stores/{store.Slug()}", new { url = page });
+
+        response.StatusCode.Should().Be(HttpStatusCode.NotFound, store.ToString());
+        (await _factory.WithDb(db => db.StoreListings.AnyAsync(l => l.ProductId == product))).Should().BeFalse(store.ToString());
     }
 
     [Fact]

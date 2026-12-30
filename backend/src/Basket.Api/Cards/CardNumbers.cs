@@ -11,11 +11,10 @@ public static class CardNumbers
     public const int MaxQrLength = 300;
 
     /// <summary>
-    /// The code the shop's own card or app shows, so that adding a card needs only the number. Lidl Plus is a QR code
-    /// in the app; the other three are linear codes, which Code 128 draws for any number of digits. The owner can
-    /// change it per card when a card turns out to carry another code.
+    /// The code the shop's own card or app shows (the region's definition of the shop), so that adding a card needs only the
+    /// number. The owner can change it per card when a card turns out to carry another code.
     /// </summary>
-    public static CardFormat DefaultFormat(Store store) => store == Store.Lidl ? CardFormat.Qr : CardFormat.Code128;
+    public static CardFormat DefaultFormat(Store store) => Regions.RegionRegistry.Active.Shop(store)?.CardFormat ?? CardFormat.Code128;
 
     public static string FormatName(CardFormat format) => format switch
     {

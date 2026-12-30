@@ -5,13 +5,15 @@ import {IRELAND} from './region.fixture';
 describe('region', () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it('names the shops the region lists, main shop first', () => {
-    expect(shownShops()).toEqual(IRELAND.shops.map(shop => shop.slug));
+  it('names the reader shops of the region, main shop first', () => {
+    expect(shownShops()).toEqual(
+      IRELAND.shops.filter(shop => shop.roles.includes('reader')).map(shop => shop.slug)
+    );
     expect(shopName(IRELAND.mainShop)).toBe(IRELAND.shops[0].name);
   });
 
   it('names a shop the region no longer lists by its slug', () => {
-    expect(shopName('tesco')).toBe('Tesco');
+    expect(shopName('spar')).toBe('Spar');
   });
 
   it('uses the browser culture and no shops until a region is read', () => {

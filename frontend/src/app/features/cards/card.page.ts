@@ -24,7 +24,7 @@ import {HttpStatus, statusOf} from '../../core/http-status';
 import {BarcodeComponent} from './barcode.component';
 import {CardFormSheetComponent} from './card-form.sheet';
 import {CardsApi} from './cards.api';
-import {type Card, CHAINS, FORMAT_LABELS, groupedNumber} from './cards.model';
+import {type Card, cardChains, FORMAT_LABELS, groupedNumber} from './cards.model';
 import {openTill} from './till.dialog';
 
 /**
@@ -151,7 +151,7 @@ export class CardPage implements OnInit {
   }
 
   protected async load(): Promise<void> {
-    const chain = CHAINS.find(candidate => candidate.store === this.store());
+    const chain = cardChains().find(candidate => candidate.store === this.store());
     if (!chain) {
       this.missing.set(true);
       this.loading.set(false);
@@ -182,7 +182,7 @@ export class CardPage implements OnInit {
   }
 
   protected async change(card: Card): Promise<void> {
-    const chain = CHAINS.find(candidate => candidate.store === card.store);
+    const chain = cardChains().find(candidate => candidate.store === card.store);
     if (!chain) {
       return;
     }

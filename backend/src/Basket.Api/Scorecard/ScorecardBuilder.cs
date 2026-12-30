@@ -87,6 +87,7 @@ public static class ScorecardBuilder
         }
 
         var stores = Stores.All
+            .Where(s => Stores.Listed.Contains(s) || wins[s.Slug()] > 0)
             .Select(s => new ScorecardStore(s.Slug(), s.DisplayName(), wins[s.Slug()], compared == 0 ? 0 : (int)Math.Round(100m * wins[s.Slug()] / compared)))
             .ToList();
         var top = stores.Where(s => s.Wins > 0).OrderByDescending(s => s.Wins).Select(s => s.Store).FirstOrDefault();

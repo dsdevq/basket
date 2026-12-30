@@ -7,11 +7,11 @@ import {
   ToastService,
 } from '@lifekit-hq/ui';
 
-import {activeRegion} from '../../core/region/region';
+import {activeRegion, loadRegion} from '../../core/region/region';
 import {HouseholdApi, type HouseholdSettings} from './household.api';
 
 /**
- * The household's region and which language packs read typed list words. A pack is a plug-in: turning one on lets the List read
+ * The household's region, which of its shops the household uses (My shops), and which language packs read typed list words. A pack is a plug-in: turning one on lets the List read
  * its grocery words, units and counts; the app works without any of them.
  */
 @Component({
@@ -25,6 +25,18 @@ import {HouseholdApi, type HouseholdSettings} from './household.api';
     @if (settings(); as current) {
       <cmn-list-section heading="Region" card>
         <cmn-list-item-row [label]="regionName()" />
+      </cmn-list-section>
+      <cmn-list-section heading="My shops" card data-testid="my-shops">
+        @for (shop of current.shops; track shop.slug) {
+          <cmn-list-item-row [label]="shop.name">
+            <cmn-checkbox
+              [checked]="shop.enabled"
+              [label]="(shop.enabled ? 'Turn off ' : 'Turn on ') + shop.name"
+              (changed)="toggleShop(current, shop.slug, $event)"
+              avatar
+            />
+          </cmn-list-item-row>
+        }
       </cmn-list-section>
       <cmn-list-section heading="Language packs" card data-testid="language-packs">
         @for (pack of current.packs; track pack.id) {
@@ -54,6 +66,20 @@ export class HouseholdSectionComponent implements OnInit {
       settings => this.settings.set(settings),
       () => this.failed.set(true)
     );
+  }
+
+  protected async toggleShop(current: HouseholdSettings, slug: string, on: boolean): Promise<void> {
+    const slugs = current.shops
+      .filter(shop => (shop.slug === slug ? on : shop.enabled))
+      .map(s => s.slug);
+    try {
+      this.settings.set(await this.api.setShops(slugs));
+      // Cards, History and the pickers read the chosen shops from the region.
+      await loadRegion();
+    } catch {
+      this.toast.error('Could not change your shops. Try again.');
+      this.settings.set({...current});
+    }
   }
 
   protected async toggle(current: HouseholdSettings, id: string, on: boolean): Promise<void> {

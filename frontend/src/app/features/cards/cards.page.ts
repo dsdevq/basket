@@ -13,7 +13,7 @@ import {firstValueFrom} from 'rxjs';
 
 import {CardFormSheetComponent} from './card-form.sheet';
 import {CardsApi} from './cards.api';
-import {type Card, type CardSummary, type Chain, CHAINS, FORMAT_LABELS} from './cards.model';
+import {type Card, cardChains, type CardSummary, type Chain, FORMAT_LABELS} from './cards.model';
 
 interface Row {
   readonly chain: Chain;
@@ -77,7 +77,10 @@ export class CardsPage implements OnInit {
     try {
       const cards = await this.api.list();
       this.rows.set(
-        CHAINS.map(chain => ({chain, card: cards.find(card => card.store === chain.store) ?? null}))
+        cardChains().map(chain => ({
+          chain,
+          card: cards.find(card => card.store === chain.store) ?? null,
+        }))
       );
       this.failed.set(false);
     } catch {

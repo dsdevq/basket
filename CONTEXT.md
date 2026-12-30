@@ -1,5 +1,5 @@
 # Basket
-A grocery app for one household over Lidl and Aldi in Dublin, with Tesco and Dunnes left out since the PC reader was removed and Centra since its offers were dropped: one shared shopping list, nightly price readings, loyalty cards. The glossary covers the shopping, product and price domain, not sign-in or deploy.
+A grocery app for one household over Lidl and Aldi in Dublin, which also keeps the loyalty cards of Tesco, Dunnes, Centra and Polonez: one shared shopping list, nightly price readings, loyalty cards. The glossary covers the shopping, product and price domain, not sign-in or deploy.
 
 ## Language
 
@@ -16,7 +16,7 @@ The household's set of known **Products**, shown as tiles in **Browse**, a sheet
 One thing the household buys, named in their own words. Shops' own pages hang off it as **Store listings**.
 
 **Store**:
-One of the shops basket reads (`Store`: Lidl, Aldi, Tesco, Dunnes). The lists show Lidl and Aldi. The UI says "shop". Centra was removed (docs/decisions.md); its stored rows keep the `Centra` name and are read by nothing.
+One of the shops a region offers (`Store`: Lidl, Aldi, Tesco, Dunnes, Centra, Polonez). Each has a set of **Shop roles**; the lists, the Plan and matching use only the shops with the reader role (Lidl and Aldi). The UI says "shop". Centra's old catalogue rows keep the `Centra` name and are read by nothing.
 _Avoid_: shop, chain (see flagged ambiguities)
 
 **Store listing**:
@@ -75,6 +75,9 @@ The report of which shop wins most of what the household buys and how much was s
 **Most bought / Usually bought**:
 Habits counted from closed trips: most bought is the number of trips that bought a product; usually bought is at least 2 of the latest 10 closed trips.
 
+**Shop roles**:
+What a shop does for the household, set by the region plugin: **reader** (a catalogue source exists that basket may read nightly), **card** (it has a loyalty card the household can keep) and **receipts** (its prices can come from the household's own receipts). The main and second shop are the first two readers. **My shops** is the household setting that chooses which of the region's shops the household uses; Cards, History and the shop pickers show only those.
+
 **Loyalty card**:
 A shop's loyalty card kept once for the household (`LoyaltyCard`), its number encrypted at rest, shown as a barcode at the till.
 
@@ -93,7 +96,7 @@ The org's machine identity (`fleet-agent`), whose scope `basket:catalog-add` let
 - A **List item** is either free text or linked to a **Product**; ticking it records it in the open **Trip**.
 - "Done shopping" closes the open **Trip** into **History**.
 - The **Plan** is computed from the **List**, the latest **Price observations** and the confirmed **Equivalents**.
-- A **Loyalty card** belongs to one **Store**, one per shop.
+- A **Loyalty card** belongs to one **Store** with the card role, one per shop.
 - The **Fleet** uses scoped machine endpoints (catalog add only, since the PC reader was removed).
 - **Most bought** and **Usually bought** are counted from **History**; nothing is stored for them.
 - Marking a **List item** unavailable records an **Unavailable item** in the open **Trip**; ticking the line or putting it back takes the record out, and deleting the line keeps it.

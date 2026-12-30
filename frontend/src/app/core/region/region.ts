@@ -6,6 +6,12 @@ export interface RegionShop {
   readonly name: string;
   readonly loyaltyScheme: string;
   readonly urlExample: string;
+  /** What the shop does for the household: `reader`, `card`, `receipts`. */
+  readonly roles: readonly string[];
+  /** The code the shop's card normally shows. */
+  readonly cardFormat: 'code128' | 'qr';
+  /** What to type when adding the card, as the shop calls it. */
+  readonly cardHint: string;
 }
 
 /** The region this install runs in: the one place the time zone, culture, currency and shop names come from. */
@@ -63,9 +69,16 @@ export function shopName(slug: string): string {
   );
 }
 
-/** The slugs of the shops the app lists and compares, the main shop first. */
+/** The slugs of the chosen shops with a nightly reader, which the app lists and compares, the main shop first. */
 export function shownShops(): readonly string[] {
-  return current().shops.map(shop => shop.slug);
+  return current()
+    .shops.filter(shop => shop.roles.includes('reader'))
+    .map(shop => shop.slug);
+}
+
+/** The chosen shops that take a loyalty card, in the region's order. */
+export function cardShops(): readonly RegionShop[] {
+  return current().shops.filter(shop => shop.roles.includes('card'));
 }
 
 function isRegion(value: unknown): value is Region {

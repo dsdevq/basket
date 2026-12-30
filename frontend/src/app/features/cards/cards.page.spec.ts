@@ -57,11 +57,11 @@ describe('CardsPage', () => {
     expect(list).toHaveBeenCalledTimes(2);
   });
 
-  it('lists the four shops, with the number hidden down to its last four', async () => {
+  it('lists the shops that take a card, with the number hidden down to its last four', async () => {
     const {host} = await render(vi.fn().mockResolvedValue([TESCO]));
 
     const text = host.textContent ?? '';
-    for (const shop of ['Lidl', 'Aldi', 'Tesco', 'Dunnes']) {
+    for (const shop of ['Lidl', 'Tesco', 'Dunnes', 'Centra', 'Polonez']) {
       expect(text).toContain(shop);
     }
     expect(text).toContain('•••• 8923 · Code 128');
@@ -78,23 +78,23 @@ describe('CardsPage', () => {
   });
 
   it('adds a shop that has no card yet, then opens its code', async () => {
-    const saved = {store: 'aldi', name: 'Aldi', format: 'code128', number: '99', updatedAt: ''};
+    const saved = {store: 'centra', name: 'Centra', format: 'code128', number: '99', updatedAt: ''};
     const {open, navigate, row, settle} = await render(vi.fn().mockResolvedValue([TESCO]), saved);
 
-    row('Aldi').click();
+    row('Centra').click();
     await settle();
 
     expect(open).toHaveBeenCalledOnce();
     const options = open.mock.calls[0][1] as {data: {chain: {store: string}; existing: unknown}};
-    expect(options.data.chain.store).toBe('aldi');
+    expect(options.data.chain.store).toBe('centra');
     expect(options.data.existing).toBeNull();
-    expect(navigate).toHaveBeenCalledWith(['/cards', 'aldi']);
+    expect(navigate).toHaveBeenCalledWith(['/cards', 'centra']);
   });
 
   it('stays on the list when the sheet is dismissed', async () => {
     const {navigate, row, settle} = await render(vi.fn().mockResolvedValue([]));
 
-    row('Aldi').click();
+    row('Centra').click();
     await settle();
 
     expect(navigate).not.toHaveBeenCalled();

@@ -24,7 +24,7 @@ public sealed class RegionTests : IClassFixture<BasketFactory>
         RegionRegistry.Active.Should().BeSameAs(Ireland.Region);
         Ireland.Region.MainShop.Should().Be(Store.Lidl);
         Ireland.Region.SecondShop.Should().Be(Store.Aldi);
-        Stores.Listed.Should().Equal(Ireland.Region.Shops.Select(s => s.Store));
+        Stores.Listed.Should().Equal(Ireland.Region.Shops.Where(s => s.Has(ShopRoles.Reader)).Select(s => s.Store));
     }
 
     [Fact]
@@ -75,12 +75,12 @@ public sealed class RegionTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
-    public void Each_reader_of_a_listed_shop_declares_the_region_it_serves()
+    public void Each_reader_of_a_reader_shop_declares_the_region_it_serves()
     {
         IStorePriceSource[] readers = [new LidlPriceSource(null!, null!, null!), new AldiCatalogSource(null!, null!, null!, null!, null!, null!)];
 
         readers.Should().OnlyContain(r => r.Regions.Contains(Ireland.Id));
-        readers.Select(r => r.Store).Should().BeEquivalentTo(Ireland.Region.Shops.Select(s => s.Store));
+        readers.Select(r => r.Store).Should().BeEquivalentTo(Ireland.Region.ReaderShops.Select(s => s.Store));
     }
 
     [Fact]
@@ -99,5 +99,24 @@ public sealed class RegionTests : IClassFixture<BasketFactory>
         region.MainShop.Should().Be(Ireland.Region.MainShop.Slug());
         region.SecondShop.Should().Be(Ireland.Region.SecondShop.Slug());
         region.Shops.Select(s => (s.Slug, s.Name, s.UrlExample)).Should().Equal(Ireland.Region.Shops.Select(s => (s.Store.Slug(), s.DisplayName, s.UrlExample)));
+        region.Shops.Where(s => s.Roles.Contains("reader")).Select(s => s.Slug).Should().Equal("lidl", "aldi");
+        region.Shops.Where(s => s.Roles.Contains("card")).Select(s => s.Slug).Should().Equal("lidl", "tesco", "dunnes", "centra", "polonez");
+    }
+
+    [Fact]
+    public async Task The_region_endpoint_lists_only_the_shops_the_household_chose()
+    {
+        var (owner, _) = await _factory.OwnerAsync();
+        await owner.PutAsJsonAsync("/api/household-settings", new { shops = new[] { "lidl", "aldi", "polonez" } });
+        try
+        {
+            var region = await owner.GetFromJsonAsync<RegionResponse>("/api/region");
+
+            region!.Shops.Select(s => s.Slug).Should().Equal("lidl", "aldi", "polonez");
+        }
+        finally
+        {
+            await owner.PutAsJsonAsync("/api/household-settings", new { shops = Stores.All.Select(s => s.Slug()) });
+        }
     }
 }

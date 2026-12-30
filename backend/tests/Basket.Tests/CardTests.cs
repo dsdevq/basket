@@ -55,6 +55,37 @@ public sealed class CardTests : IClassFixture<BasketFactory>
         seen.GetProperty("number").GetString().Should().Be("111122223333444455");
     }
 
+    [Theory]
+    [InlineData("centra")]
+    [InlineData("polonez")]
+    public async Task A_card_is_accepted_for_a_shop_that_has_only_the_card_role(string shop)
+    {
+        var owner = await CleanOwnerAsync();
+
+        var added = await owner.PutAsJsonAsync($"/api/cards/{shop}", new { number = "9876543210" });
+
+        added.StatusCode.Should().Be(HttpStatusCode.Created, shop);
+        (await Body(await owner.GetAsync($"/api/cards/{shop}"))).GetProperty("number").GetString().Should().Be("9876543210");
+    }
+
+    [Fact]
+    public async Task A_card_is_refused_for_a_shop_with_no_card_role_and_for_a_shop_the_household_turned_off()
+    {
+        var owner = await CleanOwnerAsync();
+
+        (await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "9876543210" })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        await owner.PutAsJsonAsync("/api/household-settings", new { shops = new[] { "lidl", "aldi" } });
+        try
+        {
+            (await owner.PutAsJsonAsync("/api/cards/tesco", new { number = TescoNumber })).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        }
+        finally
+        {
+            await owner.PutAsJsonAsync("/api/household-settings", new { shops = Stores.All.Select(s => s.Slug()) });
+        }
+    }
+
     [Fact]
     public async Task Each_shop_has_the_code_its_card_normally_shows_and_the_code_can_be_changed()
     {
@@ -62,13 +93,13 @@ public sealed class CardTests : IClassFixture<BasketFactory>
 
         var lidl = await Body(await owner.PutAsJsonAsync("/api/cards/lidl", new { number = "LIDLPLUS-0001" }));
         lidl.GetProperty("format").GetString().Should().Be("qr");
-        var aldi = await Body(await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "9876543210" }));
-        aldi.GetProperty("format").GetString().Should().Be("code128");
+        var centra = await Body(await owner.PutAsJsonAsync("/api/cards/centra", new { number = "9876543210" }));
+        centra.GetProperty("format").GetString().Should().Be("code128");
         var dunnes = await Body(await owner.PutAsJsonAsync("/api/cards/dunnes", new { number = "4006381333931", format = "qr" }));
         dunnes.GetProperty("format").GetString().Should().Be("qr");
 
         var list = (await Body(await owner.GetAsync("/api/cards"))).GetProperty("cards").EnumerateArray().ToArray();
-        list.Select(c => c.GetProperty("store").GetString()).Should().Equal("lidl", "aldi", "dunnes");
+        list.Select(c => c.GetProperty("store").GetString()).Should().Equal("lidl", "dunnes", "centra");
     }
 
     [Fact]
@@ -173,24 +204,24 @@ public sealed class CardTests : IClassFixture<BasketFactory>
     public async Task A_card_can_be_removed()
     {
         var owner = await CleanOwnerAsync();
-        await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "123456789" });
+        await owner.PutAsJsonAsync("/api/cards/centra", new { number = "123456789" });
 
-        (await owner.DeleteAsync("/api/cards/aldi")).StatusCode.Should().Be(HttpStatusCode.NoContent);
-        (await owner.GetAsync("/api/cards/aldi")).StatusCode.Should().Be(HttpStatusCode.NotFound);
-        (await owner.DeleteAsync("/api/cards/aldi")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await owner.DeleteAsync("/api/cards/centra")).StatusCode.Should().Be(HttpStatusCode.NoContent);
+        (await owner.GetAsync("/api/cards/centra")).StatusCode.Should().Be(HttpStatusCode.NotFound);
+        (await owner.DeleteAsync("/api/cards/centra")).StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
 
     [Fact]
     public async Task The_database_holds_one_card_per_shop()
     {
         var owner = await CleanOwnerAsync();
-        await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "123456789" });
+        await owner.PutAsJsonAsync("/api/cards/centra", new { number = "123456789" });
 
         var duplicate = async () => await _factory.WithDb(async db =>
         {
             db.LoyaltyCards.Add(new LoyaltyCard
             {
-                Id = Guid.NewGuid(), Store = Store.Aldi, Format = CardFormat.Code128, NumberProtected = "x",
+                Id = Guid.NewGuid(), Store = Store.Centra, Format = CardFormat.Code128, NumberProtected = "x",
                 UpdatedAt = DateTimeOffset.UtcNow,
             });
             await db.SaveChangesAsync();
@@ -242,7 +273,7 @@ public sealed class CardTests : IClassFixture<BasketFactory>
             HttpResponseMessage? response = null;
             try
             {
-                response = await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "123456789" });
+                response = await owner.PutAsJsonAsync("/api/cards/centra", new { number = "123456789" });
             }
             catch (Exception)
             {
@@ -263,7 +294,7 @@ public sealed class CardTests : IClassFixture<BasketFactory>
     public async Task A_number_that_cannot_be_decrypted_is_reported_not_guessed()
     {
         var owner = await CleanOwnerAsync();
-        await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "123456789" });
+        await owner.PutAsJsonAsync("/api/cards/centra", new { number = "123456789" });
         await _factory.WithDb(async db =>
         {
             await db.LoyaltyCards.ExecuteUpdateAsync(s => s.SetProperty(c => c.NumberProtected, "not-a-protected-value"));
@@ -272,7 +303,7 @@ public sealed class CardTests : IClassFixture<BasketFactory>
 
         var list = (await Body(await owner.GetAsync("/api/cards"))).GetProperty("cards")[0];
         list.GetProperty("readable").GetBoolean().Should().BeFalse();
-        var card = await Body(await owner.GetAsync("/api/cards/aldi"));
+        var card = await Body(await owner.GetAsync("/api/cards/centra"));
         card.GetProperty("number").ValueKind.Should().Be(JsonValueKind.Null);
     }
 
@@ -280,13 +311,13 @@ public sealed class CardTests : IClassFixture<BasketFactory>
     public async Task The_fleet_identity_cannot_reach_the_cards()
     {
         var owner = await CleanOwnerAsync();
-        await owner.PutAsJsonAsync("/api/cards/aldi", new { number = "123456789" });
+        await owner.PutAsJsonAsync("/api/cards/centra", new { number = "123456789" });
         var fleet = _factory.CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri(BasketFactory.Origin), HandleCookies = false, AllowAutoRedirect = false });
         fleet.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
             "Bearer", _factory.Fleet.Mint("basket:catalog-add"));
 
         (await fleet.GetAsync("/api/cards")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
-        (await fleet.GetAsync("/api/cards/aldi")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await fleet.GetAsync("/api/cards/centra")).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
     }
 
     [Theory]
