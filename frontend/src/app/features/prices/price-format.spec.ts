@@ -111,7 +111,10 @@ describe('price formatting', () => {
 
   it('says on its first line that basket linked the page (BASK-91: Linked by basket)', () => {
     const base = entry({store: 'aldi', name: 'Aldi', price: null});
-    const crew = {...base, listing: {...base.listing!, confirmed: true, linkedByBasket: true}};
+    if (!base.listing) {
+      throw new Error('entry has a listing');
+    }
+    const crew = {...base, listing: {...base.listing, confirmed: true, linkedByBasket: true}};
 
     expect(detailLines(crew)).toEqual([
       'Linked by basket',
