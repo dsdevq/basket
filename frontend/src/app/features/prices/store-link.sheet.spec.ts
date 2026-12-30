@@ -107,11 +107,15 @@ describe('StoreLinkSheetComponent', () => {
     };
     const {ref, host} = render({link: vi.fn(), unlink}, crew);
 
-    expect(host.querySelector('[data-testid="crew-link-note"]')?.textContent).toContain('Linked by basket');
+    expect(host.querySelector('[data-testid="crew-link-note"]')?.textContent).toContain(
+      'Linked by basket'
+    );
     const labels = Array.from(host.querySelectorAll('button')).map(b => b.textContent?.trim());
     expect(labels).toContain('Unlink');
     expect(labels).not.toContain('Remove link');
-    Array.from(host.querySelectorAll('button')).find(b => b.textContent?.includes('Unlink'))?.click();
+    Array.from(host.querySelectorAll('button'))
+      .find(b => b.textContent?.includes('Unlink'))
+      ?.click();
     await new Promise(resolve => setTimeout(resolve, 0));
 
     expect(unlink).toHaveBeenCalledWith(PRODUCT, 'lidl');
