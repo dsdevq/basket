@@ -359,6 +359,13 @@
     <cmn-button [loading]="store.adding()" type="submit" variant="primary" icon="Plus"
       >Add</cmn-button
     >
+    <cmn-button
+      (clicked)="openBrowse()"
+      aria-label="Browse products"
+      variant="secondary"
+      icon="LayoutGrid"
+      >Browse</cmn-button
+    >
   </form>
 </ng-template>
 

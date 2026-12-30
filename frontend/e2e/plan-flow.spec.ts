@@ -14,7 +14,7 @@ test('the Plan tab is in the tab bar, Prices is behind More, and the plan says w
   const tabs = page.getByRole('navigation', {name: 'Primary'});
 
   await page.goto('/list');
-  for (const name of ['List', 'Shelf', 'Plan', 'Cards', 'More']) {
+  for (const name of ['List', 'Plan', 'Cards', 'More']) {
     await expect(tabs.getByRole('button', {name})).toBeVisible();
   }
   await expect(tabs.getByRole('button', {name: 'Prices'})).toHaveCount(0);

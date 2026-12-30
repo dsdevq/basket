@@ -5,9 +5,9 @@ import {ButtonComponent, SelectableCardComponent, TagComponent} from '@lifekit-h
 import {type ShelfPrice, shelfPrices, type ShelfTile, tileNames} from './shelf-format';
 
 /**
- * One product on the Shelf, drawn as a card: photo, the household's first saved name (the shop's name when it has none), the
+ * One product in Browse, drawn as a card: photo, the household's first saved name (the shop's name when it has none), the
  * shop's name under a saved one, the main and second shop's prices with the cheaper marked, and Add or On the list. Pressing it
- * puts the product on the list; the card stays pressed while it is there. The scale button in the corner opens the compare
+ * puts the product on the list; the card stays pressed while it is there. The info button in the corner opens the product
  * sheet. With no photo, or one that does not load, the initial letter stands in.
  */
 @Component({
@@ -66,11 +66,11 @@ import {type ShelfPrice, shelfPrices, type ShelfTile, tileNames} from './shelf-f
       }
     </cmn-selectable-card>
     <cmn-button
-      [aria-label]="'Compare ' + tile().product.name + ' across the shops'"
-      (clicked)="compare.emit()"
+      [aria-label]="'Details of ' + tile().product.name"
+      (clicked)="info.emit()"
       class="absolute top-cmn-1 right-cmn-1"
       variant="ghost"
-      icon="Scale"
+      icon="Info"
     />
   `,
 })
@@ -79,8 +79,8 @@ export class ShelfCardComponent {
   public readonly onList = input(false);
   public readonly busy = input(false);
   public readonly picked = output();
-  /** The scale button beside the tile: show the product at all four shops. */
-  public readonly compare = output();
+  /** The info button in the corner of the tile: open the product sheet. */
+  public readonly info = output();
 
   /** The address that failed to load, so a changed address is tried again. */
   protected readonly failed = signal<string | null>(null);

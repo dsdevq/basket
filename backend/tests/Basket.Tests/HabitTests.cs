@@ -108,6 +108,28 @@ public sealed class HabitTests
         habits.Single(h => h.GetProperty("name").GetString() == "Filler").GetProperty("usual").GetBoolean().Should().BeTrue();
     }
 
+    // The captain's Browse row "Bought in the last 10 trips": one trip inside the window is enough, even when it is not usual.
+    [Fact]
+    public async Task Recent_marks_what_any_of_the_latest_ten_trips_bought()
+    {
+        await using var factory = new BasketFactory();
+        var (owner, _) = await factory.OwnerAsync();
+        var old = await ProductAsync(factory, "Old habit");
+        var once = await ProductAsync(factory, "Bought once");
+        await TripAsync(factory, owner, old);
+        for (var i = 0; i < 9; i++)
+        {
+            await TripAsync(factory, owner, once);
+        }
+
+        await TripAsync(factory, owner, once);
+
+        var habits = await HabitsAsync(owner);
+
+        habits.Single(h => h.GetProperty("name").GetString() == "Old habit").GetProperty("recent").GetBoolean().Should().BeFalse();
+        habits.Single(h => h.GetProperty("name").GetString() == "Bought once").GetProperty("recent").GetBoolean().Should().BeTrue();
+    }
+
     [Fact]
     public async Task Typed_lines_and_deleted_products_are_not_ranked()
     {

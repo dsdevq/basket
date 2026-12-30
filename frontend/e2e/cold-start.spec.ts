@@ -14,7 +14,6 @@ const MAX_SHIFT = 0.1;
 const PAGES = [
   '/list',
   '/history',
-  '/shelf',
   '/plan',
   '/plan/by-shop',
   '/prices',

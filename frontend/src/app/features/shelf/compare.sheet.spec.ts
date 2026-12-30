@@ -84,7 +84,8 @@ async function render(
   await fixture.whenStable();
   fixture.detectChanges();
   const host = fixture.nativeElement as HTMLElement;
-  const rows = () => Array.from(host.querySelectorAll('cmn-list-item-row'));
+  const rows = () =>
+    Array.from(host.querySelector('cmn-list-section')?.querySelectorAll('cmn-list-item-row') ?? []);
   const press = async (el: Element | undefined): Promise<void> => {
     (el as HTMLElement).click();
     await fixture.whenStable();
@@ -185,5 +186,20 @@ describe('CompareSheetComponent', () => {
 
     expect(rows()[0]?.textContent).toContain('On the list');
     expect(rows()[1]?.textContent).not.toContain('On the list');
+  });
+
+  // BASK-91: the product sheet carries each shop's page link and its price history.
+  it('lists each shop page with a link and a price history button', async () => {
+    const {host} = await render();
+
+    const section = host.querySelectorAll('cmn-list-section')[1];
+    const links = Array.from(section?.querySelectorAll('a') ?? []);
+    expect(links.map(a => a.getAttribute('href'))).toEqual([
+      'https://example.test/lidl',
+      'https://example.test/aldi',
+    ]);
+    expect(section?.querySelectorAll('button[aria-label^="Price history at"]').length).toBe(
+      links.length
+    );
   });
 });

@@ -85,21 +85,6 @@ export function shelfTiles(
   return [...kept].sort((a, b) => b.boughtIn - a.boughtIn);
 }
 
-/**
- * The Shelf's own filter chips: what the household usually buys, what the second shop sells for less than the main shop, or
- * everything. The shops come from the region, so a region with one shop has no "cheaper" chip.
- */
-export type ShelfChip = 'usual' | 'cheaper' | 'all';
-
-export function shelfChips(): readonly {readonly value: ShelfChip; readonly label: string}[] {
-  const second = activeRegion().secondShop;
-  return [
-    {value: 'usual', label: 'Usually bought'},
-    ...(second ? [{value: 'cheaper' as const, label: `${shopName(second)} cheaper`}] : []),
-    {value: 'all', label: 'All'},
-  ];
-}
-
 const SHOPS_COMPARED = 2;
 
 /** One shop's price on a tile; `cheaper` marks the lower of two current prices. */
@@ -163,19 +148,4 @@ export function matchesSearch(product: Product, query: string): boolean {
     ...product.stores.flatMap(entry => [entry.name, entry.listing?.title ?? '']),
   ];
   return names.some(name => name.toLocaleLowerCase(culture()).includes(needle));
-}
-
-/** The tiles a chip and a search keep. Usually bought comes most-bought first; the others keep the Shelf's own order. */
-export function shelfChipTiles(
-  products: readonly Product[],
-  chip: ShelfChip,
-  query: string,
-  habits: ReadonlyMap<string, Habit>
-): ShelfTile[] {
-  const matching = products.filter(product => matchesSearch(product, query));
-  if (chip === 'usual') {
-    return shelfTiles(matching, 'all', 'usual', habits);
-  }
-  const tiles = shelfTiles(matching, 'all', 'all', habits);
-  return chip === 'cheaper' ? tiles.filter(tile => cheaperAtSecond(tile.product)) : tiles;
 }
