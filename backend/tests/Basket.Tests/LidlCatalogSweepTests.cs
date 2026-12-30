@@ -24,6 +24,8 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
     private const string Index = "https://www.lidl.ie/static/sitemap.xml";
     private const string PagesSitemap = "https://www.lidl.ie/static/pages_en-IE_ie.xml.gz";
     private const string ButterPage = "https://www.lidl.ie/p/dairyfield-unsalted-butter/p90000001";
+    private const string ProductSitemap = "https://www.lidl.ie/p/export/IE/en/product_sitemap.xml.gz";
+    private const string FocacciaPage = "https://www.lidl.ie/p/chef-select-focaccia/p11000431";
     private const string BiscuitsPage = "https://www.lidl.ie/p/crumbly-oat-biscuits/p90000002";
     private const string TeaPage = "https://www.lidl.ie/p/teahouse-tea-bags/p90000003";
     private const string LentilsPage = "https://www.lidl.ie/p/red-lentils/p90000004";
@@ -38,6 +40,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         var fetcher = new FakeFetcher()
             .Serve(Index, Fixtures.Read("lidl-sitemap-index.xml"))
             .Serve(PagesSitemap, Fixtures.Read("lidl-pages-sitemap.xml"))
+            .Serve(ProductSitemap, Fixtures.Read("lidl-product-sitemap.xml"))
             .Serve(Root, Fixtures.Read("lidl-catalog-page-1.html"))
             .Serve(Root + "?offset=12", Fixtures.Read("lidl-catalog-page-2.html"))
             .Serve(Root + "?offset=24", Fixtures.Read("lidl-catalog-page-empty.html"))
@@ -45,6 +48,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
             .Serve(FruitVeg + "?offset=12", Fixtures.Read("lidl-catalog-page-empty.html"))
             .Serve(Chilled, Fixtures.Read("lidl-catalog-page-2.html"))
             .Serve(Chilled + "?offset=12", Fixtures.Read("lidl-catalog-page-empty.html"));
+        fetcher.Serve(FocacciaPage, Fixtures.Read("lidl-product-page-full.html"));
         if (withBarcodes)
         {
             fetcher.Serve(ButterPage, Fixtures.Read("lidl-product-page-gtin.html"))
@@ -55,6 +59,9 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
 
         return fetcher;
     }
+
+    private static string SitemapOf(params string[] pages) =>
+        "<urlset>" + string.Concat(pages.Select(p => $"<url><loc>{p}</loc></url>")) + "</urlset>";
 
     private Task SweepAsync(FakeFetcher fetcher, int barcodeCap = 200, bool matching = false) =>
         _factory.WithDb(async db =>
@@ -76,6 +83,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
     private Task CleanAsync() =>
         _factory.WithDb(async db =>
         {
+            await db.StoreListings.ExecuteDeleteAsync();
             await db.StoreProducts.ExecuteDeleteAsync();
             await db.PricePullRuns.ExecuteDeleteAsync();
             return 0;
@@ -92,8 +100,8 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         await SweepAsync(Shop());
 
         var products = await ProductsAsync();
-        products.Select(p => p.ExternalId).Should().Equal("90000001", "90000002", "90000003", "90000004");
-        var butter = products[0];
+        products.Select(p => p.ExternalId).Where(id => id.StartsWith("9")).Should().Equal("90000001", "90000002", "90000003", "90000004");
+        var butter = products.Single(p => p.ExternalId == "90000001");
         butter.Name.Should().Be("DAIRYFIELD Unsalted Butter 250g");
         butter.Brand.Should().Be("DAIRYFIELD");
         butter.Category.Should().Be("Food and near food > Dairy > Butter");
@@ -104,7 +112,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         await _factory.WithDb(async db =>
         {
             var prices = await db.StoreProductPrices.Join(db.StoreProducts, x => x.StoreProductId, p => p.Id, (x, p) => new { p.ExternalId, x }).ToListAsync();
-            prices.Select(p => p.ExternalId).Should().BeEquivalentTo(["90000001", "90000002", "90000004"], "the tea has no price and gets no row");
+            prices.Select(p => p.ExternalId).Should().BeEquivalentTo(["90000001", "90000002", "90000004"], "the tea has no price and gets no row, nor has a product only the sitemap lists");
             prices.Single(p => p.ExternalId == "90000001").x.Price.Should().Be(2.49m);
             prices.Single(p => p.ExternalId == "90000002").x.LoyaltyPrice.Should().Be(1.19m);
             return 0;
@@ -152,6 +160,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
             Root, Root + "?offset=12", Root + "?offset=24",
             FruitVeg, FruitVeg + "?offset=12", // the second page is empty: past the last page
             Chilled, Chilled + "?offset=12",
+            ProductSitemap,
             ButterPage, BiscuitsPage, TeaPage, LentilsPage);
         fetcher.Requested.Should().NotContain(u => u.Contains("/q/api/search"));
         fetcher.Requested.Should().NotContain(u => u.Contains("garden") || u.Contains("power-tools") || u.Contains("example.com"));
@@ -169,8 +178,8 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
             var run = await db.PricePullRuns.SingleAsync(r => r.Store == Store.Lidl);
             run.Outcome.Should().Be(PullOutcome.Ok);
             run.Kind.Should().Be(RunKind.Sweep);
-            run.Read.Should().Be(4);
-            run.Listings.Should().Be(4);
+            run.Read.Should().Be(16);
+            run.Listings.Should().Be(16);
             return 0;
         });
     }
@@ -181,7 +190,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         await CleanAsync();
         await SweepAsync(Shop());
         var products = await ProductsAsync();
-        products.Select(p => p.Barcode).Should().Equal("04000000000013", null, "04000000000013", "04000000000013");
+        products.Where(p => p.ExternalId.StartsWith("9")).Select(p => p.Barcode).Should().Equal("04000000000013", null, "04000000000013", "04000000000013");
 
         _clock.Advance(TimeSpan.FromDays(1));
         var second = Shop();
@@ -199,7 +208,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
 
         await SweepAsync(fetcher, barcodeCap: 2);
 
-        fetcher.Requested.Count(u => u.Contains("/p/")).Should().Be(2);
+        fetcher.Requested.Count(u => u.Contains("/p/") && !u.Contains("/p/export/")).Should().Be(2);
         (await ProductsAsync()).Count(p => p.Barcode != null).Should().BeInRange(1, 2);
     }
 
@@ -214,7 +223,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
             _clock.Advance(TimeSpan.FromDays(1));
         }
 
-        (await ProductsAsync()).Where(p => p.ExternalId != "90000002").Should().OnlyContain(p => p.Barcode != null, "the bad page took one night in a few, not every night");
+        (await ProductsAsync()).Where(p => p.ExternalId.StartsWith("9") && p.ExternalId != "90000002").Should().OnlyContain(p => p.Barcode != null, "the bad page took one night in a few, not every night");
     }
 
     [Fact]
@@ -228,7 +237,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         await SweepAsync(Shop(withBarcodes: false));
 
         (await _factory.WithDb(db => db.StoreProductPrices.CountAsync())).Should().Be(before);
-        (await ProductsAsync()).Select(p => p.Barcode).Should().Equal("04000000000013", null, "04000000000013", "04000000000013");
+        (await ProductsAsync()).Where(p => p.ExternalId.StartsWith("9")).Select(p => p.Barcode).Should().Equal("04000000000013", null, "04000000000013", "04000000000013");
     }
 
     [Fact]
@@ -242,7 +251,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         await SweepAsync(refused);
 
         refused.Requested.Should().NotContain(FruitVeg, "nothing is asked for after a refusal");
-        refused.Requested.Where(u => u.Contains("/p/")).Should().BeEmpty();
+        refused.Requested.Where(u => u.Contains("/p/") && !u.Contains("/p/export/")).Should().BeEmpty();
         await _factory.WithDb(async db =>
         {
             var run = await db.PricePullRuns.Where(r => r.Store == Store.Lidl).OrderByDescending(r => r.StartedAt).FirstAsync();
@@ -354,8 +363,9 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         await SweepAsync(Shop());
         _clock.Advance(TimeSpan.FromDays(1));
 
-        // Only the first category is listed; the other two are gone, so 3 of the 4 known products are seen.
+        // Only the first category is listed and the product sitemap names only the butter, so 3 of the 16 known products are seen.
         var fetcher = Shop()
+            .Serve(ProductSitemap, SitemapOf(ButterPage))
             .Serve(FruitVeg, new FetchResult(FetchStatus.NotFound, null, "404"))
             .Serve(Chilled, new FetchResult(FetchStatus.NotFound, null, "404"))
             .Serve(Root + "?offset=12", Fixtures.Read("lidl-catalog-page-empty.html"));
@@ -365,7 +375,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
         {
             var run = await db.PricePullRuns.Where(r => r.Store == Store.Lidl).OrderByDescending(r => r.StartedAt).FirstAsync();
             run.Outcome.Should().Be(PullOutcome.Partial);
-            run.Message.Should().Contain("listed 3 of the 4 known products").And.Contain("90 percent").And.Contain("nothing was marked discontinued");
+            run.Message.Should().Contain("listed 3 of the 16 known products").And.Contain("90 percent").And.Contain("nothing was marked discontinued");
             run.Message.Should().NotContain("404").And.NotContain("empty");
             (await db.StoreProducts.CountAsync(p => p.DiscontinuedAt != null)).Should().Be(0);
             return 0;
@@ -484,7 +494,7 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
             butter.Name.Should().Be("DAIRYFIELD Unsalted Butter 250g", "an unusable tile writes no field");
             var run = await db.PricePullRuns.Where(r => r.Store == Store.Lidl).OrderByDescending(r => r.StartedAt).FirstAsync();
             run.Outcome.Should().Be(PullOutcome.Ok);
-            run.Read.Should().Be(4);
+            run.Read.Should().Be(16);
             return 0;
         });
     }
@@ -507,5 +517,158 @@ public sealed class LidlCatalogSweepTests : IClassFixture<BasketFactory>
 
         endless.Requested.Count(u => u.StartsWith(Root)).Should().BeLessThanOrEqualTo(120);
         (await _factory.WithDb(db => db.StoreProducts.CountAsync(p => p.DiscontinuedAt != null))).Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Every_page_of_the_product_sitemap_becomes_a_row_named_from_its_slug_with_no_price_and_a_tile_keeps_its_own_name()
+    {
+        await CleanAsync();
+
+        await SweepAsync(Shop(), barcodeCap: 0);
+
+        var products = await ProductsAsync();
+        products.Should().HaveCount(16, "4 tile products and 12 sitemap-only products");
+        var salad = products.Single(p => p.ExternalId == "11001938");
+        salad.Name.Should().Be("Milbona Xxl Salad Cheese");
+        salad.Url.Should().Be("https://www.lidl.ie/p/milbona-xxl-salad-cheese/p11001938");
+        salad.ImageUrl.Should().BeNull();
+        products.Single(p => p.ExternalId == "90000001").Name.Should().Be("DAIRYFIELD Unsalted Butter 250g", "the sitemap also lists it, but the tile's name is better than its slug");
+        await _factory.WithDb(async db =>
+        {
+            (await db.StoreProductPrices.AnyAsync(x => x.StoreProductId == salad.Id)).Should().BeFalse();
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_product_that_leaves_the_sitemap_and_the_tiles_is_marked_delisted_and_one_that_stays_is_not()
+    {
+        await CleanAsync();
+        await SweepAsync(Shop(), barcodeCap: 0);
+        _clock.Advance(TimeSpan.FromDays(1));
+        var night = Fixtures.Read("lidl-product-sitemap.xml").Replace("https://www.lidl.ie/p/cien-men-5-blade-razor/p11000043", "https://www.lidl.ie/c/gone/s1");
+
+        await SweepAsync(Shop().Serve(ProductSitemap, night), barcodeCap: 0);
+
+        var products = await ProductsAsync();
+        products.Where(p => p.DiscontinuedAt != null).Select(p => p.ExternalId).Should().Equal("11000043");
+    }
+
+    [Fact]
+    public async Task A_product_sitemap_that_is_down_leaves_the_night_partial_and_delists_nothing()
+    {
+        await CleanAsync();
+        await SweepAsync(Shop(), barcodeCap: 0);
+        _clock.Advance(TimeSpan.FromDays(1));
+
+        await SweepAsync(Shop().Serve(ProductSitemap, new FetchResult(FetchStatus.Failed, null, "HTTP 500")), barcodeCap: 0);
+
+        await _factory.WithDb(async db =>
+        {
+            (await db.StoreProducts.CountAsync(p => p.DiscontinuedAt != null)).Should().Be(0);
+            var run = await db.PricePullRuns.Where(r => r.Store == Store.Lidl).OrderByDescending(r => r.StartedAt).FirstAsync();
+            run.Outcome.Should().Be(PullOutcome.Partial);
+            run.Message.Should().Contain("product sitemap was not read");
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_refused_product_sitemap_ends_the_night_and_no_product_page_is_opened()
+    {
+        await CleanAsync();
+        var fetcher = Shop().Serve(ProductSitemap, new FetchResult(FetchStatus.Blocked, null, "www.lidl.ie answered HTTP 403"));
+
+        await SweepAsync(fetcher);
+
+        fetcher.Requested.Where(u => u.Contains("/p/") && !u.Contains("/p/export/")).Should().BeEmpty();
+        await _factory.WithDb(async db =>
+        {
+            (await db.PricePullRuns.SingleAsync(r => r.Store == Store.Lidl)).Outcome.Should().Be(PullOutcome.Blocked);
+            return 0;
+        });
+    }
+
+    private async Task<Guid> LinkFocacciaAsync()
+    {
+        var listingId = Guid.NewGuid();
+        await _factory.OwnerAsync();
+        await _factory.WithDb(async db =>
+        {
+            var owner = await db.Users.Select(u => u.Id).FirstAsync();
+            var product = new Product { Id = Guid.NewGuid(), Name = "Focaccia", AddedAt = _clock.GetUtcNow(), AddedByUserId = owner };
+            db.Products.Add(product);
+            db.StoreListings.Add(new StoreListing { Id = listingId, ProductId = product.Id, Store = Store.Lidl, Url = FocacciaPage, AddedAt = _clock.GetUtcNow() });
+            await db.SaveChangesAsync();
+            return 0;
+        });
+        return listingId;
+    }
+
+    [Fact]
+    public async Task A_sitemap_only_product_linked_to_a_shelf_product_has_its_page_read_and_gets_photo_category_barcode_and_price()
+    {
+        await CleanAsync();
+        var listingId = await LinkFocacciaAsync();
+        var fetcher = Shop();
+
+        await SweepAsync(fetcher);
+
+        fetcher.Requested.Should().Contain(FocacciaPage);
+        fetcher.Requested.Count(u => u == FocacciaPage).Should().Be(1);
+        await _factory.WithDb(async db =>
+        {
+            var focaccia = await db.StoreProducts.SingleAsync(p => p.Store == Store.Lidl && p.ExternalId == "11000431");
+            focaccia.Name.Should().Be("CHEF SELECT Focaccia");
+            focaccia.Brand.Should().Be("CHEF SELECT");
+            focaccia.Barcode.Should().Be("04000000000013");
+            focaccia.Category.Should().Be("Food and near food > Bakery > Fresh bread");
+            focaccia.ImageUrl.Should().Be("https://www.lidl.ie/assets/gcp3284021da2a04527a3940a1b88a8da88.png");
+            (await db.StoreProductPrices.SingleAsync(x => x.StoreProductId == focaccia.Id)).Price.Should().Be(2.99m);
+            (await db.StoreListings.SingleAsync(l => l.Id == listingId)).StoreProductId.Should().Be(focaccia.Id);
+            (await db.PriceObservations.SingleAsync(o => o.ListingId == listingId)).Price.Should().Be(2.99m);
+            return 0;
+        });
+    }
+
+    [Fact]
+    public async Task A_linked_product_takes_the_nightly_cap_before_tile_products_and_the_cap_is_never_exceeded()
+    {
+        await CleanAsync();
+        await LinkFocacciaAsync();
+        var fetcher = Shop();
+
+        await SweepAsync(fetcher, barcodeCap: 1);
+
+        fetcher.Requested.Where(u => u.Contains("/p/") && !u.Contains("/p/export/")).Should().Equal(FocacciaPage);
+    }
+
+    [Fact]
+    public async Task A_page_read_keeps_a_priced_tiles_offer_and_name()
+    {
+        await CleanAsync();
+        await SweepAsync(Shop(), barcodeCap: 0);
+        await LinkFocacciaAsync();
+        _clock.Advance(TimeSpan.FromDays(1));
+        var priced = await _factory.WithDb(async db =>
+        {
+            var butter = await db.StoreProducts.SingleAsync(p => p.ExternalId == "90000001");
+            db.StoreListings.Add(new StoreListing { Id = Guid.NewGuid(), ProductId = (await db.Products.FirstAsync()).Id, Store = Store.Lidl, Url = ButterPage, AddedAt = _clock.GetUtcNow() });
+            await db.SaveChangesAsync();
+            return butter.Id;
+        });
+        var before = await _factory.WithDb(db => db.StoreProductPrices.Where(x => x.StoreProductId == priced).OrderByDescending(x => x.ObservedOn).FirstAsync());
+
+        await SweepAsync(Shop());
+
+        await _factory.WithDb(async db =>
+        {
+            var butter = await db.StoreProducts.SingleAsync(p => p.Id == priced);
+            butter.Name.Should().Be("DAIRYFIELD Unsalted Butter 250g");
+            var latest = await db.StoreProductPrices.Where(x => x.StoreProductId == priced).OrderByDescending(x => x.ObservedOn).FirstAsync();
+            latest.Price.Should().Be(before.Price);
+            latest.LoyaltyPrice.Should().Be(before.LoyaltyPrice);
+            return 0;
+        });
     }
 }

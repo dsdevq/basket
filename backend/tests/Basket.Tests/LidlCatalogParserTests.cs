@@ -1,3 +1,4 @@
+using Basket.Api.Prices.Catalog;
 using Basket.Api.Prices.Parsing;
 using Basket.Tests.Support;
 using FluentAssertions;
@@ -103,5 +104,26 @@ public sealed class LidlCatalogParserTests
         var html = Fixtures.Read("lidl-catalog-page-2.html").Replace("erpNumber&quot;: &quot;90000003&quot;, ", "");
 
         LidlParser.ParseCatalogTiles(html).Select(i => i.ExternalId).Should().NotContain("90000003");
+    }
+
+    [Fact]
+    public void The_product_sitemap_gives_each_product_once_with_a_name_from_its_slug_and_skips_other_addresses()
+    {
+        var items = LidlParser.ParseSitemapProducts(Fixtures.Read("lidl-product-sitemap.xml"));
+
+        items.Should().HaveCount(13, "12 real products and the butter; the repeated focaccia and the category page are not extra");
+        items[3].Should().Be(new CatalogItem("11000431", "https://www.lidl.ie/p/chef-select-focaccia/p11000431", "Chef Select Focaccia"));
+    }
+
+    [Fact]
+    public void A_product_page_gives_name_with_brand_photo_barcode_category_and_price()
+    {
+        var item = LidlParser.ParseProductPage(Fixtures.Read("lidl-product-page-full.html"), "11000431", "https://www.lidl.ie/p/chef-select-focaccia/p11000431");
+
+        item.Name.Should().Be("CHEF SELECT Focaccia");
+        item.Barcode.Should().Be("04000000000013");
+        item.Category.Should().Be("Food and near food > Bakery > Fresh bread");
+        item.ImageUrl.Should().Be("https://www.lidl.ie/assets/gcp3284021da2a04527a3940a1b88a8da88.png");
+        item.Price.Should().Be(2.99m);
     }
 }
