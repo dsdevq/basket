@@ -5,16 +5,18 @@ import {CMN_DRAWER_DATA, CmnDrawerRef} from '@lifekit-hq/ui';
 import type {Trip} from './history.model';
 import {PhotoShrinker} from './photo-shrinker';
 import {ReceiptsApi} from './receipt.api';
-import type {ReceiptRead} from './receipt.model';
+import type {ReceiptRead, ReceiptSheetData} from './receipt.model';
 import {ReceiptSheetComponent} from './receipt.sheet';
 
-const DATA = {
+const DATA: ReceiptSheetData = {
   readers: [{id: 'model', name: 'Claude Haiku'}],
   shops: [
     {slug: 'tesco', name: 'Tesco'},
     {slug: 'dunnes', name: 'Dunnes'},
   ],
 };
+
+const SHRUNK = new Blob([new Uint8Array([9, 9])], {type: 'image/jpeg'});
 
 const READ: ReceiptRead = {
   lines: [
@@ -43,7 +45,7 @@ async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
 
 function render(api: Record<string, ReturnType<typeof vi.fn>>, data = DATA) {
   const ref = {close: vi.fn()};
-  const shrink = vi.fn((file: Blob) => Promise.resolve(file));
+  const shrink = vi.fn(() => Promise.resolve(SHRUNK));
   TestBed.configureTestingModule({
     providers: [
       {provide: ReceiptsApi, useValue: api},
@@ -120,7 +122,7 @@ describe('ReceiptSheetComponent', () => {
     await press('Read receipt');
 
     expect(shrink).toHaveBeenCalledWith(PHOTO);
-    expect(read).toHaveBeenCalledWith('tesco', 'model', PHOTO);
+    expect(read).toHaveBeenCalledWith('tesco', 'model', SHRUNK);
     expect(fields().map(input => input.value)).toEqual([
       'TESCO WHOLE MILK 2L',
       '1',
@@ -129,7 +131,9 @@ describe('ReceiptSheetComponent', () => {
       '0.74',
       '1.11',
     ]);
-    expect(host.querySelector('[data-testid="sum"]')?.textContent).toContain('3.26');
+    expect(host.querySelector('[data-testid="sum"]')?.textContent).toContain(
+      'Lines add up to €3.26.'
+    );
   });
 
   it('saves the corrected lines, not the ones read, and closes with the trip', async () => {
@@ -179,7 +183,12 @@ describe('ReceiptSheetComponent', () => {
   });
 
   it("says so when today's limit is reached and keeps the photo for another try", async () => {
-    const read = vi.fn().mockRejectedValue(new HttpErrorResponse({status: 429}));
+    const read = vi.fn().mockRejectedValue(
+      new HttpErrorResponse({
+        status: 429,
+        error: {message: 'Reading receipts has reached today’s limit. Try again tomorrow.'},
+      })
+    );
     const {host, press, choosePhoto} = render(
       {read, save: vi.fn()},
       {
@@ -193,5 +202,40 @@ describe('ReceiptSheetComponent', () => {
 
     expect(host.textContent).toContain('reached today’s limit');
     expect(host.querySelector('[data-testid="photo-state"]')?.textContent).toContain('receipt.jpg');
+  });
+
+  it('shows the reason basket gives when it refuses, and the lost-connection text only when nothing answered', async () => {
+    const tooBig = new HttpErrorResponse({
+      status: 413,
+      error: {message: 'That photo is too large.'},
+    });
+    const read = vi
+      .fn()
+      .mockRejectedValueOnce(tooBig)
+      .mockRejectedValueOnce(new HttpErrorResponse({status: 0}));
+    const {host, press, choosePhoto} = render(
+      {read, save: vi.fn()},
+      {...DATA, shops: [{slug: 'tesco', name: 'Tesco'}]}
+    );
+    await choosePhoto();
+
+    await press('Read receipt');
+    expect(host.textContent).toContain('That photo is too large.');
+    expect(host.textContent).not.toContain('Could not reach basket');
+
+    await press('Read receipt');
+    expect(host.textContent).toContain('Could not reach basket');
+  });
+
+  it('names the photo only once one is chosen', async () => {
+    const {host, choosePhoto} = render({read: vi.fn(), save: vi.fn()});
+    expect(host.textContent).not.toContain('No photo yet');
+    expect(host.querySelector('[data-testid="photo-state"]')).toBeNull();
+
+    await choosePhoto();
+
+    expect(host.querySelector('[data-testid="photo-state"]')?.textContent).toContain(
+      'Photo ready: receipt.jpg'
+    );
   });
 });

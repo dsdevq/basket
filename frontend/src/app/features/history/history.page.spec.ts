@@ -9,7 +9,7 @@ import {HistoryApi} from './history.api';
 import type {Trip, TripItem} from './history.model';
 import {HistoryPage} from './history.page';
 import {ReceiptsApi} from './receipt.api';
-import type {ReceiptReaders} from './receipt.model';
+import type {ReceiptReaders, ReceiptSheetData} from './receipt.model';
 import {ReceiptSheetComponent} from './receipt.sheet';
 
 async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
@@ -64,14 +64,8 @@ const OLDER: Trip = {
 };
 const TRIPS: Trip[] = [RECEIPT, TICKED, OLDER];
 
-const NO_READER: ReceiptReaders = {readers: [], shops: []};
-const MODEL_READER: ReceiptReaders = {
-  readers: [{id: 'model', name: 'Claude Haiku'}],
-  shops: [
-    {slug: 'tesco', name: 'Tesco'},
-    {slug: 'dunnes', name: 'Dunnes'},
-  ],
-};
+const NO_READER: ReceiptReaders = {readers: []};
+const MODEL_READER: ReceiptReaders = {readers: [{id: 'model', name: 'Claude Haiku'}]};
 
 async function render(
   trips: Trip[],
@@ -298,17 +292,20 @@ describe('HistoryPage', () => {
     });
 
     it('opens the receipt sheet with the readers and only the receipt shops the household has on', async () => {
-      setRegion({...IRELAND, shops: IRELAND.shops.filter(shop => shop.slug !== 'dunnes')});
+      // The region lists only the shops the household has on, so Dunnes, which takes receipts, is left out here as it is in My shops.
+      setRegion({
+        ...IRELAND,
+        shops: IRELAND.shops.filter(shop => ['lidl', 'tesco', 'polonez'].includes(shop.slug)),
+      });
       const {fixture, host, drawer} = await render(TRIPS, false, MODEL_READER);
 
       addButton(host)?.click();
       await settle(fixture);
 
-      const [component, config] = drawer.open.mock.calls[0] as [unknown, {data: ReceiptReaders}];
+      const [component, config] = drawer.open.mock.calls[0] as [unknown, {data: ReceiptSheetData}];
       expect(component).toBe(ReceiptSheetComponent);
       expect(config.data.readers.map(reader => reader.id)).toEqual(['model']);
-      // Dunnes takes receipts, but this household turned it off in My shops.
-      expect(config.data.shops.map(shop => shop.slug)).toEqual(['tesco']);
+      expect(config.data.shops.map(shop => shop.slug)).toEqual(['lidl', 'tesco', 'polonez']);
     });
 
     it('reads the history again and opens the trip the receipt made', async () => {

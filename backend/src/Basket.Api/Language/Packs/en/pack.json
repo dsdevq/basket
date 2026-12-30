@@ -10,6 +10,7 @@
     "ml": "ml", "cl": "cl",
     "lb": "lb", "lbs": "lb", "oz": "oz"
   },
+  "receiptNoise": ["card payment", "debit card", "credit card", "card number", "visa", "mastercard", "maestro", "amex", "contactless", "customer", "cashier", "served by", "loyalty", "points", "subtotal", "vat"],
   "counts": ["pcs", "pc", "piece", "pieces", "x", "pack", "packs", "packet", "packets"],
   "endings": ["es", "s"]
 }

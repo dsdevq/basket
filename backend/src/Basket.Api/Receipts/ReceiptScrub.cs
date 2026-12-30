@@ -1,10 +1,13 @@
 using System.Text.RegularExpressions;
+using Basket.Api.Language;
 
 namespace Basket.Api.Receipts;
 
 /// <summary>
 /// What never reaches the screen or the database from a receipt: a card or account number, and the words of a line that is about a
 /// person or a payment, not a product. The prompt tells the model to leave them out; this is the check that does not depend on it.
+/// No word or shop is written here: the phrases that mark such a line come from the language packs the household has on and from the
+/// loyalty schemes of the region's shops.
 /// </summary>
 public static partial class ReceiptScrub
 {
@@ -16,13 +19,25 @@ public static partial class ReceiptScrub
     [GeneratedRegex(@"[*xX•]{3,}[ \-]?\d{2,}")]
     private static partial Regex MaskedNumber();
 
-    /// <summary>Lines that say who paid or served, how it was paid or what the loyalty scheme gave; none is a product.</summary>
-    [GeneratedRegex(@"\b(?:card|clubcard|visa|mastercard|maestro|amex|contactless|customer|cashier|served by|loyalty|points|subtotal|vat)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex NotAProduct();
+    /// <summary>The phrases that mark a line as no product: the enabled packs' receipt noise and each shop's loyalty scheme.</summary>
+    public static IReadOnlyList<string> NoisePhrases(IEnumerable<LanguagePack> packs, IEnumerable<ShopDefinition> shops) =>
+        packs.SelectMany(p => p.ReceiptNoise)
+            .Concat(shops.Select(s => TextFold.Fold(s.LoyaltyScheme)))
+            .Where(p => p.Length > 0)
+            .Distinct()
+            .ToList();
 
     /// <summary>What a reader gave for a line: null when the line is about a person or a payment, else its name without any long number.</summary>
-    public static string? ReadName(string? raw) =>
-        string.IsNullOrWhiteSpace(raw) || NotAProduct().IsMatch(raw) ? null : Numbers(raw);
+    public static string? ReadName(string? raw, IReadOnlyList<string> noise)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var folded = TextFold.Fold(raw);
+        return noise.Any(phrase => Regex.IsMatch(folded, @"(?<!\p{L})" + Regex.Escape(phrase) + @"(?!\p{L})")) ? null : Numbers(raw);
+    }
 
     /// <summary>
     /// The name with every long number cut out, or null when no letter is left. It is the one rule for text that is stored: it holds

@@ -12,14 +12,13 @@ import {
   type SelectOption,
 } from '@lifekit-hq/ui';
 
-import {HttpStatus, statusOf} from '../../core/http-status';
+import {statusOf} from '../../core/http-status';
+import {money as formatMoney} from '../prices/price-format';
 import type {Trip} from './history.model';
 import {regionDay} from './history-format';
 import {PhotoShrinker} from './photo-shrinker';
 import {ReceiptsApi} from './receipt.api';
-import type {ReceiptLine, ReceiptReaders} from './receipt.model';
-
-export type ReceiptSheetData = ReceiptReaders;
+import type {ReceiptLine, ReceiptSheetData} from './receipt.model';
 
 type LineGroup = FormGroup<{
   name: FormControl<string>;
@@ -27,11 +26,10 @@ type LineGroup = FormGroup<{
   price: FormControl<string>;
 }>;
 
-/** What each refusal of the read or the save says; anything else is a lost connection. */
-const REFUSALS: Readonly<Record<number, string>> = {
-  [HttpStatus.tooManyRequests]: 'Reading receipts has reached today’s limit. Try again tomorrow.',
-  [HttpStatus.badGateway]: 'The receipt could not be read. Try again, or take a clearer photo.',
-};
+/** What statusOf says when the request never got an answer. */
+const NO_ANSWER = 0;
+
+/** Said only when basket gave no answer at all (the request never arrived). */
 const LOST = 'Could not reach basket. Check your connection and try again.';
 
 function toLine(group: LineGroup): ReceiptLine | null {
@@ -44,9 +42,18 @@ function toLine(group: LineGroup): ReceiptLine | null {
   return parsed.name && parsed.quantity > 0 && parsed.price > 0 ? parsed : null;
 }
 
+/** The reason basket gave (its `message`), else the lost-connection text when it gave no answer, else a plain failure. */
+function messageOf(error: unknown): string {
+  const message = (error as {error?: {message?: unknown}} | null)?.error?.message;
+  if (typeof message === 'string' && message) {
+    return message;
+  }
+  return statusOf(error) === NO_ANSWER ? LOST : 'Something went wrong. Try again.';
+}
+
 const CENTS = 100;
 
-function money(value: number): string {
+function plain(value: number): string {
   return String(Math.round(value * CENTS) / CENTS);
 }
 
@@ -122,9 +129,11 @@ function money(value: number): string {
             >Choose photo</cmn-button
           >
         </div>
-        <p class="text-cmn-sm text-text-secondary" data-testid="photo-state">
-          {{ photo() ? 'Photo ready: ' + photo()?.name : 'No photo yet.' }}
-        </p>
+        @if (photo()) {
+          <p class="text-cmn-sm text-text-secondary" data-testid="photo-state">
+            Photo ready: {{ photo()?.name }}
+          </p>
+        }
         <cmn-button
           [loading]="busy()"
           [disabled]="!shop.value || !photo()"
@@ -152,18 +161,32 @@ function money(value: number): string {
             <cmn-input [formControl]="total" inputmode="decimal" placeholder="0.00" />
           </cmn-form-field>
         </div>
+        <div class="text-cmn-xs text-text-secondary flex gap-cmn-2 pr-cmn-10" aria-hidden="true">
+          <span class="min-w-0 flex-1">Name</span>
+          <span class="w-16">Qty</span>
+          <span class="w-20">Price</span>
+        </div>
         <div class="flex flex-col gap-cmn-3" data-testid="lines">
           @for (line of lines.controls; track line; let i = $index) {
-            <div [formGroup]="line" class="flex items-end gap-cmn-2" data-testid="line">
-              <cmn-form-field class="min-w-0 flex-1" label="Name">
-                <cmn-input formControlName="name" autocomplete="off" />
-              </cmn-form-field>
-              <cmn-form-field class="w-16" label="Qty">
-                <cmn-input formControlName="quantity" inputmode="decimal" />
-              </cmn-form-field>
-              <cmn-form-field class="w-20" label="Price">
-                <cmn-input formControlName="price" inputmode="decimal" />
-              </cmn-form-field>
+            <div [formGroup]="line" class="flex items-center gap-cmn-2" data-testid="line">
+              <cmn-input
+                [ariaLabel]="'Name of line ' + (i + 1)"
+                class="min-w-0 flex-1"
+                formControlName="name"
+                autocomplete="off"
+              />
+              <cmn-input
+                [ariaLabel]="'Quantity of line ' + (i + 1)"
+                class="w-16"
+                formControlName="quantity"
+                inputmode="decimal"
+              />
+              <cmn-input
+                [ariaLabel]="'Price of line ' + (i + 1)"
+                class="w-20"
+                formControlName="price"
+                inputmode="decimal"
+              />
               <cmn-button
                 [aria-label]="'Remove ' + (line.controls.name.value || 'line')"
                 (clicked)="remove(i)"
@@ -223,7 +246,7 @@ export class ReceiptSheetComponent {
       (total, group) => total + (toLine(group)?.price ?? 0),
       0
     );
-    return `Lines add up to ${money(sum)}.`;
+    return `Lines add up to ${formatMoney(sum)}.`;
   });
 
   constructor() {
@@ -251,16 +274,16 @@ export class ReceiptSheetComponent {
       const found = await this.api.read(shop, this.reader(), sent);
       this.lines.clear();
       for (const line of found.lines) {
-        this.addGroup(line.name, String(line.quantity), money(line.price));
+        this.addGroup(line.name, String(line.quantity), plain(line.price));
       }
       if (!found.lines.length) {
         this.add();
       }
       this.date.setValue(found.date ?? regionDay(Date.now()));
-      this.total.setValue(found.total === null ? '' : money(found.total));
+      this.total.setValue(found.total === null ? '' : plain(found.total));
       this.step.set('check');
     } catch (error) {
-      this.problem.set(REFUSALS[statusOf(error)] ?? LOST);
+      this.problem.set(messageOf(error));
     } finally {
       this.busy.set(false);
     }
@@ -301,8 +324,7 @@ export class ReceiptSheetComponent {
         })
       );
     } catch (error) {
-      const message = (error as {error?: {message?: string}} | null)?.error?.message;
-      this.problem.set(statusOf(error) === HttpStatus.badRequest && message ? message : LOST);
+      this.problem.set(messageOf(error));
     } finally {
       this.busy.set(false);
     }

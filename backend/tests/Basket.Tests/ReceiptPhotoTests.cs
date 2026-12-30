@@ -58,16 +58,22 @@ public sealed class ReceiptPhotoTests : IClassFixture<ReceiptFactory>, IClassFix
         return client.PostAsync($"/api/receipts/read?shop={shop}&reader={reader}", content);
     }
 
+    private static Task ClearCallsAsync(BasketFactory factory) =>
+        factory.WithDb(async db =>
+        {
+            db.ReceiptReadCalls.RemoveRange(db.ReceiptReadCalls);
+            await db.SaveChangesAsync();
+            return 0;
+        });
+
     [Fact]
-    public async Task With_a_key_the_model_reader_and_every_receipt_shop_are_offered()
+    public async Task With_a_key_the_model_reader_is_offered()
     {
         var (owner, _) = await _factory.OwnerAsync();
 
         var body = await owner.GetFromJsonAsync<JsonElement>("/api/receipts/readers");
 
         body.GetProperty("readers").EnumerateArray().Select(r => r.GetProperty("id").GetString()).Should().Equal("model");
-        body.GetProperty("shops").EnumerateArray().Select(s => s.GetProperty("slug").GetString())
-            .Should().BeEquivalentTo("lidl", "aldi", "tesco", "dunnes", "centra", "polonez");
     }
 
     [Fact]
@@ -101,7 +107,8 @@ public sealed class ReceiptPhotoTests : IClassFixture<ReceiptFactory>, IClassFix
                 ("TESCO WHOLE MILK 2L", 1m, 2.15m),
                 ("BANANAS LOOSE", 0.74m, 1.11m),
                 ("HOVIS GRANARY BREAD", 2m, 3.50m),
-                ("BRENNANS PAN LOAF", 1m, 1.89m));
+                ("BRENNANS PAN LOAF", 1m, 1.89m),
+                ("BIRTHDAY CARD", 1m, 1.50m));
         (await _factory.WithDb(async db => (await db.Trips.CountAsync(), await db.TripItems.CountAsync(), await db.PaidPrices.CountAsync()))).Should().Be((0, 0, 0));
     }
 
@@ -128,7 +135,7 @@ public sealed class ReceiptPhotoTests : IClassFixture<ReceiptFactory>, IClassFix
     }
 
     [Fact]
-    public async Task Card_numbers_and_lines_about_a_person_or_a_payment_never_reach_the_lines()
+    public async Task Card_numbers_and_lines_about_a_person_a_payment_or_the_shops_loyalty_card_never_reach_the_lines()
     {
         var (owner, _) = await _factory.OwnerAsync();
         await SeedShelfAsync(_factory);
@@ -328,10 +335,31 @@ public sealed class ReceiptPhotoTests : IClassFixture<ReceiptFactory>, IClassFix
     }
 
     [Fact]
+    public async Task A_read_the_model_failed_still_counts_toward_the_daily_cap()
+    {
+        var (owner, _) = await _capped.OwnerAsync();
+        await SeedShelfAsync(_capped);
+        await ClearCallsAsync(_capped);
+        _capped.Model.Fail = HttpStatusCode.InternalServerError;
+        try
+        {
+            var failed = await ReadAsync(owner, "tesco");
+
+            failed.StatusCode.Should().Be(HttpStatusCode.BadGateway);
+            (await _capped.WithDb(db => db.ReceiptReadCalls.CountAsync())).Should().Be(1);
+        }
+        finally
+        {
+            _capped.Model.Fail = null;
+        }
+    }
+
+    [Fact]
     public async Task Past_the_daily_cap_a_read_is_refused_without_reaching_the_model()
     {
         var (owner, _) = await _capped.OwnerAsync();
         await SeedShelfAsync(_capped);
+        await ClearCallsAsync(_capped);
         _capped.Model.Requests.Clear();
 
         var first = await ReadAsync(owner, "tesco");

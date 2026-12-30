@@ -8,7 +8,7 @@ public sealed class ReceiptOptions
 {
     public const string Section = "Receipts";
 
-    /// <summary>The model that reads a photo; any model id the API serves that takes images.</summary>
+    /// <summary>The model that reads a photo: one that takes images and accepts a forced tool call (Haiku 5.5 does; Opus 5.5, Sonnet 5.5 and Fable refuse a forced <c>tool_choice</c> with thinking on, so they do not fit here).</summary>
     public string Model { get; set; } = "claude-haiku-5-5";
 
     /// <summary>Where the model's messages go; changed only to aim a test at a stand-in.</summary>

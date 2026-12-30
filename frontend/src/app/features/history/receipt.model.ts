@@ -6,13 +6,18 @@ export interface ReceiptReader {
   readonly name: string;
 }
 
+export interface ReceiptReaders {
+  readonly readers: readonly ReceiptReader[];
+}
+
+/** A shop the region says takes receipts (`roles` has `receipts`) and the household has on. */
 export interface ReceiptShop {
   readonly slug: StoreId;
   readonly name: string;
 }
 
-export interface ReceiptReaders {
-  readonly readers: readonly ReceiptReader[];
+/** What the receipt sheet is opened with. */
+export interface ReceiptSheetData extends ReceiptReaders {
   readonly shops: readonly ReceiptShop[];
 }
 

@@ -17,7 +17,8 @@
           { "name": "BRENNANS PAN LOAF 5391234567890", "quantity": 1, "price": 1.89 },
           { "name": "TESCO CLUBCARD **** 9012", "quantity": 1, "price": 0.50 },
           { "name": "SERVED BY MARY O'BRIEN", "quantity": 1, "price": 0.01 },
-          { "name": "4444 3333 2222 1111", "quantity": 1, "price": 9.99 }
+          { "name": "4444 3333 2222 1111", "quantity": 1, "price": 9.99 },
+          { "name": "BIRTHDAY CARD", "quantity": 1, "price": 1.50 }
         ],
         "total": 8.65,
         "date": "2026-12-12"

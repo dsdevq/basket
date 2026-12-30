@@ -25,7 +25,7 @@ import type {Trip, TripItem, UnavailableItem} from './history.model';
 import {HistoryStore} from './history.store';
 import {itemCount, monthLead, TRIP_SOURCE_LABEL, tripShop, tripSource} from './history-format';
 import {ReceiptsApi} from './receipt.api';
-import type {ReceiptReaders} from './receipt.model';
+import type {ReceiptReaders, ReceiptSheetData} from './receipt.model';
 import {ReceiptSheetComponent} from './receipt.sheet';
 
 /**
@@ -215,13 +215,14 @@ export class HistoryPage implements OnInit {
   });
   protected readonly money = money;
   /**
-   * What Add receipt offers: nothing (the button is hidden) while no reader is set up, and only the shops that take receipts and that
-   * the household has on.
+   * What Add receipt offers: nothing (the button is hidden) while no reader is set up, and only the shops the region says take
+   * receipts that the household has on (the region lists just those).
    */
-  protected readonly receiptShops = computed(() => {
+  protected readonly receiptShops = computed<ReceiptSheetData | null>(() => {
     const readers = this.readers();
-    const chosen = new Set(activeRegion().shops.map(shop => shop.slug));
-    const shops = readers?.shops.filter(shop => chosen.has(shop.slug)) ?? [];
+    const shops = activeRegion()
+      .shops.filter(shop => shop.roles.includes('receipts'))
+      .map(shop => ({slug: shop.slug, name: shop.name}));
     return readers?.readers.length && shops.length ? {readers: readers.readers, shops} : null;
   });
 
@@ -238,7 +239,7 @@ export class HistoryPage implements OnInit {
   }
 
   /** Opens the receipt sheet; a saved receipt is a trip, so the history is read again and the new trip is opened. */
-  protected async addReceipt(data: ReceiptReaders): Promise<void> {
+  protected async addReceipt(data: ReceiptSheetData): Promise<void> {
     const ref = this.drawer.open<Trip>(ReceiptSheetComponent, {
       title: 'Add receipt',
       mode: 'sheet',

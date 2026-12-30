@@ -9,10 +9,8 @@ namespace Basket.Api.Receipts;
 
 public sealed record ReceiptReaderResponse(string Id, string Name);
 
-public sealed record ReceiptShopResponse(string Slug, string Name);
-
-/// <summary>Who can read a receipt and for which shops: no readers when the install has no key, so the History offers nothing to tap.</summary>
-public sealed record ReceiptReadersResponse(IReadOnlyList<ReceiptReaderResponse> Readers, IReadOnlyList<ReceiptShopResponse> Shops);
+/// <summary>Who can read a receipt: no readers when the install has no key, so the History offers nothing to tap. The shops that take receipts are the region's (<c>GET /api/region</c>, role <c>receipts</c>).</summary>
+public sealed record ReceiptReadersResponse(IReadOnlyList<ReceiptReaderResponse> Readers);
 
 /// <summary>What a read found, for the person to correct: nothing is saved by it. <see cref="Date"/> is <c>yyyy-MM-dd</c> or null.</summary>
 public sealed record ReceiptReadResponse(IReadOnlyList<ReceiptLineBody> Lines, decimal? Total, string? Date);
@@ -23,7 +21,7 @@ public sealed record ReceiptLineBody(string? Name, decimal Quantity, decimal Pri
 public sealed record SaveReceiptRequest(string? Shop, string? Date, decimal? Total, IReadOnlyList<ReceiptLineBody>? Lines);
 
 /// <summary>
-/// A receipt photo becomes a trip. <c>GET /api/receipts/readers</c> lists the readers and the shops that take receipts;
+/// A receipt photo becomes a trip. <c>GET /api/receipts/readers</c> lists the readers;
 /// <c>POST /api/receipts/read?shop=&amp;reader=</c> takes the photo as the request body and answers the lines it read, saving nothing;
 /// <c>POST /api/receipts</c> files what the person checked. The model runs only on that tap, under a day's cap, and the person confirms
 /// every line before anything is saved. The photo is read from the request into memory and dropped with it.
@@ -43,20 +41,8 @@ public static class ReceiptEndpoints
         receipts.MapPost("/", Save);
     }
 
-    private static async Task<IResult> Readers(IEnumerable<IReceiptReader> readers, AppDbContext db, CancellationToken ct) =>
-        Results.Ok(new ReceiptReadersResponse(
-            readers.Select(r => new ReceiptReaderResponse(r.Id, r.Name)).ToList(),
-            await ShopsAsync(db, ct)));
-
-    /// <summary>The shops with the receipts role that the household has on.</summary>
-    private static async Task<IReadOnlyList<ReceiptShopResponse>> ShopsAsync(AppDbContext db, CancellationToken ct)
-    {
-        var chosen = await HouseholdSettings.ChosenShopsAsync(db, ct);
-        return RegionRegistry.Active.Shops
-            .Where(s => s.Has(ShopRoles.Receipts) && chosen.Contains(s.Store))
-            .Select(s => new ReceiptShopResponse(s.Store.Slug(), s.DisplayName))
-            .ToList();
-    }
+    private static IResult Readers(IEnumerable<IReceiptReader> readers) =>
+        Results.Ok(new ReceiptReadersResponse(readers.Select(r => new ReceiptReaderResponse(r.Id, r.Name)).ToList()));
 
     private static async Task<IResult> Read(
         string? shop,
@@ -105,6 +91,12 @@ public static class ReceiptEndpoints
             return Results.Json(new { error = "receipt_cap", message = "Reading receipts has reached today's limit. Try again tomorrow." }, statusCode: 429);
         }
 
+        // Counted before the model is asked, so a refusal, a timeout or an unreadable answer is in the day's cap too: each of them
+        // reached the model and may have been billed. The tokens are filled in below when an answer says them.
+        var call = new ReceiptReadCall { Id = Guid.NewGuid(), At = now, Model = chosen.Id };
+        db.ReceiptReadCalls.Add(call);
+        await db.SaveChangesAsync(ct);
+
         ReceiptReading reading;
         using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
@@ -124,16 +116,19 @@ public static class ReceiptEndpoints
             }
         }
 
-        // Counted whatever the answer was: the tokens were spent. Only the counts are kept, never a word of the receipt.
+        // Only the counts are kept, never a word of the receipt.
         if (reading.Usage is { } usage)
         {
             log.LogInformation("Receipt read used {InputTokens} input and {OutputTokens} output tokens on {Model}", usage.InputTokens, usage.OutputTokens, usage.Model);
-            db.ReceiptReadCalls.Add(new ReceiptReadCall { Id = Guid.NewGuid(), At = now, Model = usage.Model, InputTokens = usage.InputTokens, OutputTokens = usage.OutputTokens });
+            call.Model = usage.Model;
+            call.InputTokens = usage.InputTokens;
+            call.OutputTokens = usage.OutputTokens;
             await db.SaveChangesAsync(ct);
         }
 
+        var noise = ReceiptScrub.NoisePhrases(await HouseholdSettings.EnabledPacksAsync(db, ct), RegionRegistry.Active.Shops);
         var lines = reading.Lines
-            .Select(l => (Name: ReceiptScrub.ReadName(l.Name), l.Quantity, l.Price))
+            .Select(l => (Name: ReceiptScrub.ReadName(l.Name, noise), l.Quantity, l.Price))
             .Where(l => l.Name is not null)
             .Take(MaxLines)
             .Select(l => new ReceiptLineBody(l.Name, l.Quantity, l.Price))

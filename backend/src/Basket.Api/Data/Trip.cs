@@ -63,7 +63,7 @@ public sealed class TripItem
 
     /// <summary>
     /// The shop the item was bought at: the one the line was picked from, else the one the plan suggested, until the person changes
-    /// it. Null when neither named one, and for a trip from before ticking recorded it or one made from a receipt.
+    /// it. Null when neither named one, and for a trip from before ticking recorded it or one made from a Lidl Plus receipt; a trip made from a receipt photo sets it to the shop the person chose.
     /// </summary>
     public Store? BoughtStore { get; set; }
 
