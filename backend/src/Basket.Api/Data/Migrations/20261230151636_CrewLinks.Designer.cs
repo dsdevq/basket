@@ -13,7 +13,7 @@ using NpgsqlTypes;
 namespace Basket.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("20261230113122_CrewLinks")]
+    [Migration("20261230151636_CrewLinks")]
     partial class CrewLinks
     {
         /// <inheritdoc />
@@ -242,6 +242,11 @@ namespace Basket.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("packs");
+
+                    b.Property<string>("Shops")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("shops");
 
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
