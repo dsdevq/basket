@@ -1,10 +1,16 @@
 import {type ComponentFixture, TestBed} from '@angular/core/testing';
 import {Router} from '@angular/router';
-import {ToastService} from '@lifekit-hq/ui';
+import {CmnDrawerService, ToastService} from '@lifekit-hq/ui';
+import {of} from 'rxjs';
 
+import {setRegion} from '../../core/region/region';
+import {IRELAND} from '../../core/region/region.fixture';
 import {HistoryApi} from './history.api';
 import type {Trip, TripItem} from './history.model';
 import {HistoryPage} from './history.page';
+import {ReceiptsApi} from './receipt.api';
+import type {ReceiptReaders} from './receipt.model';
+import {ReceiptSheetComponent} from './receipt.sheet';
 
 async function settle(fixture: ComponentFixture<unknown>): Promise<void> {
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -58,7 +64,22 @@ const OLDER: Trip = {
 };
 const TRIPS: Trip[] = [RECEIPT, TICKED, OLDER];
 
-async function render(trips: Trip[], hasMore = false) {
+const NO_READER: ReceiptReaders = {readers: [], shops: []};
+const MODEL_READER: ReceiptReaders = {
+  readers: [{id: 'model', name: 'Claude Haiku'}],
+  shops: [
+    {slug: 'tesco', name: 'Tesco'},
+    {slug: 'dunnes', name: 'Dunnes'},
+  ],
+};
+
+async function render(
+  trips: Trip[],
+  hasMore = false,
+  readers: ReceiptReaders = NO_READER,
+  saved: Trip | undefined = undefined
+) {
+  const drawer = {open: vi.fn().mockReturnValue({afterClosed: () => of(saved)})};
   const api = {
     trips: vi.fn().mockResolvedValue({trips, hasMore}),
     reload: vi.fn().mockResolvedValue({added: 1, alreadyOnList: 0}),
@@ -70,6 +91,8 @@ async function render(trips: Trip[], hasMore = false) {
   TestBed.configureTestingModule({
     providers: [
       {provide: HistoryApi, useValue: api},
+      {provide: ReceiptsApi, useValue: {readers: vi.fn().mockResolvedValue(readers)}},
+      {provide: CmnDrawerService, useValue: drawer},
       {provide: Router, useValue: router},
       {provide: ToastService, useValue: {error: vi.fn(), success: vi.fn()}},
     ],
@@ -77,7 +100,7 @@ async function render(trips: Trip[], hasMore = false) {
   const fixture = TestBed.createComponent(HistoryPage);
   fixture.detectChanges();
   await settle(fixture);
-  return {fixture, api, router, host: fixture.nativeElement as HTMLElement};
+  return {fixture, api, router, drawer, host: fixture.nativeElement as HTMLElement};
 }
 
 const flat = (node: Element): string => (node.textContent ?? '').replace(/\s+/g, ' ').trim();
@@ -261,5 +284,54 @@ describe('HistoryPage', () => {
     const opened = await openTrip(fixture, tripRows(host)[0]);
 
     expect(addButtons(opened)).toHaveLength(0);
+  });
+
+  // BASK-91 receipt-prices: Add receipt is for a household whose install has a reader, and only for shops that take receipts.
+  describe('Add receipt', () => {
+    const addButton = (host: HTMLElement) =>
+      host.querySelector<HTMLElement>('[data-testid="add-receipt"] button');
+
+    it('is hidden while the install has no reader', async () => {
+      const {host} = await render(TRIPS, false, NO_READER);
+
+      expect(addButton(host)).toBeNull();
+    });
+
+    it('opens the receipt sheet with the readers and only the receipt shops the household has on', async () => {
+      setRegion({...IRELAND, shops: IRELAND.shops.filter(shop => shop.slug !== 'dunnes')});
+      const {fixture, host, drawer} = await render(TRIPS, false, MODEL_READER);
+
+      addButton(host)?.click();
+      await settle(fixture);
+
+      const [component, config] = drawer.open.mock.calls[0] as [unknown, {data: ReceiptReaders}];
+      expect(component).toBe(ReceiptSheetComponent);
+      expect(config.data.readers.map(reader => reader.id)).toEqual(['model']);
+      // Dunnes takes receipts, but this household turned it off in My shops.
+      expect(config.data.shops.map(shop => shop.slug)).toEqual(['tesco']);
+    });
+
+    it('reads the history again and opens the trip the receipt made', async () => {
+      const filed: Trip = {...TICKED, id: 't9', source: 'receipt_photo', total: 8.65};
+      const {fixture, host, api} = await render(TRIPS, false, MODEL_READER, filed);
+      api.trips.mockResolvedValue({trips: [filed, ...TRIPS], hasMore: false});
+      const loads = api.trips.mock.calls.length;
+
+      addButton(host)?.click();
+      await settle(fixture);
+
+      expect(api.trips).toHaveBeenCalledTimes(loads + 1);
+      expect(flat(host.querySelector('[data-testid="trip"]') as Element)).toContain(
+        'Whole milk 2L'
+      );
+    });
+
+    it('names a trip made from a photo as such, not as a loyalty receipt', async () => {
+      const photo: Trip = {...RECEIPT, id: 't8', source: 'receipt_photo'};
+      const {host} = await render([photo, TICKED]);
+
+      expect(tripRows(host).map(row => flat(row))[0]).toContain('Receipt photo');
+      expect(host.textContent).not.toContain('Receipt to come');
+    });
   });
 });

@@ -30,8 +30,8 @@ export interface UnavailableItem {
 export interface Trip {
   readonly id: string;
   readonly closedAt: string;
-  /** `lidl_plus` for a trip made from a Lidl Plus receipt; null for one closed on the list. */
-  readonly source: 'lidl_plus' | null;
+  /** `lidl_plus` for a trip made from a Lidl Plus receipt, `receipt_photo` for one made from a photo of a till receipt; null for one closed on the list. */
+  readonly source: 'lidl_plus' | 'receipt_photo' | null;
   /** What the receipt came to; null for a trip closed on the list, which keeps no prices. */
   readonly total: number | null;
   readonly items: readonly TripItem[];

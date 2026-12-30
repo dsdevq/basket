@@ -14,7 +14,7 @@ public sealed class Trip
     /// <summary>When the trip was closed (the day it is filed under); null while it is the open trip, which the history does not show.</summary>
     public DateTimeOffset? ClosedAt { get; set; }
 
-    /// <summary>Where the trip came from: null when it was closed on the list, <see cref="TripSources.LidlPlus"/> for a receipt.</summary>
+    /// <summary>Where the trip came from: null when it was closed on the list, <see cref="TripSources.LidlPlus"/> or <see cref="TripSources.ReceiptPhoto"/> for a receipt.</summary>
     public string? Source { get; set; }
 
     /// <summary>The source's own id for the trip (Lidl's receipt id), so the same receipt is never filed twice. Null for a trip closed on the list.</summary>
@@ -27,6 +27,9 @@ public sealed class Trip
 public static class TripSources
 {
     public const string LidlPlus = "lidl_plus";
+
+    /// <summary>A trip filed from a photo of a paper receipt the person checked line by line.</summary>
+    public const string ReceiptPhoto = "receipt_photo";
 }
 
 public static class TripQueries

@@ -2,11 +2,12 @@ import {activeRegion, culture} from '../../core/region/region';
 import {money} from '../prices/price-format';
 import type {Trip} from './history.model';
 
-/** Where a trip's lines came from: the shop's loyalty receipt, a tick on the list, or a tick whose receipt has not landed yet. */
-export type TripSource = 'receipt' | 'ticked' | 'receipt-due';
+/** Where a trip's lines came from: the shop's loyalty receipt, a photo of a till receipt, a tick on the list, or a tick whose receipt has not landed yet. */
+export type TripSource = 'receipt' | 'photo' | 'ticked' | 'receipt-due';
 
 export const TRIP_SOURCE_LABEL: Readonly<Record<TripSource, string>> = {
   receipt: 'Loyalty receipt',
+  photo: 'Receipt photo',
   ticked: 'Ticked on the list',
   'receipt-due': 'Receipt to come',
 };
@@ -36,14 +37,18 @@ export function regionMonth(iso: string | number | Date): string {
 
 /**
  * Whether the household's loyalty receipts reach this history at all: a ticked trip only waits for a receipt when at least one
- * trip has already had one, so a household with no loyalty card never sees "Receipt to come".
+ * trip has already had one, so a household with no loyalty card never sees "Receipt to come". A photo of a receipt is added by hand
+ * and says nothing about the nightly pull.
  */
 export function tripSource(trip: Trip, trips: readonly Trip[], now: number): TripSource {
+  if (trip.source === 'receipt_photo') {
+    return 'photo';
+  }
   if (trip.source) {
     return 'receipt';
   }
   const young = now - new Date(trip.closedAt).getTime() < RECEIPT_WINDOW_MS;
-  return young && trips.some(other => other.source) ? 'receipt-due' : 'ticked';
+  return young && trips.some(other => other.source === 'lidl_plus') ? 'receipt-due' : 'ticked';
 }
 
 /** The shop a trip was at: the one most of its lines were bought at, else the shop whose loyalty scheme filed the receipt. */

@@ -37,7 +37,7 @@ public static class TripEndpoints
         trips.MapPost("/{id:guid}/reload", Reload);
     }
 
-    private static async Task<List<TripResponse>> Load(AppDbContext db, IReadOnlyList<Trip> trips, CancellationToken ct)
+    internal static async Task<List<TripResponse>> Load(AppDbContext db, IReadOnlyList<Trip> trips, CancellationToken ct)
     {
         var tripIds = trips.Select(t => t.Id).ToList();
         var rows = (await (

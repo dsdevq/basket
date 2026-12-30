@@ -57,6 +57,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<GuessCall> GuessCalls => Set<GuessCall>();
 
+    public DbSet<ReceiptReadCall> ReceiptReadCalls => Set<ReceiptReadCall>();
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -200,6 +202,15 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         builder.Entity<GuessCall>(call =>
         {
             call.ToTable("guess_call");
+            call.HasKey(c => c.Id);
+            call.Property(c => c.Id).ValueGeneratedNever();
+            call.Property(c => c.Model).HasMaxLength(100).IsRequired();
+            call.HasIndex(c => c.At);
+        });
+
+        builder.Entity<ReceiptReadCall>(call =>
+        {
+            call.ToTable("receipt_read_call");
             call.HasKey(c => c.Id);
             call.Property(c => c.Id).ValueGeneratedNever();
             call.Property(c => c.Model).HasMaxLength(100).IsRequired();

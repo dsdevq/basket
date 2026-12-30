@@ -10,25 +10,31 @@ import {
 import {Router} from '@angular/router';
 import {
   ButtonComponent,
+  CmnDrawerService,
   EmptyStateComponent,
   ListItemRowComponent,
   ListSectionComponent,
   PageComponent,
   SkeletonComponent,
 } from '@lifekit-hq/ui';
+import {firstValueFrom} from 'rxjs';
 
 import {activeRegion, shopName} from '../../core/region/region';
 import {money} from '../prices/price-format';
 import type {Trip, TripItem, UnavailableItem} from './history.model';
 import {HistoryStore} from './history.store';
 import {itemCount, monthLead, TRIP_SOURCE_LABEL, tripShop, tripSource} from './history-format';
+import {ReceiptsApi} from './receipt.api';
+import type {ReceiptReaders} from './receipt.model';
+import {ReceiptSheetComponent} from './receipt.sheet';
 
 /**
  * Past shopping trips, newest first, under a lead of what the month's receipts at the main shop came to. A trip is one row: its
  * day, the shop, how many items and where the lines came from, with the total on the right (a tick on the list keeps no
  * prices). A row opens the trip, in the pane beside the list on a PC and in a bottom sheet on a phone: the lines with their
  * prices, then the list lines that were not bought. "Same as last time" puts a trip's bought items back on the list. A typed
- * one-off offers "Add to shelf", the way Bring! lets a custom item you typed be saved into your own catalogue once you have it.
+ * one-off offers "Add to shelf", the way Bring! lets a custom item you typed be saved into your own catalogue once you have it. "Add receipt"
+ * (shown only when a reader is set up) turns a photo of a till receipt into a trip, after the person has checked its lines.
  */
 @Component({
   selector: 'bk-history-page',
@@ -49,6 +55,16 @@ import {itemCount, monthLead, TRIP_SOURCE_LABEL, tripShop, tripSource} from './h
       detailLabel="Trip"
       kind="split"
     >
+      @if (receiptShops(); as shops) {
+        <cmn-button
+          (clicked)="addReceipt(shops)"
+          class="block [&_button]:w-full"
+          variant="secondary"
+          icon="Receipt"
+          data-testid="add-receipt"
+          >Add receipt</cmn-button
+        >
+      }
       @switch (store.status()) {
         @case ('loading') {
           <cmn-skeleton shape="section" />
@@ -174,6 +190,9 @@ import {itemCount, monthLead, TRIP_SOURCE_LABEL, tripShop, tripSource} from './h
 })
 export class HistoryPage implements OnInit {
   private readonly router = inject(Router);
+  private readonly drawer = inject(CmnDrawerService);
+  private readonly receipts = inject(ReceiptsApi);
+  private readonly readers = signal<ReceiptReaders | null>(null);
 
   protected readonly store = inject(HistoryStore);
   protected readonly detailOpen = signal(false);
@@ -195,9 +214,41 @@ export class HistoryPage implements OnInit {
     return monthLead(this.store.trips(), main ? shopName(main) : '', main, Date.now());
   });
   protected readonly money = money;
+  /**
+   * What Add receipt offers: nothing (the button is hidden) while no reader is set up, and only the shops that take receipts and that
+   * the household has on.
+   */
+  protected readonly receiptShops = computed(() => {
+    const readers = this.readers();
+    const chosen = new Set(activeRegion().shops.map(shop => shop.slug));
+    const shops = readers?.shops.filter(shop => chosen.has(shop.slug)) ?? [];
+    return readers?.readers.length && shops.length ? {readers: readers.readers, shops} : null;
+  });
 
   public ngOnInit(): void {
     void this.store.load().then(() => this.store.loadThroughMonth());
+    void this.receipts
+      .readers()
+      .then(readers => {
+        this.readers.set(readers);
+      })
+      .catch(() => {
+        this.readers.set(null);
+      });
+  }
+
+  /** Opens the receipt sheet; a saved receipt is a trip, so the history is read again and the new trip is opened. */
+  protected async addReceipt(data: ReceiptReaders): Promise<void> {
+    const ref = this.drawer.open<Trip>(ReceiptSheetComponent, {
+      title: 'Add receipt',
+      mode: 'sheet',
+      data,
+    });
+    const saved = await firstValueFrom(ref.afterClosed(), {defaultValue: undefined});
+    if (saved) {
+      await this.store.load();
+      this.open(saved);
+    }
   }
 
   protected open(trip: Trip): void {

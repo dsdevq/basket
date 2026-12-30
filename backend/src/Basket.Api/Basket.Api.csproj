@@ -3,6 +3,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Language\Packs\**\pack.json" LogicalName="Basket.LanguagePacks.%(RecursiveDir)pack.json" />
     <EmbeddedResource Include="Guess\Prompts\guess.md" LogicalName="Basket.Guess.guess.md" />
+    <EmbeddedResource Include="Receipts\Prompts\receipt.md" LogicalName="Basket.Receipts.receipt.md" />
   </ItemGroup>
 
   <ItemGroup>

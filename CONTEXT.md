@@ -64,7 +64,11 @@ A **List item** marked unavailable while shopping: not on the shelf at that shop
 _Avoid_: out of stock (one cause of it), deleted
 
 **History**:
-The closed trips, including those filed from Lidl Plus receipts. A past trip can be reloaded onto the list.
+The closed trips, including those filed from Lidl Plus receipts and from a **Receipt photo**. A past trip can be reloaded onto the list.
+
+**Receipt photo**:
+A photo of a paper till receipt from a shop with the receipts role. A reader turns it into lines (name, quantity, price) and a total; the person checks every line, and only then is a **Trip** filed, with each matched line's price kept as the last price paid. The photo is not kept.
+_Avoid_: scan, import
 
 **Plan**:
 The best shop for each list line, and whether one shop covers the whole list; if none does, the cheapest two-shop split. Unmatched or stale lines are flagged, never guessed.
