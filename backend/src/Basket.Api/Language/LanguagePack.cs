@@ -23,6 +23,9 @@ public sealed class PackFile
     /// <summary>Inflection endings, so "яйця" and "яйцем" are one word. Only a word with at least <see cref="LanguagePack.MinStem"/> letters left is cut.</summary>
     public List<string> Endings { get; set; } = [];
 
+    /// <summary>Words or phrases that make a receipt line a payment, a person or a tax line and not a product ("card payment", "cashier"). A phrase is matched as whole words, in any letter case.</summary>
+    public List<string> ReceiptNoise { get; set; } = [];
+
     /// <summary>Whether a household that never chose has this pack on. English ships on, since its unit and count words ("2 kg") are what product names use.</summary>
     public bool Default { get; set; }
 }
@@ -63,6 +66,8 @@ public sealed class LanguagePack
         {
             _counts.Add(TextFold.Fold(word));
         }
+
+        ReceiptNoise = file.ReceiptNoise.Select(TextFold.Fold).Where(p => p.Length > 0).Distinct().ToList();
     }
 
     public string Id { get; }
@@ -72,6 +77,9 @@ public sealed class LanguagePack
     public bool Default { get; }
 
     public IReadOnlyList<string> Endings { get; }
+
+    /// <summary>The pack's receipt noise phrases, folded.</summary>
+    public IReadOnlyList<string> ReceiptNoise { get; }
 
     /// <summary>The English words a folded word means in this pack, exact first and then by stem; null when the pack does not know it.</summary>
     public string? Translate(string folded)

@@ -1,0 +1,29 @@
+{
+  "id": "msg_receipt_fixture_01",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-haiku-5-5",
+  "stop_reason": "tool_use",
+  "content": [
+    {
+      "type": "tool_use",
+      "id": "toolu_receipt_fixture_01",
+      "name": "record_receipt",
+      "input": {
+        "lines": [
+          { "name": "TESCO WHOLE MILK 2L", "quantity": 1, "price": 2.15 },
+          { "name": "BANANAS LOOSE", "quantity": 0.74, "price": 1.11 },
+          { "name": "HOVIS GRANARY BREAD", "quantity": 2, "price": 3.50 },
+          { "name": "BRENNANS PAN LOAF 5391234567890", "quantity": 1, "price": 1.89 },
+          { "name": "TESCO CLUBCARD **** 9012", "quantity": 1, "price": 0.50 },
+          { "name": "SERVED BY MARY O'BRIEN", "quantity": 1, "price": 0.01 },
+          { "name": "4444 3333 2222 1111", "quantity": 1, "price": 9.99 },
+          { "name": "BIRTHDAY CARD", "quantity": 1, "price": 1.50 }
+        ],
+        "total": 8.65,
+        "date": "2026-12-12"
+      }
+    }
+  ],
+  "usage": { "input_tokens": 2310, "output_tokens": 412 }
+}

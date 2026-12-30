@@ -12,7 +12,7 @@ public sealed record TripItemResponse(Guid Id, string Text, DateTimeOffset? Chec
 public sealed record UnavailableItemResponse(Guid Id, string Text, DateTimeOffset MarkedAt, Person? MarkedBy, string? Store);
 
 /// <summary>
-/// <see cref="Source"/> is null for a trip closed on the list and <c>lidl_plus</c> for one made from a receipt, which also has its <see cref="Total"/>.
+/// <see cref="Source"/> is null for a trip closed on the list, <c>lidl_plus</c> for one made from a Lidl Plus receipt and <c>receipt_photo</c> for one made from a photo of a till receipt; a receipt also has its <see cref="Total"/>.
 /// <see cref="Unavailable"/> lists what was marked unavailable on the trip; a receipt has none of its own.
 /// </summary>
 public sealed record TripResponse(
@@ -37,7 +37,7 @@ public static class TripEndpoints
         trips.MapPost("/{id:guid}/reload", Reload);
     }
 
-    private static async Task<List<TripResponse>> Load(AppDbContext db, IReadOnlyList<Trip> trips, CancellationToken ct)
+    internal static async Task<List<TripResponse>> Load(AppDbContext db, IReadOnlyList<Trip> trips, CancellationToken ct)
     {
         var tripIds = trips.Select(t => t.Id).ToList();
         var rows = (await (

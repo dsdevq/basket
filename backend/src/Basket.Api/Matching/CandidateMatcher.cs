@@ -49,8 +49,9 @@ public sealed record MatchVerdict(string Basis, int Score);
 
 /// <summary>
 /// The rules that decide whether a shop's search result may be the equivalent of a catalog product. Pure and
-/// deterministic: the same inputs always give the same verdict, there is no model or network behind it. The verdict is
-/// only ever a proposal for a person to confirm; it changes no confirmed match.
+/// deterministic: the same inputs always give the same verdict, there is no model or network behind it. A verdict is a
+/// proposal for a person to confirm; it changes no confirmed match. The one place it links without a person is a receipt line read
+/// from a photo, where <c>ReceiptMatcher</c> takes a clear single winner of the receipt rule.
 /// <list type="number">
 /// <item>Two valid barcodes decide it: equal is a match (score 100), different is never a match, whatever the names say.</item>
 /// <item>Otherwise the names are compared as sets of words with the size left out. Both sizes stated and different is never

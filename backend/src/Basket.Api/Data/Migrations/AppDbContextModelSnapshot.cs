@@ -904,6 +904,37 @@ namespace Basket.Api.Data.Migrations
                     b.ToTable("receipt_linked_product", (string)null);
                 });
 
+            modelBuilder.Entity("Basket.Api.Data.ReceiptReadCall", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<int>("InputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("input_tokens");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("model");
+
+                    b.Property<int>("OutputTokens")
+                        .HasColumnType("integer")
+                        .HasColumnName("output_tokens");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("At");
+
+                    b.ToTable("receipt_read_call", (string)null);
+                });
+
             modelBuilder.Entity("Basket.Api.Data.StoreListing", b =>
                 {
                     b.Property<Guid>("Id")

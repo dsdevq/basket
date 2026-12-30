@@ -14,7 +14,7 @@ public static partial class CandidateMatcher
 
     /// <summary>
     /// Receipt abbreviations: a word maps to the words it stands for (none, for a word that says nothing). Fixed and short on
-    /// purpose: each entry was read off real Lidl receipt lines, so a wrong guess costs a person one "no", never a wrong match.
+    /// purpose: each entry was read off real Lidl receipt lines, so a wrong guess costs a person one "no" on a proposal; a receipt photo's line takes a product without one, so an entry must be one a word of a product never shares.
     /// </summary>
     private static readonly Dictionary<string, string[]> ReceiptWordTable = new(StringComparer.Ordinal)
     {

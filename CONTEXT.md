@@ -54,7 +54,7 @@ A page basket's crew linked as a product's **Equivalent** (`map-products apply`)
 Another name for a product in the household's own words (`ProductAlias`); a typed list line that matches an alias links to the product.
 
 **Language pack**:
-A plug-in folder of public grocery words, unit and count words and inflection endings for one language (`Language/Packs`); a household turns packs on in Settings, and the core names none of them.
+A plug-in folder of public grocery words, unit and count words, inflection endings and receipt noise phrases for one language (`Language/Packs`); a household turns packs on in Settings, and the core names none of them.
 
 **Trip**:
 A shopping trip. The one with no close time is the open trip, not yet in History; ticking an item records it there with its shop and time, and "Done shopping" closes it into **History**.
@@ -64,7 +64,11 @@ A **List item** marked unavailable while shopping: not on the shelf at that shop
 _Avoid_: out of stock (one cause of it), deleted
 
 **History**:
-The closed trips, including those filed from Lidl Plus receipts. A past trip can be reloaded onto the list.
+The closed trips, including those filed from Lidl Plus receipts and from a **Receipt photo**. A past trip can be reloaded onto the list.
+
+**Receipt photo**:
+A photo of a paper till receipt from a shop with the receipts role. A reader turns it into lines (name, quantity, price) and a total; the person checks every line, and only then is a **Trip** filed, with each matched line's price kept as the last price paid. The photo is not kept.
+_Avoid_: scan, import
 
 **Plan**:
 The best shop for each list line, and whether one shop covers the whole list; if none does, the cheapest two-shop split. Unmatched or stale lines are flagged, never guessed.
