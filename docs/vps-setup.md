@@ -47,7 +47,7 @@ secrets; `docker/.env.example` and `docs/decisions.md` "Fleet identity" say what
 Optional error reporting (docs/decisions.md "Error reporting to the shared tracker"): add `BASKET_ERRORS_DSN` and
 `BASKET_BROWSER_ERRORS_DSN` to `docker/.env.sops` with `docker/secrets-edit.sh`, from the tracker project `basket` that
 lifekit-stack's `scripts/errors/add-project.sh basket` creates. Both empty reports nothing. After a deploy,
-`docker exec basket-app dotnet Basket.Api.dll report-test` sends one test exception.
+`docker exec basket-app dotnet Basket.Api.dll report-test` sends one test exception and exits 0 once the tracker took it.
 
 The app joins the external Docker networks `identity-oidc` and `lifekit-shared` (the box Prometheus scrapes
 `/metrics` over the latter). lifekit-stack's deploy creates both; `deploy.sh` does not, and `up` fails if either is missing.

@@ -59,8 +59,9 @@ public static partial class ErrorReporting
     }
 
     /// <summary>
-    /// `dotnet Basket.Api.dll report-test`: sends one deliberate exception through the real configuration and waits for it to
-    /// leave, so a person can see the tracker receives this deployment's errors. Exit 0 when sent, 1 when reporting is off.
+    /// `dotnet Basket.Api.dll report-test`: sends one deliberate exception through the real configuration and waits for the
+    /// tracker's answer, so a person or a check after a deploy can see the tracker receives this deployment's errors.
+    /// Exit 0 when the tracker took it, 1 when reporting is off, 2 when the tracker could not be reached or refused it.
     /// </summary>
     public const string TestCommand = "report-test";
 
@@ -72,11 +73,51 @@ public static partial class ErrorReporting
             return 1;
         }
 
-        using var _ = SentrySdk.Init(options => Configure(options, settings));
-        SentrySdk.CaptureException(new InvalidOperationException("Deliberate test exception from basket's report-test command"));
-        SentrySdk.FlushAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
-        output.WriteLine("report-test: one test exception sent.");
-        return 0;
+        var options = new SentryOptions();
+        Configure(options, settings);
+        // The SDK logs a failed send and carries on, so the tracker's answer is read where the request leaves.
+        var answer = new TrackerAnswer();
+        options.CreateHttpMessageHandler = () => answer;
+        // Its own client rather than SentrySdk.Init: the process-wide hub belongs to a web host, and the tests run one beside this.
+        using (var client = new SentryClient(options))
+        {
+            client.CaptureException(new InvalidOperationException("Deliberate test exception from basket's report-test command"));
+            client.FlushAsync(TimeSpan.FromSeconds(10)).GetAwaiter().GetResult();
+        }
+
+        if (answer.Taken)
+        {
+            output.WriteLine("report-test: one test exception sent.");
+            return 0;
+        }
+
+        output.WriteLine($"report-test: the tracker did not take the test exception ({answer.Failure ?? "no answer within 10 seconds"}).");
+        return 2;
+    }
+
+    /// <summary>The innermost handler of the SDK's requests to the tracker: it keeps the tracker's answer to the last one.</summary>
+    private sealed class TrackerAnswer() : DelegatingHandler(new HttpClientHandler())
+    {
+        public bool Taken { get; private set; }
+
+        public string? Failure { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            try
+            {
+                var response = await base.SendAsync(request, cancellationToken);
+                Taken = response.IsSuccessStatusCode;
+                Failure = Taken ? null : $"it answered {(int)response.StatusCode} {response.ReasonPhrase}";
+                return response;
+            }
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
+            {
+                Taken = false;
+                Failure = $"{e.GetType().Name}: {e.Message}";
+                throw;
+            }
+        }
     }
 
     /// <summary>The event with every free-text and keyed value scrubbed, or the event itself, changed in place.</summary>
