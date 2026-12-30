@@ -136,6 +136,90 @@ public static partial class LidlParser
     }
 
     /// <summary>
+    /// The products of Lidl's product sitemap (<c>/p/&lt;slug&gt;/p&lt;number&gt;</c>), each as a catalog item with only what the
+    /// address says: the product number, the page and a name made from the slug. Each product once, in sitemap order; an address
+    /// that is not a product page of lidl.ie is skipped.
+    /// </summary>
+    public static IReadOnlyList<CatalogItem> ParseSitemapProducts(string sitemapXml)
+    {
+        var items = new List<CatalogItem>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var uri in SitemapLocations(sitemapXml))
+        {
+            if (!Stores.TryNormalizeProductUrl(Store.Lidl, uri.AbsoluteUri, out var page)
+                || Stores.ProductId(Store.Lidl, page.AbsoluteUri) is not { } id
+                || !seen.Add(id))
+            {
+                continue;
+            }
+
+            var slug = page.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1) ?? string.Empty;
+            items.Add(new CatalogItem(id, page.AbsoluteUri, NameFromSlug(slug)));
+        }
+
+        return items;
+    }
+
+    /// <summary>"dairyfield-unsalted-butter" as "Dairyfield Unsalted Butter": the name a product has until its own page is read.</summary>
+    public static string NameFromSlug(string slug) =>
+        string.Join(' ', slug.Split('-', StringSplitOptions.RemoveEmptyEntries).Select(w => char.ToUpperInvariant(w[0]) + w[1..]));
+
+    /// <summary>
+    /// What a Lidl product page states, as a catalog item for <paramref name="id"/> at <paramref name="url"/>: the JSON-LD name,
+    /// brand, first photo, barcode and offer price, and the category path of the page's data. Anything the page leaves out is
+    /// null, so the caller keeps what it already knew.
+    /// </summary>
+    public static CatalogItem ParseProductPage(string html, string id, string url)
+    {
+        if (PageData.ProductJsonLd(html) is not { } ld)
+        {
+            return new CatalogItem(id, url, null);
+        }
+
+        var brand = PageData.Clean(PageData.String(ld, "brand", "name"));
+        var name = PageData.Clean(PageData.String(ld, "name"));
+        if (name is not null && brand is not null && !name.StartsWith(brand, StringComparison.OrdinalIgnoreCase))
+        {
+            name = $"{brand} {name}";
+        }
+
+        decimal? price = null;
+        if (ld.TryGetProperty("offers", out var offers))
+        {
+            var list = offers.ValueKind == JsonValueKind.Array ? offers.EnumerateArray().ToArray() : [offers];
+            price = list.Select(o => o.ValueKind == JsonValueKind.Object ? PageData.Money(o, "price") : null).FirstOrDefault(p => p is not null);
+        }
+
+        return new CatalogItem(
+            id,
+            url,
+            name,
+            Brand: brand,
+            Barcode: ParseGtin(html),
+            Category: PageCategory(html),
+            ImageUrl: ld.TryGetProperty("image", out var image) ? PageData.ImageUrl(image) : null,
+            Price: price);
+    }
+
+    private static string? PageCategory(string html)
+    {
+        var match = PageCategoryPrimary().Match(html);
+        if (!match.Success)
+        {
+            return null;
+        }
+
+        var parts = WebUtility.HtmlDecode(match.Groups["path"].Value)
+            .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(part => !string.Equals(part, "Worlds of need", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return parts.Length == 0 ? null : string.Join(StoreListing.CategorySeparator, parts);
+    }
+
+    [GeneratedRegex("\"wonCategoryPrimary\"\\s*:\\s*\"(?<path>[^\"]+)\"")]
+    private static partial Regex PageCategoryPrimary();
+
+    /// <summary>
     /// The barcode of a Lidl product page: the first valid GTIN of the JSON-LD <c>gtin13</c> (Lidl writes a list, one per pack
     /// variant). Null when the page has none or only malformed ones; a wrong barcode is never stored.
     /// </summary>
