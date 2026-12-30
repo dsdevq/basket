@@ -66,7 +66,7 @@ public sealed class StoreListing
     /// When this page was confirmed as the product's equivalent in this shop: a person pasted it or accepted a proposal, or basket's
     /// crew linked it (<see cref="LinkedByBasketAt"/> says which). A listing with a value here is a confirmed match: matching never
     /// replaces it, proposes beside it or lets a machine link a different page over it. Null for a page the fleet linked, which stays
-    /// unconfirmed until a person or the crew says so.
+    /// unconfirmed until a person says so (apply never touches a shop that has a page).
     /// </summary>
     public DateTimeOffset? ConfirmedAt { get; set; }
 
