@@ -9,6 +9,7 @@ using Basket.Api.Prices.Fetching;
 using Basket.Tests.Support;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Basket.Tests;
@@ -230,7 +231,7 @@ public sealed class CrewLinksTests : IClassFixture<BasketFactory>
     }
 
     [Fact]
-    public async Task Unlinking_a_page_a_person_chose_leaves_no_rejection()
+    public async Task Removing_a_page_a_person_chose_records_a_rejection_so_the_crew_never_links_it_again()
     {
         var owner = await CleanAsync();
         var milk = await AddAsync(owner, Milk);
@@ -239,7 +240,8 @@ public sealed class CrewLinksTests : IClassFixture<BasketFactory>
 
         (await owner.DeleteAsync($"/api/products/{milk}/stores/aldi")).StatusCode.Should().Be(HttpStatusCode.NoContent);
 
-        (await CountsAsync()).Should().Be((0, 0, 0, 0, 0));
+        (await CountsAsync()).Should().Be((0, 0, 0, 0, 1));
+        (await ApplyAsync(Guid.NewGuid(), (milk, "aldi", row.Id, "sure"))).Skipped.Single().Reason.Should().Be("rejected");
     }
 
     [Fact]
@@ -315,7 +317,7 @@ public sealed class CrewLinksTests : IClassFixture<BasketFactory>
         var milk = await AddAsync(owner, Milk);
         var row = await AldiRowAsync("7101", "Fresh whole milk");
         var connection = await _factory.WithDb(db => Task.FromResult(db.Database.GetConnectionString()!));
-        var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+        var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Default"] = connection }).Build();
         var stdin = new StringReader($$"""{"decisions":[{"product":"{{milk}}","shop":"aldi","catalogue":"{{row.Id}}","confidence":"sure"}]}""");
         var stdout = new StringWriter();

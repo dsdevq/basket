@@ -2354,7 +2354,7 @@ The match sheet only ever had what a person or the PC reader posted to `POST /ap
 - **Rejections and confirmations are honoured.** A rejected page is neither proposed nor linked again. A shop with a confirmed page gets no
   proposals and no link. An open proposal the run still matches is rescored in place, so a repeated run changes nothing; one it no longer
   reaches is left alone (it may have come from a posted search).
-- **Known limits.** An unlink is not remembered (a later run can link the same barcode page again), and the SQL narrowing does not fold
+- **Known limits.** An unlink is remembered since 2026-12-30 (it records the page as rejected, so a later run never links it again; see "The crew links matches"), and the SQL narrowing does not fold
   accents (the matcher does), so an accented catalog name can be missed; it also looks at the name only, so a row that keeps the brand in
   its own field and not in the name is reached only through the name's first word.
 - **Screens.** The match sheet explains the new basis ("Same kind and size, other label"); `MatchBasis` gains `generic`. No page template or
@@ -3244,7 +3244,7 @@ The owner did not want to map every Shelf product to the shops' catalogue by han
 - **A crew link is a confirmed listing with a mark.** `StoreListing.ConfirmedAt` is set, so the Plan, the usual offers, the matcher's skip of a shop that has a page and `FactsOf` count it as they count a person's choice, and `LinkedByBasketAt` and `LinkRunId` (additive columns) say it is the crew's. The page is taken from the catalogue row as a person's tap in search takes it (title, photo, category, first price).
 - **Only a shop with no page is linked.** Apply skips a decision whose product already has a page in that shop (a person's or the matcher's), a catalogue row that is gone, a pair that was rejected, and anything unknown. So a person's link always wins, and undo has nothing to put back but what the run made.
 - **Suggestions are settled, not deleted.** The product's open proposals for that shop become `Settled` with the run id (`MatchCandidate.SettledByRunId`), out of every open count. Undo and Unlink make them proposals again; a person's own link deletes them as it deletes the open ones.
-- **Unlink.** The shop row says **Linked by basket**; its sheet offers Unlink. Unlinking a crew link removes the page and records the pair as rejected, so neither the crew nor the matcher links it again; unlinking a page a person chose is as before and records nothing. A person choosing another page over a crew link clears the mark.
+- **Unlink.** The shop row says **Linked by basket**; its sheet offers Unlink. Unlinking a crew link removes the page and records the pair as rejected, so neither the crew nor the matcher links it again; removing a page a person chose records the same rejection, so the weekly run never links it again, and a person can still paste it back. A person choosing another page over a crew link clears the mark.
 - **Weekly run.** After deploy the fleet exports, decides matches for unlinked products and applies them; its first run covers every product, and it reports the links made and the coverage of the 30 most bought. Before the merge, export, apply and undo were run on a copy of the production database and undo returned the copy to its starting counts.
 - **Not built:** showing unsure decisions first on the match sheet as "basket suggests" (the alternative the owner did not pick).
 

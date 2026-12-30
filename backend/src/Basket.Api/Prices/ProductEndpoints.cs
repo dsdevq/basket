@@ -445,8 +445,7 @@ public static class ProductEndpoints
     }
 
     /// <summary>
-    /// Removes the product's page in a shop. A page the crew linked (<see cref="StoreListing.LinkedByBasketAt"/>) is also recorded as
-    /// rejected, so it is never linked again, and the proposals its link set aside are proposals again.
+    /// Removes the product's page in a shop and records it as rejected, so it is never linked again (<see cref="CrewLinks.UnlinkAsync"/>).
     /// </summary>
     private static async Task<IResult> UnlinkStore(Guid id, string store, AppDbContext db, CancellationToken ct)
     {

@@ -67,35 +67,35 @@ public static class CrewLinks
     }
 
     /// <summary>
-    /// Removes a listing. One the crew linked is recorded as rejected first, so neither the crew nor the matcher links the pair again,
-    /// and the proposals its link set aside are open again. Saves.
+    /// Removes a listing and records its page as rejected, so neither the crew nor the matcher links the pair again; a person's word on a
+    /// page is final, and may still paste it back. A page the crew linked also makes the proposals its link set aside open again. Saves.
     /// </summary>
     public static async Task UnlinkAsync(AppDbContext db, StoreListing listing, CancellationToken ct)
     {
+        var rows = await db.MatchCandidates.Where(c => c.ProductId == listing.ProductId && c.Store == listing.Store).ToListAsync(ct);
+        if (rows.FirstOrDefault(c => c.Url == listing.Url) is { } same)
+        {
+            same.Status = CandidateStatus.Rejected;
+            same.SettledByRunId = null;
+        }
+        else
+        {
+            db.MatchCandidates.Add(new MatchCandidate
+            {
+                Id = Guid.NewGuid(),
+                ProductId = listing.ProductId,
+                Store = listing.Store,
+                Url = listing.Url,
+                Title = listing.Title,
+                Basis = MatchBasis.Unlinked,
+                Score = 0,
+                Status = CandidateStatus.Rejected,
+                ProposedAt = listing.AddedAt,
+            });
+        }
+
         if (listing.LinkedByBasketAt is not null)
         {
-            var rows = await db.MatchCandidates.Where(c => c.ProductId == listing.ProductId && c.Store == listing.Store).ToListAsync(ct);
-            if (rows.FirstOrDefault(c => c.Url == listing.Url) is { } same)
-            {
-                same.Status = CandidateStatus.Rejected;
-                same.SettledByRunId = null;
-            }
-            else
-            {
-                db.MatchCandidates.Add(new MatchCandidate
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = listing.ProductId,
-                    Store = listing.Store,
-                    Url = listing.Url,
-                    Title = listing.Title,
-                    Basis = MatchBasis.Crew,
-                    Score = 0,
-                    Status = CandidateStatus.Rejected,
-                    ProposedAt = listing.LinkedByBasketAt.Value,
-                });
-            }
-
             Reopen(rows.Where(c => c.Status == CandidateStatus.Settled));
         }
 
