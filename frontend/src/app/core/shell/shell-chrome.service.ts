@@ -18,7 +18,6 @@ import {SessionStore} from '../auth/session.store';
 import {APP_VERSION} from '../version';
 
 const LIST: NavItem = {label: 'List', icon: 'ShoppingBasket', route: '/list'};
-const SHELF: NavItem = {label: 'Shelf', icon: 'Store', route: '/shelf'};
 const PLAN: NavItem = {label: 'Plan', icon: 'ListChecks', route: '/plan'};
 const PRICES: NavItem = {label: 'Prices', icon: 'Tag', route: '/prices'};
 const PROMOTIONS: NavItem = {label: 'Promotions', icon: 'BadgePercent', route: '/promotions'};
@@ -34,12 +33,7 @@ const SETTINGS_ROUTE = '/settings';
 export const REFRESH_ID = '_refresh';
 
 /** The routes shown as phone tabs; everything else in the nav lists on the More page. */
-export const PHONE_TAB_ROUTES: readonly string[] = [
-  LIST.route,
-  SHELF.route,
-  PLAN.route,
-  CARDS.route,
-];
+export const PHONE_TAB_ROUTES: readonly string[] = [LIST.route, PLAN.route, CARDS.route];
 
 /** Up to two initials for the avatar: the first letters of the first and last word of the name. */
 function initialsOf(name: string): string {
@@ -73,8 +67,8 @@ export class ShellChromeService {
 
   public readonly navItems = computed<NavItem[]>(() =>
     this.session.isOwner()
-      ? [LIST, SHELF, PLAN, PRICES, CARDS, PROMOTIONS, SCORECARD, PEOPLE]
-      : [LIST, SHELF, PLAN, PRICES, CARDS, PROMOTIONS, SCORECARD]
+      ? [LIST, PLAN, PRICES, CARDS, PROMOTIONS, SCORECARD, PEOPLE]
+      : [LIST, PLAN, PRICES, CARDS, PROMOTIONS, SCORECARD]
   );
 
   public readonly account = computed<AppLayoutAccount | undefined>(() => {

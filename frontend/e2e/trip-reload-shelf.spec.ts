@@ -2,8 +2,8 @@ import {expect, test} from '@playwright/test';
 
 import {signedIn} from './support/screens';
 
-// Same as last time, then the Shelf: a trip that held a Shelf pick comes back on the list as that product at that shop,
-// so the Shelf tile says "On the list" and a tap adds nothing. The API is a small stand-in whose reload answers the way
+// Same as last time, then Browse: a trip that held a Shelf pick comes back on the list as that product at that shop,
+// so the Browse tile says "On the list" and a tap adds nothing. The API is a small stand-in whose reload answers the way
 // the real one does: the line carries its productId and store.
 
 test.use({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
@@ -42,11 +42,8 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
   await expect(page).toHaveURL(/\/list$/);
   await expect(page.locator('bk-list-line')).toHaveCount(1);
 
-  await page
-    .getByRole('navigation', {name: 'Primary'})
-    .getByRole('button', {name: 'Shelf'})
-    .click();
-  const milk = page.locator('bk-shelf-card').filter({hasText: 'Whole milk 2L'});
+  await page.getByRole('button', {name: 'Browse products'}).click();
+  const milk = page.locator('bk-browse-sheet bk-shelf-card').filter({hasText: 'Whole milk 2L'});
   await expect(milk).toContainText('On the list');
 
   await milk.locator('cmn-selectable-card button').click({force: true});

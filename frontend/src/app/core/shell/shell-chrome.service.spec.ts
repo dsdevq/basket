@@ -89,13 +89,13 @@ describe('ShellChromeService', () => {
     expect(ids).toEqual(
       expect.arrayContaining([
         '/list',
-        '/shelf',
         '/settings',
         ...APPEARANCE_PALETTE_ITEMS.map(item => item.id),
         ACCOUNT_SIGN_OUT_ID,
       ])
     );
     expect(ids).not.toContain('/people');
+    expect(ids).not.toContain('/shelf');
     expect(items.find(item => item.id === '/list')?.group).toBe('Pages');
   });
 

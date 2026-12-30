@@ -3195,3 +3195,32 @@ This reverses the food-page filter of the matching plan (2026-12-27), which read
 - **A catalogue row per page, named from its slug**, with no price (a row with no price writes no price row). A product the catalogue already has is only marked seen: a tile's own name, size and price are never replaced by a slug name.
 - **Linked rows come first inside the 200-a-night cap** (`Prices:LidlBarcodePagesPerNight`, whose pages are now product pages generally). A catalogue row that a shelf product's page points at, and that still lacks a barcode, photo or category, has its own page read: the page fills the photo, category, barcode and price (and a better name than the slug). What is left of the cap goes to tile products with no barcode, as before. Both groups start from a place that moves on every UTC day, so a page that never gives what is missing cannot hold the cap.
 - **Delisting is unchanged**: a page that is on neither the sitemap nor a listing page this night is marked delisted, behind the same 90 percent guard, which now counts the sitemap's products too.
+
+- **Proof.** `dotnet Basket.Api.dll report-test` (in the container: `docker exec basket-app dotnet Basket.Api.dll report-test`) sends one deliberate exception through the real configuration and exits 0; in the browser, `setTimeout(() => { throw new Error('deliberate browser test') })` in the console does the same. Each is one issue in the tracker's `basket` project.
+
+## The Shelf folds into the List as Browse (2026-12-30, BASK-91)
+
+Owner's words: "Ux in basket sucks in terms of shelf - it almost never used. My gf uses list and adds an item there." Of 43 lines ever
+ticked, 3 were picked as products and 40 were typed. **This reverses the Shelf tab kept on 2026-12-28 (BASK-52)**; the captain chose it
+on the BASK-91 plan card.
+
+- **The tab goes, the page stays reachable.** The Shelf leaves the bottom bar, the sidebar and the palette. `/shelf` redirects to
+  `/list?browse=1`, which opens Browse and then drops the mark from the address, so a reload does not open it again.
+- **Browse is a drawer from the List's add bar.** A button beside Add opens it: a bottom sheet on a phone and lifekit-common's side
+  panel on a PC. The add bar itself is unchanged, so Enter still adds free text and the suggestions still show while typing there.
+- **One field, three parts.** The sheet's field takes a typed item (Enter adds it as free text) or narrows the products by any name they
+  have. Below it, with the field empty: *Usually bought* as photo tiles (the habits' `usual` set), *Bought in the last 10 trips* as a
+  sideways row (the products one of the latest ten trips bought that are not already usual; `GET /api/trips/habits` gains `recent`,
+  counted from the same ten trips, no migration), then *All products* by aisle. A typed search leaves the first two out.
+- **Aisles are folded sections.** A product's aisle is the outermost part of its linked listing's category (`Chilled Food` for
+  `Chilled Food > Milk`), the main shop's listing first, else another shop's; a product with none is under *Other*, last. Aisles
+  and products inside them are A to Z. Twenty-four products show at a time with *Show more* (24 more each tap); the cut is made after
+  ordering, so Show more only adds. A section header shows its full count.
+- **Tiles are the Shelf's tiles.** Photo or initial, the household's name with the shop's under it, the main shop's price with the
+  second shop's beside it and the cheaper marked, and *On the list* once added. One tap adds with no shop. The second-shop-cheaper
+  filter is a chip in Browse; while it is on, a tap records the second shop, as the Shelf's chip did (BASK-52).
+- **The product sheet opens from the tile's info button.** The compare sheet (each shop's price, day and flags, choose the shop for the
+  line) gains a section with each shop's page link and its 90-day price history. It replaces the scale button.
+- **Screens.** The `shelf` baselines are replaced by `browse` (the List with Browse open at `/shelf`); they are written only by the
+  Update screen baselines workflow. The Prices page stays behind More for linking pages and answering matches.
+- **Not here.** More shops, mapping by the crew, receipts as a price source and the Lidl product list are other parts of BASK-91.

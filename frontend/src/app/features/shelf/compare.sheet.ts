@@ -1,7 +1,9 @@
 import {ChangeDetectionStrategy, Component, computed, inject, signal} from '@angular/core';
 import {
+  ButtonComponent,
   CMN_DRAWER_DATA,
   CmnDrawerRef,
+  CmnDrawerService,
   IconComponent,
   ListItemRowComponent,
   ListSectionComponent,
@@ -10,7 +12,11 @@ import {
 
 import {ListStore} from '../list/list.store';
 import {ListPhotoComponent} from '../list/list-photo.component';
-import type {Product, StoreId} from '../prices/prices.model';
+import {
+  PriceHistorySheetComponent,
+  type PriceHistorySheetData,
+} from '../prices/price-history.sheet';
+import type {Product, ProductStore, StoreId} from '../prices/prices.model';
 import {type CompareRow, compareRows, regionToday} from './compare-format';
 
 export interface CompareSheetData {
@@ -18,7 +24,7 @@ export interface CompareSheetData {
 }
 
 /**
- * The compare sheet: one product across the four shops while the list is being formed. Each shop is a row with its photo of the
+ * The product sheet, opened from a tile's info button: one product across the shops while the list is being formed. Each shop is a row with its photo of the
  * product, the price and the day it was read, the per-store price row of price-comparison grocery apps. A stale or missing price
  * carries a flag and is never filled in. Tapping a shop puts the product on the list there (the shop shows as the line's chip);
  * "Leave it to the plan" puts it on with no shop, and the Plan tab names the shop. It is a bottom sheet, like the match sheet,
@@ -27,6 +33,7 @@ export interface CompareSheetData {
 @Component({
   selector: 'bk-compare-sheet',
   imports: [
+    ButtonComponent,
     IconComponent,
     ListItemRowComponent,
     ListPhotoComponent,
@@ -84,16 +91,46 @@ export interface CompareSheetData {
           </cmn-list-item-row>
         }
       </cmn-list-section>
+      @if (linked.length) {
+        <cmn-list-section heading="Shop pages and price history" card>
+          @for (entry of linked; track entry.store) {
+            <cmn-list-item-row [label]="entry.name" [sublabel]="entry.listing?.title ?? null">
+              <a
+                [href]="entry.listing?.url"
+                [attr.aria-label]="'Open ' + entry.name + ' page for ' + data.product.name"
+                actions
+                class="text-cmn-sm text-text-link underline"
+                target="_blank"
+                rel="noopener noreferrer"
+                >Open page</a
+              >
+              <cmn-button
+                [aria-label]="'Price history at ' + entry.name"
+                (clicked)="history(entry)"
+                actions
+                variant="ghost"
+                icon="History"
+              />
+            </cmn-list-item-row>
+          }
+        </cmn-list-section>
+      }
     </div>
   `,
 })
 export class CompareSheetComponent {
   private readonly list = inject(ListStore);
+  private readonly drawer = inject(CmnDrawerService);
   protected readonly data = inject<CompareSheetData>(CMN_DRAWER_DATA);
   protected readonly ref = inject<CmnDrawerRef<boolean>>(CmnDrawerRef);
 
   protected readonly rows: CompareRow[] = compareRows(this.data.product, regionToday());
   protected readonly busy = signal(false);
+
+  /** The shops with a page for the product: where its link and price history are. */
+  protected readonly linked: readonly ProductStore[] = this.data.product.stores.filter(
+    entry => entry.listing
+  );
 
   /** The shops the product already waits at on the list, so a row says so. */
   protected readonly onListAt = computed<ReadonlySet<StoreId>>(
@@ -122,5 +159,19 @@ export class CompareSheetComponent {
     if (saved) {
       this.ref.close(true);
     }
+  }
+
+  /** The 90-day price history of the product at one shop, on top of this sheet. */
+  protected history(entry: ProductStore): void {
+    this.drawer.open<boolean, PriceHistorySheetData>(PriceHistorySheetComponent, {
+      title: `${this.data.product.name} at ${entry.name}`,
+      data: {
+        productId: this.data.product.id,
+        productName: this.data.product.name,
+        store: entry.store,
+        storeName: entry.name,
+      },
+      mode: 'sheet',
+    });
   }
 }

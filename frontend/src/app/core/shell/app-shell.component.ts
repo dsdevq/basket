@@ -12,7 +12,7 @@ import {AppLayoutComponent, type MenuItem, PageComponent, SkeletonComponent} fro
 import type {PendingPage} from './pending-route';
 import {ShellChromeService} from './shell-chrome.service';
 
-/** The signed-in frame: the lifekit app layout with List, Shelf, Plan and Cards as the tabs and Prices, Promotions, People and Settings behind More. */
+/** The signed-in frame: the lifekit app layout with List, Plan and Cards as the tabs and Prices, Promotions, People and Settings behind More. */
 @Component({
   selector: 'bk-app-shell',
   imports: [AppLayoutComponent, PageComponent, RouterOutlet, SkeletonComponent],

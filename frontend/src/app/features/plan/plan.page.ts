@@ -75,7 +75,7 @@ import {
             <cmn-empty-state
               icon="ListChecks"
               message="Nothing to plan"
-              subMessage="Add things to the list, ideally from the Shelf, and the plan shows the best shop for each."
+              subMessage="Add things to the list, ideally from Browse, and the plan shows the best shop for each."
             />
           } @else {
             @if (summary(); as answer) {

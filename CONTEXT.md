@@ -10,7 +10,7 @@ The one shared shopping list; there are no per-user lists. Each line is a **List
 One line of the list (`ListItem`): free text, or a product picked from the **Shelf**, remembering the shop it was picked from.
 
 **Shelf**:
-The household's set of known **Products**, shown as tiles where products are picked from a shop and added to the list without typing.
+The household's set of known **Products**, shown as tiles in **Browse**, a sheet opened from the List's add bar, where products are picked and added to the list without typing. There is no Shelf tab.
 
 **Product**:
 One thing the household buys, named in their own words. Shops' own pages hang off it as **Store listings**.

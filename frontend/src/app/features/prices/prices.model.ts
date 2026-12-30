@@ -27,6 +27,8 @@ export interface Listing {
   readonly error: string | null;
   /** The shop's photo of the product (https), once a reader has sent one. */
   readonly imageUrl: string | null;
+  /** The shop's category path, outermost first, joined with " > " ("Chilled Food > Milk"); null when the shop gave none. */
+  readonly category?: string | null;
   /** True once the shop's sweeps no longer list the catalog product this page is. */
   readonly discontinued?: boolean;
   /** True once a person chose this page as the product's equivalent in the shop (a page only suggested is false). */

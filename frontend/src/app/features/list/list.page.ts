@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import {takeUntilDestroyed, toSignal} from '@angular/core/rxjs-interop';
 import {FormControl, FormGroup, ReactiveFormsModule} from '@angular/forms';
-import {Router} from '@angular/router';
+import {ActivatedRoute, Router} from '@angular/router';
 import {
   AlertComponent,
   AsyncStateComponent,
@@ -59,6 +59,7 @@ import type {AliasProposal} from '../prices/prices.model';
 import {PricesStore} from '../prices/prices.store';
 import {StoreLinkSheetComponent} from '../prices/store-link.sheet';
 import {toCheckRows} from '../prices/to-check';
+import {BrowseSheetComponent} from '../shelf/browse.sheet';
 import {shelfTiles} from '../shelf/shelf-format';
 import {type GuessData, GuessSheetComponent} from './guess.sheet';
 import {
@@ -145,6 +146,7 @@ export class ListPage implements OnInit {
   private readonly api = inject(ListApi);
 
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   private readonly plan = inject(PlanStore);
   private readonly history = inject(HistoryStore);
   private readonly view = inject(ListViewSettings);
@@ -325,6 +327,11 @@ export class ListPage implements OnInit {
   };
 
   public ngOnInit(): void {
+    // /shelf redirects here with ?browse=1: open Browse, then drop the mark so a reload does not open it again.
+    if (this.route.snapshot.queryParamMap.has('browse')) {
+      this.openBrowse();
+      void this.router.navigate([], {queryParams: {browse: null}, replaceUrl: true});
+    }
     void this.history.load();
     void this.api.guessAvailable().then(
       on => this.guessOn.set(on),
@@ -386,6 +393,11 @@ export class ListPage implements OnInit {
 
   protected openHistory(): void {
     void this.router.navigate(['/history']);
+  }
+
+  /** Browse: the products as tiles, a bottom sheet on a phone and a side panel on a wide screen, where one tap adds a line. */
+  protected openBrowse(): void {
+    this.drawer.open(BrowseSheetComponent, {title: 'Browse', mode: 'sheet'});
   }
 
   protected viewOptions(): void {

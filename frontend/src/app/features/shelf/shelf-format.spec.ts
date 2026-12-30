@@ -1,16 +1,5 @@
-import {setRegion} from '../../core/region/region';
-import {IRELAND} from '../../core/region/region.fixture';
-import type {Habit} from '../habits/habits.model';
 import type {Price, Product, ProductStore, StoreId} from '../prices/prices.model';
-import {
-  cheaperAtSecond,
-  matchesSearch,
-  shelfChips,
-  shelfChipTiles,
-  shelfPrices,
-  shelfTiles,
-  tileNames,
-} from './shelf-format';
+import {cheaperAtSecond, matchesSearch, shelfPrices, shelfTiles, tileNames} from './shelf-format';
 
 function price(over: Partial<Price> = {}): Price {
   return {
@@ -79,8 +68,8 @@ describe('shelf tiles', () => {
   });
 });
 
-// BASK-52 concept: chips Usually bought, <second shop> cheaper, All; the shops come from the region.
-describe('shelf chips', () => {
+// BASK-52 concept: the main and second shop prices on a tile, the cheaper marked.
+describe('shelf prices', () => {
   const milk = product('milk', [
     entry('lidl', {price: price({best: 1.29})}),
     entry('aldi', {price: price({best: 1.19})}),
@@ -90,33 +79,6 @@ describe('shelf chips', () => {
     entry('aldi', {price: price({best: 1.85})}),
   ]);
   const eggs = product('eggs', [entry('lidl', {price: price({best: 2.5})})]);
-  const habit = (productId: string, boughtIn: number, usual: boolean): Habit => ({
-    productId,
-    name: productId,
-    boughtIn,
-    lastBoughtAt: '2026-11-05T12:00:00Z',
-    usual,
-  });
-  const habits = new Map([
-    ['bread', habit('bread', 3, true)],
-    ['eggs', habit('eggs', 5, true)],
-    ['milk', habit('milk', 1, false)],
-  ]);
-
-  it("offers Usually bought, the second shop's cheaper and All, named from the region", () => {
-    expect(shelfChips()).toEqual([
-      {value: 'usual', label: 'Usually bought'},
-      {value: 'cheaper', label: 'Aldi cheaper'},
-      {value: 'all', label: 'All'},
-    ]);
-  });
-
-  it('has no cheaper chip in a region with one shop', () => {
-    setRegion({...IRELAND, secondShop: '', shops: IRELAND.shops.slice(0, 1)});
-
-    expect(shelfChips().map(chip => chip.value)).toEqual(['usual', 'all']);
-  });
-
   it('shows the main and the second shop price, and marks only the lower one', () => {
     expect(shelfPrices(milk)).toEqual([
       {shop: 'lidl', name: 'Lidl', text: '€1.29', amount: 1.29, cheaper: false},
@@ -139,23 +101,6 @@ describe('shelf chips', () => {
     expect(cheaperAtSecond(milk)).toBe(true);
     expect(cheaperAtSecond(bread)).toBe(false);
     expect(cheaperAtSecond(eggs)).toBe(false);
-  });
-
-  it('keeps the usually bought, most bought first, and the cheaper ones in Shelf order', () => {
-    const products = [milk, bread, eggs];
-
-    expect(shelfChipTiles(products, 'usual', '', habits).map(t => t.product.id)).toEqual([
-      'eggs',
-      'bread',
-    ]);
-    expect(shelfChipTiles(products, 'cheaper', '', habits).map(t => t.product.id)).toEqual([
-      'milk',
-    ]);
-    expect(shelfChipTiles(products, 'all', '', habits).map(t => t.product.id)).toEqual([
-      'milk',
-      'bread',
-      'eggs',
-    ]);
   });
 });
 

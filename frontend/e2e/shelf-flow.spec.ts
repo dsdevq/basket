@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 
 import {PRODUCTS, signedIn} from './support/screens';
 
-// The owner's flow on a phone: open the Shelf, tap the products, find them on the List. The list is a small stateful stand-in for the API, so what the page posts is what comes back.
+// The owner's flow on a phone (BASK-91, Browse): open Browse from the List, tap the products, find them on the List. The list is a small stateful stand-in for the API, so what the page posts is what comes back.
 
 test.use({viewport: {width: 390, height: 844}, hasTouch: true, isMobile: true});
 
@@ -11,7 +11,7 @@ interface Posted {
   readonly store?: string | null;
 }
 
-test('tap three products on the Shelf and they are on the list with no shop chosen', async ({
+test('tap three products in Browse and they are on the list with no shop chosen', async ({
   page,
 }) => {
   await signedIn(page);
@@ -40,35 +40,34 @@ test('tap three products on the Shelf and they are on the list with no shop chos
     await route.fulfill({status: open ? 200 : 201, json: item});
   });
 
-  const tabs = page.getByRole('navigation', {name: 'Primary'});
   await page.goto('/list');
-  await tabs.getByRole('button', {name: 'Shelf'}).click();
-  await expect(page).toHaveURL(/\/shelf$/);
+  await page.getByRole('button', {name: 'Browse products'}).click();
 
-  const cards = page.locator('bk-shelf-card');
+  const cards = page.locator('bk-browse-sheet [data-testid="aisle"] bk-shelf-card');
   await expect(cards).toHaveCount(4);
-  await expect(cards.first()).toContainText('Lidl €0.99');
-  await expect(cards.first()).toContainText('Aldi €2.15');
-  await expect(cards.first()).toContainText('Cheaper');
+  const named = (name: string) => cards.filter({hasText: name});
+  await expect(named('Whole milk 2L')).toContainText('Lidl €0.99');
+  await expect(named('Whole milk 2L')).toContainText('Aldi €2.15');
+  await expect(named('Whole milk 2L')).toContainText('Cheaper');
 
-  for (let i = 0; i < 3; i++) {
-    await cards.nth(i).locator('cmn-selectable-card button').click();
-    await expect(cards.nth(i)).toContainText('On the list');
+  for (const name of ['Whole milk 2L', 'Brennans sliced pan', 'Kerrygold butter']) {
+    await named(name).locator('cmn-selectable-card button').click();
+    await expect(named(name)).toContainText('On the list');
   }
-  await cards.first().locator('cmn-selectable-card button').click({force: true});
+  await named('Whole milk 2L').locator('cmn-selectable-card button').click({force: true});
   expect(posted).toEqual([
     {productId: 'p1', store: null},
     {productId: 'p2', store: null},
     {productId: 'p3', store: null},
   ]);
 
-  await tabs.getByRole('button', {name: 'List', exact: true}).click();
+  await page.keyboard.press('Escape');
   const rows = page.locator('bk-list-line');
   await expect(rows).toHaveCount(3);
-  await expect(page.getByText('Whole milk 2L')).toBeVisible();
+  await expect(rows.filter({hasText: 'Whole milk 2L'})).toHaveCount(1);
 });
 
-// The partner forms the list and compares: the scale button on a tile opens the product at both shops, a tap on a shop
+// The partner forms the list and compares: the info button on a tile opens the product at both shops, a tap on a shop
 // puts the line there (its chip), and "Leave it to the plan" puts it on with no shop. Prices are dated 5 Nov in the mock, so
 // the clock sits on 6 Nov: one day old, fresh.
 
@@ -109,12 +108,15 @@ test('the compare sheet shows the two shops with price, day and flags, and a tap
   });
 
   await page.goto('/shelf');
-  const milk = page.locator('bk-shelf-card').filter({hasText: 'Whole milk 2L'});
-  await milk.getByRole('button', {name: /^Compare Whole milk 2L/}).click();
+  await expect(page).toHaveURL(/\/list$/);
+  const milk = page
+    .locator('bk-browse-sheet [data-testid="aisle"] bk-shelf-card')
+    .filter({hasText: 'Whole milk 2L'});
+  await milk.getByRole('button', {name: 'Details of Whole milk 2L'}).click();
 
   const sheet = page.locator('bk-compare-sheet');
   await expect(sheet).toBeVisible();
-  const rows = sheet.locator('cmn-list-item-row');
+  const rows = sheet.locator('cmn-list-section').first().locator('cmn-list-item-row');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(0)).toContainText('Leave it to the plan');
   await expect(rows.nth(1)).toContainText('Lidl');
@@ -130,11 +132,17 @@ test('the compare sheet shows the two shops with price, day and flags, and a tap
   await expect(milk).toContainText('On the list');
 
   // Changing its mind moves the line: Lidl is added and the Aldi line goes.
-  await milk.getByRole('button', {name: /^Compare Whole milk 2L/}).click();
-  await expect(page.locator('bk-compare-sheet cmn-list-item-row').nth(2)).toContainText(
-    'On the list'
-  );
-  await page.locator('bk-compare-sheet cmn-list-item-row').nth(1).locator('button').click();
+  await milk.getByRole('button', {name: 'Details of Whole milk 2L'}).click();
+  await expect(
+    page.locator('bk-compare-sheet cmn-list-section').first().locator('cmn-list-item-row').nth(2)
+  ).toContainText('On the list');
+  await page
+    .locator('bk-compare-sheet cmn-list-section')
+    .first()
+    .locator('cmn-list-item-row')
+    .nth(1)
+    .locator('button')
+    .click();
   await expect(page.locator('bk-compare-sheet')).toHaveCount(0);
   expect(posted).toEqual([
     {productId: 'p1', store: 'aldi'},
@@ -171,12 +179,15 @@ test('the compare sheet flags a price older than three days and leaving it to th
 
   await page.goto('/shelf');
   await page
-    .locator('bk-shelf-card')
+    .locator('bk-browse-sheet [data-testid="aisle"] bk-shelf-card')
     .filter({hasText: 'Whole milk 2L'})
-    .getByRole('button', {name: /^Compare Whole milk 2L/})
+    .getByRole('button', {name: 'Details of Whole milk 2L'})
     .click();
 
-  const rows = page.locator('bk-compare-sheet cmn-list-item-row');
+  const rows = page
+    .locator('bk-compare-sheet cmn-list-section')
+    .first()
+    .locator('cmn-list-item-row');
   await expect(rows.nth(1)).toContainText('Old price');
   await expect(rows.nth(1)).toContainText('Seen 5 Nov');
   await expect(rows.nth(2)).toContainText('Old price');
@@ -195,12 +206,15 @@ test('the compare sheet says "No page there" for a shop that does not list the p
 
   await page.goto('/shelf');
   await page
-    .locator('bk-shelf-card')
+    .locator('bk-browse-sheet [data-testid="aisle"] bk-shelf-card')
     .filter({hasText: 'Brennans sliced pan'})
-    .getByRole('button', {name: /^Compare Brennans sliced pan/})
+    .getByRole('button', {name: 'Details of Brennans sliced pan'})
     .click();
 
-  const rows = page.locator('bk-compare-sheet cmn-list-item-row');
+  const rows = page
+    .locator('bk-compare-sheet cmn-list-section')
+    .first()
+    .locator('cmn-list-item-row');
   await expect(rows).toHaveCount(3);
   await expect(rows.nth(1)).toContainText('Lidl');
   await expect(rows.nth(1)).not.toContainText('No page there');

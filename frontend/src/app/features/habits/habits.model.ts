@@ -6,6 +6,8 @@ export interface Habit {
   readonly boughtIn: number;
   readonly lastBoughtAt: string;
   readonly usual: boolean;
+  /** Bought on any of the latest ten trips, usual or not. */
+  readonly recent?: boolean;
 }
 
 export interface HabitsResponse {

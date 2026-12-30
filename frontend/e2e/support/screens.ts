@@ -113,17 +113,17 @@ export const PRODUCTS = {
     {
       id: 'p2',
       name: 'Brennans sliced pan 800g',
-      stores: [
-        entry('lidl', {}),
-        entry('aldi', null),
-      ],
+      stores: [entry('lidl', {}), entry('aldi', null)],
     },
     {
       id: 'p3',
       name: 'Kerrygold butter 227g',
       stores: [
         entry('lidl', null),
-        entry('aldi', {imageUrl: PHOTO('#fff1c2'), price: price({state: 'unavailable', inStock: false})}),
+        entry('aldi', {
+          imageUrl: PHOTO('#fff1c2'),
+          price: price({state: 'unavailable', inStock: false}),
+        }),
       ],
     },
     {
@@ -934,7 +934,14 @@ async function lifekitSignInOn(page: Page): Promise<void> {
 export const ROUTES: readonly Route[] = [
   {name: 'list', path: '/list', setup: page => withListPlan(page, signedIn)},
   {name: 'history', path: '/history', setup: signedIn},
-  {name: 'shelf', path: '/shelf', setup: signedIn},
+  {
+    name: 'browse',
+    path: '/shelf',
+    setup: signedIn,
+    reveal: async page => {
+      await page.locator('bk-browse-sheet bk-shelf-card').first().waitFor();
+    },
+  },
   {name: 'plan', path: '/plan', setup: signedIn},
   {
     name: 'plan-covered',

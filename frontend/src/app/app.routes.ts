@@ -1,4 +1,5 @@
-import type {Routes} from '@angular/router';
+import {inject} from '@angular/core';
+import {Router, type Routes} from '@angular/router';
 import type {PageChromeData} from '@lifekit-hq/ui';
 
 import {authGuard, guestGuard, ownerGuard} from './core/auth/guards';
@@ -43,9 +44,8 @@ export const APP_ROUTES: Routes = [
       },
       {
         path: 'shelf',
-        title: 'Shelf',
-        data: {title: 'Shelf'} satisfies PageChromeData,
-        loadComponent: () => import('./features/shelf/shelf.page').then(m => m.ShelfPage),
+        // The Shelf tab is folded into the List: its old address opens the List with Browse open.
+        redirectTo: () => inject(Router).createUrlTree(['/list'], {queryParams: {browse: 1}}),
       },
       {
         path: 'plan',

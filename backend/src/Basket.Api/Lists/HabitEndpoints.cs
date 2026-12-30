@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Basket.Api.Lists;
 
-/// <summary>One Shelf product and how often closed trips bought it. <see cref="Usual"/> is the "usually bought" set.</summary>
-public sealed record HabitResponse(Guid ProductId, string Name, int BoughtIn, DateTimeOffset LastBoughtAt, bool Usual);
+/// <summary>One Shelf product and how often closed trips bought it. <see cref="Usual"/> is the "usually bought" set; <see cref="Recent"/> is set when any of the latest trips bought it.</summary>
+public sealed record HabitResponse(Guid ProductId, string Name, int BoughtIn, DateTimeOffset LastBoughtAt, bool Usual, bool Recent);
 
 /// <summary>
 /// What the household buys most and usually, worked out from closed trips only (the ticked lines of a trip carry the Shelf
@@ -47,7 +47,8 @@ public static class HabitEndpoints
                 g.First().Name,
                 g.Select(r => r.TripId).Distinct().Count(),
                 g.Max(r => r.ClosedAt)!.Value,
-                g.Where(r => recent.Contains(r.TripId)).Select(r => r.TripId).Distinct().Count() >= UsualAfter))
+                g.Where(r => recent.Contains(r.TripId)).Select(r => r.TripId).Distinct().Count() >= UsualAfter,
+                g.Any(r => recent.Contains(r.TripId))))
             .OrderByDescending(h => h.BoughtIn).ThenByDescending(h => h.LastBoughtAt).ThenBy(h => h.Name, StringComparer.Ordinal)
             .ToList();
         return habits;
