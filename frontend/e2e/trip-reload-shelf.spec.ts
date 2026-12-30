@@ -46,6 +46,6 @@ test('a reloaded Shelf line is marked on the list and tapping its tile adds no s
   const milk = page.locator('bk-browse-sheet bk-shelf-card').filter({hasText: 'Whole milk 2L'});
   await expect(milk).toContainText('On the list');
 
-  await milk.locator('cmn-selectable-card button').click({force: true});
+  await milk.locator('cmn-selectable-card button').dispatchEvent('click');
   expect(posts).toBe(0);
 });
