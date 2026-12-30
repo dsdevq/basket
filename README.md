@@ -40,7 +40,7 @@ Tiers: production is in weekly use; experimental is built but not yet answering;
 | Sign-in through the org identity provider | production |
 | Your preferences (theme mode and seed colour) per account | production |
 | Lidl Plus receipts and coupons, once Lidl Plus is connected | experimental |
-| Shelf matching across shops, with suggestions confirmed by hand | experimental |
+| Shelf matching across shops, with suggestions confirmed by hand or linked by basket and open to Unlink | experimental |
 | Scorecard of shop savings and the typical walk order of each shop | frozen |
 
 ## Contributing

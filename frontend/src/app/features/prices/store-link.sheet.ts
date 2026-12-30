@@ -54,6 +54,11 @@ export interface StoreLinkData {
       @if (data.entry.listing?.title; as title) {
         <p class="text-cmn-xs text-text-secondary">Now linked to {{ title }}.</p>
       }
+      @if (crewLinked) {
+        <p class="text-cmn-xs text-text-secondary" data-testid="crew-link-note">
+          Linked by basket. Unlink it and basket will not link this page again.
+        </p>
+      }
       <cmn-button
         [loading]="busy()"
         class="block [&_button]:w-full"
@@ -71,7 +76,7 @@ export interface StoreLinkData {
           variant="destructive"
           size="lg"
           icon="Unlink"
-          >Remove link</cmn-button
+          >{{ crewLinked ? 'Unlink' : 'Remove link' }}</cmn-button
         >
       }
     </form>
@@ -86,6 +91,7 @@ export class StoreLinkSheetComponent {
     activeRegion().shops.find(shop => shop.slug === this.data.entry.store)?.urlExample ?? '';
   protected readonly url = new FormControl(this.data.entry.listing?.url ?? '', {nonNullable: true});
   protected readonly form = new FormGroup({url: this.url});
+  protected readonly crewLinked = this.data.entry.listing?.linkedByBasket === true;
   protected readonly busy = signal(false);
   protected readonly problem = signal('');
 

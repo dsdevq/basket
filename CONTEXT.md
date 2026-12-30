@@ -42,10 +42,13 @@ The nightly Hangfire job (`PricePullJob`) that reads prices for the products the
 A current offer shown in the Promotions view, ranked by unit price, with a "Lowest in 90 days" tag at its 90-day low.
 
 **Match candidate**:
-A shop page the matcher proposes as a product's equivalent (`MatchCandidate`), either proposed or rejected, until a person confirms it on the match sheet.
+A shop page the matcher proposes as a product's equivalent (`MatchCandidate`), proposed, rejected, or settled (set aside while a crew link holds the shop), until a person confirms it on the match sheet.
 
 **Equivalent**:
-The product in another shop that stands for the same thing; confirmed by a person, never guessed by a model.
+The product in another shop that stands for the same thing; confirmed by a person, or linked by basket and open to Unlink, never guessed by a model inside the app.
+
+**Crew link**:
+A page basket's crew linked as a product's **Equivalent** (`map-products apply`), marked Linked by basket on the shop row and open to Unlink. It counts as confirmed, a person's own choice replaces it, and an Unlink is remembered as a rejection.
 
 **Alias**:
 Another name for a product in the household's own words (`ProductAlias`); a typed list line that matches an alias links to the product.

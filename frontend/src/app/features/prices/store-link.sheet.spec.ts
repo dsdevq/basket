@@ -90,4 +90,35 @@ describe('StoreLinkSheetComponent', () => {
     expect(unlink).toHaveBeenCalledWith(PRODUCT, 'lidl');
     expect(ref.close).toHaveBeenCalledWith(true);
   });
+
+  it('offers Unlink, not Remove link, for a page basket linked (BASK-91)', async () => {
+    const unlink = vi.fn().mockResolvedValue(undefined);
+    const crew = {
+      ...ENTRY,
+      listing: {
+        url: 'https://www.lidl.ie/p/x/p11000',
+        title: 'X',
+        checkedAt: null,
+        error: null,
+        imageUrl: null,
+        confirmed: true,
+        linkedByBasket: true,
+      },
+    };
+    const {ref, host} = render({link: vi.fn(), unlink}, crew);
+
+    expect(host.querySelector('[data-testid="crew-link-note"]')?.textContent).toContain(
+      'Linked by basket'
+    );
+    const labels = Array.from(host.querySelectorAll('button')).map(b => b.textContent?.trim());
+    expect(labels).toContain('Unlink');
+    expect(labels).not.toContain('Remove link');
+    Array.from(host.querySelectorAll('button'))
+      .find(b => b.textContent?.includes('Unlink'))
+      ?.click();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(unlink).toHaveBeenCalledWith(PRODUCT, 'lidl');
+    expect(ref.close).toHaveBeenCalledWith(true);
+  });
 });

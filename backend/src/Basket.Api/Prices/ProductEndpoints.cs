@@ -17,12 +17,13 @@ public sealed record AddProductRequest(string? Name = null, string? Barcode = nu
 public sealed record LinkStoreRequest(string? Url, string? ImageUrl = null);
 
 /// <summary>
-/// <see cref="Confirmed"/>: a person chose this page as the product's equivalent here (see <c>StoreListing.ConfirmedAt</c>).
+/// <see cref="Confirmed"/>: a person or basket's crew chose this page as the product's equivalent here (see <c>StoreListing.ConfirmedAt</c>).
 /// <see cref="Discontinued"/>: the shop's sweeps no longer list the catalog product this page is.
+/// <see cref="LinkedByBasket"/>: basket's crew linked this page (<c>map-products apply</c>) rather than a person; <see cref="Confirmed"/> is true too, and Unlink is offered.
 /// <see cref="CatalogId"/>: the catalog row this page is (<c>GET /api/catalog/{id}</c>), when a sweep has listed it; what the
 /// product's equivalents in the other shops' catalogs are looked up from.
 /// </summary>
-public sealed record ListingResponse(string Url, string? Title, DateTimeOffset? CheckedAt, string? Error, string? Category, string? ImageUrl, bool Confirmed, bool Discontinued = false, Guid? CatalogId = null);
+public sealed record ListingResponse(string Url, string? Title, DateTimeOffset? CheckedAt, string? Error, string? Category, string? ImageUrl, bool Confirmed, bool Discontinued = false, Guid? CatalogId = null, bool LinkedByBasket = false);
 
 /// <summary>
 /// One dated reading. <see cref="State"/>: <c>current</c> (usable today), <c>upcoming</c> (the offer starts later),
@@ -114,7 +115,7 @@ public static class ProductEndpoints
                 return new ProductStoreResponse(
                     store.Slug(),
                     store.DisplayName(),
-                    listing is null ? null : new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, delisted.Contains(listing.Id), listing.StoreProductId),
+                    listing is null ? null : new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, delisted.Contains(listing.Id), listing.StoreProductId, listing.LinkedByBasketAt is not null),
                     listing is not null && latest.TryGetValue(listing.Id, out var observation) ? ToPrice(observation, today) : null,
                     LastPaid(store, paid.GetValueOrDefault((product.Id, store)), connected),
                     proposals.GetValueOrDefault((product.Id, store)));
@@ -279,7 +280,7 @@ public static class ProductEndpoints
             Stores.Listed.Select(s => new ProductStoreResponse(
                 s.Slug(),
                 s.DisplayName(),
-                listing is not null && listing.Store == s ? new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, false, listing.StoreProductId) : null,
+                listing is not null && listing.Store == s ? new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, false, listing.StoreProductId, listing.LinkedByBasketAt is not null) : null,
                 null,
                 LastPaid(s, null, connected))).ToList(),
             product.Barcode,
@@ -293,7 +294,7 @@ public static class ProductEndpoints
     /// product is priced at once instead of at the next sweep. A person tapping the row has chosen the page, so it is confirmed, as a
     /// pasted link is; the fleet's is not. Applies to the context; the caller saves.
     /// </summary>
-    private static async Task<StoreListing> ListingFromCatalogAsync(AppDbContext db, PriceRecorder prices, Guid productId, StoreProduct row, Uri page, bool byPerson, DateTimeOffset now, CancellationToken ct)
+    internal static async Task<StoreListing> ListingFromCatalogAsync(AppDbContext db, PriceRecorder prices, Guid productId, StoreProduct row, Uri page, bool byPerson, DateTimeOffset now, CancellationToken ct)
     {
         var listing = await PointListingAsync(db, null, productId, row.Store, page.ToString(), now, ct);
         // The row the person tapped, whatever the address's own id says.
@@ -394,9 +395,12 @@ public static class ProductEndpoints
         listing.ImageUrl = imageUrl ?? listing.ImageUrl;
         if (byPerson)
         {
-            // A person pasting a page is choosing it: that is a confirmed match, and the shop's open proposals are settled.
+            // A person pasting a page is choosing it: that is a confirmed match, and the shop's proposals (open or set aside by the crew) are deleted.
             listing.ConfirmedAt = clock.GetUtcNow();
-            await db.MatchCandidates.Where(c => c.ProductId == id && c.Store == shop && c.Status == CandidateStatus.Proposed).ExecuteDeleteAsync(ct);
+            // A person's choice always wins over the crew's: the mark and the run that could undo it go.
+            listing.LinkedByBasketAt = null;
+            listing.LinkRunId = null;
+            await db.MatchCandidates.Where(c => c.ProductId == id && c.Store == shop && c.Status != CandidateStatus.Rejected).ExecuteDeleteAsync(ct);
         }
 
         await db.SaveChangesAsync(ct);
@@ -406,7 +410,7 @@ public static class ProductEndpoints
             await candidates.RunForProductAsync(id, ct);
         }
 
-        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, false, listing.StoreProductId));
+        return Results.Ok(new ListingResponse(listing.Url, listing.Title, listing.LastCheckedAt, listing.LastError, listing.Category, listing.ImageUrl, listing.ConfirmedAt is not null, false, listing.StoreProductId, listing.LinkedByBasketAt is not null));
     }
 
     /// <summary>
@@ -440,10 +444,25 @@ public static class ProductEndpoints
         return listing;
     }
 
-    private static async Task<IResult> UnlinkStore(Guid id, string store, AppDbContext db, CancellationToken ct) =>
-        !Stores.TryParseListed(store, out var shop) || await db.StoreListings.Where(l => l.ProductId == id && l.Store == shop).ExecuteDeleteAsync(ct) == 0
-            ? Results.NotFound()
-            : Results.NoContent();
+    /// <summary>
+    /// Removes the product's page in a shop and records it as rejected, so it is never linked again (<see cref="CrewLinks.UnlinkAsync"/>).
+    /// </summary>
+    private static async Task<IResult> UnlinkStore(Guid id, string store, AppDbContext db, CancellationToken ct)
+    {
+        if (!Stores.TryParseListed(store, out var shop))
+        {
+            return Results.NotFound();
+        }
+
+        var listing = await db.StoreListings.SingleOrDefaultAsync(l => l.ProductId == id && l.Store == shop, ct);
+        if (listing is null)
+        {
+            return Results.NotFound();
+        }
+
+        await CrewLinks.UnlinkAsync(db, listing, ct);
+        return Results.NoContent();
+    }
 
     private static async Task<Dictionary<Guid, PriceObservation>> LatestObservationsAsync(AppDbContext db, CancellationToken ct) =>
         (await db.PriceObservations.AsNoTracking()
