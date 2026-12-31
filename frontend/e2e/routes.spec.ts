@@ -9,9 +9,7 @@ import {FROZEN_NOW, ROUTES} from './support/screens';
 defineRouteScans(
   {test, expect},
   {
-    // Browse is the List with a drawer open, not a page of its own: the scan would read the library's drawer frame and the
-    // dimmed List behind its scrim. It keeps its screen baseline in screens.spec.ts.
-    routes: ROUTES.filter(route => route.name !== 'browse').map(route => ({
+    routes: ROUTES.map(route => ({
       name: route.name,
       url: route.path,
       prepare: async page => {
