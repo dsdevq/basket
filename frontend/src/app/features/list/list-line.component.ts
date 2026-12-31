@@ -55,7 +55,7 @@ import type {ListRow} from './list-view';
             }
           </span>
         }
-        <span class="relative shrink-0">
+        <span [class]="dimmed() ? 'relative shrink-0 grayscale' : 'relative shrink-0'">
           <bk-list-photo [name]="row().item.text" [src]="row().item.imageUrl" small />
           <span
             [title]="'Added by ' + row().item.addedBy.name"
@@ -67,7 +67,10 @@ import type {ListRow} from './list-view';
           </span>
         </span>
         <span class="min-w-0 flex-1">
-          <span class="block text-cmn-base break-words text-text-primary">
+          <span
+            [class]="dimmed() ? 'text-text-secondary' : 'text-text-primary'"
+            class="block text-cmn-base break-words"
+          >
             {{ row().item.text }}
             @if (row().item.quantity) {
               <span class="ml-cmn-1 text-text-secondary">×{{ row().item.quantity }}</span>
@@ -133,7 +136,10 @@ export class ListLineComponent {
   public readonly row = input.required<ListRow>();
   public readonly selected = input(false);
   public readonly shopping = input(false, {transform: booleanAttribute});
-  /** The line is set aside or ticked: drawn faint. */
+  /**
+   * The line is set aside or ticked: its words step down to the secondary grade and its photo loses its colour, as
+   * cmn-list-item-row [dimmed] does. Fading the row with opacity would put its small grey meta text under 4.5:1.
+   */
   public readonly dimmed = input(false, {transform: booleanAttribute});
   /** A short word after the note: the shop a ticked line was bought at, or one it was not found at. */
   /** Guess can look up a product for this typed line. */
@@ -153,6 +159,6 @@ export class ListLineComponent {
     () =>
       `flex items-center gap-cmn-3 px-cmn-4 ${this.shopping() ? 'min-h-16' : 'min-h-15 md:min-h-13'} ${
         this.selected() ? 'bg-surface-raised' : ''
-      } ${this.dimmed() ? 'opacity-60' : ''}`
+      }`
   );
 }
